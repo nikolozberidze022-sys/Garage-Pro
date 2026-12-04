@@ -18,7 +18,7 @@ jobs:
       - name: რეპოზიტორიის ჩამოტვირთვა
         uses: actions/checkout@v4
 
-      - name: Node.js 20 და Java 17 დაყენება
+      - name: Node.js 20 დაყენება
         uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -44,26 +44,30 @@ jobs:
 
       - name: Garage PRO აიქონის და GPS უფლების ჩასმა Android-ში
         run: |
-          for dir in android/app/src/main/res/mipmap-*; do
+          for dir in android/app/src/main/res/mipmap-*dpi; do
             if [ -d "$dir" ]; then
-              cp icon-192.png "$dir/ic_launcher.png" 2>/dev/null || true
-              cp icon-192.png "$dir/ic_launcher_round.png" 2>/dev/null || true
-              cp icon-512.png "$dir/ic_launcher_foreground.png" 2>/dev/null || true
+              if [ -f "$dir/ic_launcher.png" ]; then cp icon-192.png "$dir/ic_launcher.png"; fi
+              if [ -f "$dir/ic_launcher_round.png" ]; then cp icon-192.png "$dir/ic_launcher_round.png"; fi
+              if [ -f "$dir/ic_launcher_foreground.png" ]; then cp icon-512.png "$dir/ic_launcher_foreground.png"; fi
             fi
           done
           if [ -f "android/app/src/main/res/values/ic_launcher_background.xml" ]; then
             sed -i 's/#[0-9A-Fa-f]\{6\}/#0a0f1c/g' android/app/src/main/res/values/ic_launcher_background.xml
           fi
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q "ACCESS_FINE_LOCATION" "$MANIFEST"; then
-            sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />|' "$MANIFEST"
-          fi
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          txt = open(p, "r", encoding="utf-8").read()
+          perms = "    <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n    <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />\n"
+          if "ACCESS_FINE_LOCATION" not in txt:
+              txt = txt.replace("</manifest>", perms + "</manifest>")
+              open(p, "w", encoding="utf-8").write(txt)
+          '
 
       - name: GaragePRO.apk ფაილის კომპილაცია
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
           cd ..
           cp android/app/build/outputs/apk/debug/app-debug.apk GaragePRO.apk
 

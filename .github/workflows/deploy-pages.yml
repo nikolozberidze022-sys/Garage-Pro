@@ -32,6 +32,8 @@ jobs:
 
       - name: GitHub Pages კონფიგურაცია
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: ფაილების ატვირთვა
         uses: actions/upload-pages-artifact@v3
