@@ -273,7 +273,7 @@ window.GP_WIZARD = (function () {
 
       body = `
         <div style="font-size:12.5px;color:#34d399;font-weight:800;margin-bottom:6px;">ნაბიჯი 3 / 3 • აპი მორგებულია შენს მანქანაზე ✓</div>
-        <div style="background:var(--bg);border:1px solid #26406b;border-radius:13px;padding:11px;margin-bottom:10px;">
+        <div style="background:var(--bg-input);border-radius:13px;padding:11px;margin-bottom:10px;">
           <div style="font-size:15.5px;font-weight:900;">${eng.icon} ${U.esc(activeBrand)} ${U.esc(activeModel)} (${wiz.year})</div>
           <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">
             ${U.esc(wiz.engineVol)} • ${U.esc(eng.label)} • ${U.esc(wiz.transmission)} • ${U.fmtInt(wiz.odometer)} ${U.unitLong(wiz.unit)}
@@ -282,13 +282,13 @@ window.GP_WIZARD = (function () {
         <div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:6px;">ავტომატურად დაყენდება (${previewTrackers.length} სერვისი + 3 კალენდარული ვადა):</div>
         <div style="margin-bottom:10px;">
           ${previewTrackers.map(t => `
-            <div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:5px 0;border-bottom:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:6px 0;border-bottom:1px solid var(--hairline);">
               <span>${U.esc(t.name)}</span>
-              <strong style="color:var(--cyan);white-space:nowrap;">${U.fmtInt(t.interval)} ${U.unitShort(wiz.unit)}</strong>
+              <strong style="color:var(--accent);white-space:nowrap;">${U.fmtInt(t.interval)} ${U.unitShort(wiz.unit)}</strong>
             </div>
           `).join('')}
         </div>
-        <div style="font-size:12px;color:#cbd5e1;background:rgba(56,189,248,0.09);border:1px solid rgba(56,189,248,0.25);border-radius:10px;padding:8px 10px;">
+        <div style="font-size:12px;color:var(--text-soft);background:var(--accent-tint);border-radius:10px;padding:9px 11px;">
           <strong>შპარგალკა:</strong> ${U.esc(preset.oilSpec)} • ყველა ინტერვალის და ვადის შეცვლა ნებისმიერ დროს შეგეძლება.
         </div>
         <div class="modal-actions">

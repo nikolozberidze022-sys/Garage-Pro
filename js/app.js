@@ -90,7 +90,7 @@ window.GP_APP = (function () {
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">✕</button>
       </div>
       <p class="modal-sub" style="color:#34d399;font-weight:700;">${U.esc(d.source)} • ${U.esc(d.vin)}</p>
-      <div style="background:var(--bg);border:1px solid #26406b;border-radius:13px;padding:11px;margin-bottom:10px;">
+      <div style="background:var(--bg-input);border-radius:13px;padding:11px;margin-bottom:10px;">
         <div class="spec-row"><span class="spec-k">მარკა / მოდელი</span><span class="spec-v">${U.esc(d.brand)} ${U.esc(d.model || car.model)}</span></div>
         <div class="spec-row"><span class="spec-k">წელი</span><span class="spec-v">${d.year}</span></div>
         <div class="spec-row"><span class="spec-k">ძრავი / მოცულობა</span><span class="spec-v">${U.esc(d.engineVol || '—')} • ${eng.icon} ${U.esc(eng.label)}</span></div>
@@ -1058,7 +1058,7 @@ window.GP_APP = (function () {
       if (t.lastOdo === null || t.lastOdo === undefined) {
         cntPlan += 1;
         badgeHtml = '<span class="badge badge-info">დასაგეგმი</span>';
-        barPct = 0; barCol = '#38bdf8';
+        barPct = 0; barCol = '#5b8def';
         metaLeft = 'ბოლო ცვლა: არ არის აღრიცხული';
         metaRight = 'ინტერვალი: ' + U.fmtInt(t.interval) + ' ' + uShort;
       } else {
@@ -1072,15 +1072,15 @@ window.GP_APP = (function () {
         if (rem <= 0) {
           cntRed += 1;
           badgeHtml = '<span class="badge badge-red">ვადაგასული +' + U.fmtInt(Math.abs(rem)) + ' ' + uShort + '</span>';
-          barCol = '#ef4444';
+          barCol = '#dc4c4c';
         } else if (rem <= t.interval * 0.2) {
           cntWarn += 1;
           badgeHtml = '<span class="badge badge-warn">დარჩა ' + U.fmtInt(rem) + ' ' + uShort + '</span>';
-          barCol = '#f59e0b';
+          barCol = '#d99116';
         } else {
           cntOk += 1;
           badgeHtml = '<span class="badge badge-ok">დარჩა ' + U.fmtInt(rem) + ' ' + uShort + '</span>';
-          barCol = '#10b981';
+          barCol = '#22a06b';
         }
         metaLeft = 'გავლილი: ' + U.fmtInt(driven) + ' / ' + U.fmtInt(t.interval) + ' ' + uShort;
         metaRight = rem > 0 ? ('≈ ' + U.fmtInt(altRem) + ' ' + altLbl + ' დარჩა') : 'შესაცვლელია!';

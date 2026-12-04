@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Garage PRO — Offline SVG Analytics Charts (Fuel Consumption & Monthly Spend)
-   Zero external libraries — 100% offline vector graphics
+   Garage PRO — Borderless Editorial Offline SVG Charts
+   Restrained automotive palette: Steel Blue (#5b8def) & Muted Amber (#d99116)
    ========================================================================== */
 
 window.GP_CHARTS = (function () {
@@ -12,7 +12,6 @@ window.GP_CHARTS = (function () {
     let sum = 0;
     let cnt = 0;
 
-    // Accumulate partial fill-ups between full tanks accurately!
     let lastFullIdx = -1;
     for (let i = 0; i < sortedAsc.length; i++) {
       const curr = sortedAsc[i];
@@ -54,19 +53,19 @@ window.GP_CHARTS = (function () {
     if (points.length === 1) {
       const p = points[0];
       return `
-        <svg viewBox="0 0 340 94" style="width:100%;height:auto;display:block;">
-          <line x1="28" y1="68" x2="324" y2="68" stroke="#243354"/>
-          <line x1="28" y1="38" x2="324" y2="38" stroke="#1e2d4d" stroke-dasharray="4 4"/>
-          <circle cx="176" cy="38" r="6" fill="#0a0f1c" stroke="#38bdf8" stroke-width="3"/>
-          <text x="176" y="22" text-anchor="middle" fill="#e0f2fe" font-size="12" font-weight="800">${p.val} ${window.GP_UTILS.esc(unitLabel)}</text>
-          <text x="176" y="84" text-anchor="middle" fill="#94a3b8" font-size="10">${window.GP_UTILS.esc(p.date)} • დაამატე კიდევ 1 სრული ჩასხმა ტრენდის ხაზისთვის</text>
+        <svg viewBox="0 0 340 90" style="width:100%;height:auto;display:block;">
+          <line x1="20" y1="62" x2="320" y2="62" stroke="rgba(255,255,255,0.06)"/>
+          <circle cx="170" cy="36" r="5.5" fill="#5b8def"/>
+          <circle cx="170" cy="36" r="11" fill="rgba(91,141,239,0.16)"/>
+          <text x="170" y="18" text-anchor="middle" fill="#f3f4f6" font-size="12" font-weight="700">${p.val} ${window.GP_UTILS.esc(unitLabel)}</text>
+          <text x="170" y="80" text-anchor="middle" fill="#848c99" font-size="10">${window.GP_UTILS.esc(p.date)} • დაამატე კიდევ 1 სრული ჩასხმა ტრენდისთვის</text>
         </svg>
       `;
     }
-    const W = 340, H = 132, padL = 28, padR = 16, padT = 20, padB = 24;
+    const W = 340, H = 128, padL = 22, padR = 16, padT = 22, padB = 22;
     const vals = points.map(p => p.val);
-    const minV = Math.max(0, Math.min(...vals) * 0.85);
-    const maxV = Math.max(...vals) * 1.12;
+    const minV = Math.max(0, Math.min(...vals) * 0.86);
+    const maxV = Math.max(...vals) * 1.1;
     const span = Math.max(0.2, maxV - minV);
 
     const coords = points.map((p, idx) => {
@@ -82,19 +81,17 @@ window.GP_CHARTS = (function () {
       <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
         <defs>
           <linearGradient id="gpConsGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>
-            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/>
+            <stop offset="0%" stop-color="#5b8def" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#5b8def" stop-opacity="0"/>
           </linearGradient>
         </defs>
-        <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="#1e2d4d" stroke-dasharray="3 3"/>
-        <line x1="${padL}" y1="${((padT + H - padB) / 2).toFixed(1)}" x2="${W - padR}" y2="${((padT + H - padB) / 2).toFixed(1)}" stroke="#1e2d4d" stroke-dasharray="3 3"/>
-        <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#243354"/>
+        <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="rgba(255,255,255,0.06)"/>
         <polygon points="${area}" fill="url(#gpConsGrad)"/>
-        <polyline points="${poly}" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="${poly}" fill="none" stroke="#5b8def" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         ${coords.map(c => `
-          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="#0a0f1c" stroke="#38bdf8" stroke-width="2.3"/>
-          <text x="${c.x.toFixed(1)}" y="${(c.y - 8).toFixed(1)}" text-anchor="middle" fill="#e0f2fe" font-size="10" font-weight="800">${c.val}</text>
-          <text x="${c.x.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="#94a3b8" font-size="9.5">${window.GP_UTILS.esc(c.lbl)}</text>
+          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.5" fill="#5b8def"/>
+          <text x="${c.x.toFixed(1)}" y="${(c.y - 9).toFixed(1)}" text-anchor="middle" fill="#e5e7eb" font-size="10" font-weight="700">${c.val}</text>
+          <text x="${c.x.toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="#848c99" font-size="9.5">${window.GP_UTILS.esc(c.lbl)}</text>
         `).join('')}
       </svg>
     `;
@@ -123,32 +120,32 @@ window.GP_CHARTS = (function () {
     const hasAny = items.some(x => (x.fuel + x.maint) > 0);
 
     if (!hasAny) {
-      return '<div class="empty-msg" style="padding:10px 6px;">ჩაწერე ჩასხმები ან სერვისები ბოლო 5 თვის ხარჯების გრაფიკისთვის</div>';
+      return '<div class="empty-msg" style="padding:10px 6px;">ჩაწერე ჩასხმები ან სერვისები ბოლო 5 თვის ხარჯების სანახავად</div>';
     }
 
     const monthNames = ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'];
     return `
-      <div style="display:flex;gap:8px;align-items:flex-end;padding:8px 4px 2px;">
+      <div style="display:flex;gap:10px;align-items:flex-end;padding:8px 4px 2px;">
         ${items.map(it => {
           const tot = it.fuel + it.maint;
           const fPct = Math.round((it.fuel / maxTot) * 100);
           const mPct = Math.round((it.maint / maxTot) * 100);
           const mIdx = Math.max(0, Math.min(11, parseInt(it.key.slice(5, 7), 10) - 1));
           return `
-            <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;">
-              <span style="font-size:11px;font-weight:800;color:${tot > 0 ? '#e2e8f0' : '#64748b'};">${tot > 0 ? Math.round(tot) + '₾' : '0'}</span>
-              <div style="width:100%;height:68px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;">
-                ${mPct > 0 ? `<div style="width:100%;height:${Math.max(6, mPct)}%;background:#f59e0b;border-radius:5px 5px 2px 2px;" title="სერვისი: ${Math.round(it.maint)}₾"></div>` : ''}
-                ${fPct > 0 ? `<div style="width:100%;height:${Math.max(6, fPct)}%;background:#38bdf8;border-radius:5px 5px 2px 2px;" title="საწვავი: ${Math.round(it.fuel)}₾"></div>` : ''}
+            <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;">
+              <span style="font-size:11px;font-weight:700;color:${tot > 0 ? '#e5e7eb' : '#555d6b'};font-variant-numeric:tabular-nums;">${tot > 0 ? Math.round(tot) + '₾' : '—'}</span>
+              <div style="width:100%;max-width:34px;height:66px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;">
+                ${mPct > 0 ? `<div style="width:100%;height:${Math.max(6, mPct)}%;background:#d99116;border-radius:4px;" title="სერვისი: ${Math.round(it.maint)}₾"></div>` : ''}
+                ${fPct > 0 ? `<div style="width:100%;height:${Math.max(6, fPct)}%;background:#5b8def;border-radius:4px;" title="საწვავი: ${Math.round(it.fuel)}₾"></div>` : ''}
               </div>
-              <span style="font-size:11.5px;color:#94a3b8;font-weight:700;">${monthNames[mIdx]}</span>
+              <span style="font-size:11px;color:#848c99;font-weight:600;">${monthNames[mIdx]}</span>
             </div>
           `;
         }).join('')}
       </div>
-      <div style="display:flex;justify-content:center;gap:14px;margin-top:8px;font-size:11.5px;color:#94a3b8;">
-        <span><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#38bdf8;margin-right:4px;"></span>საწვავი</span>
-        <span><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#f59e0b;margin-right:4px;"></span>სერვისი / რემონტი</span>
+      <div style="display:flex;justify-content:center;gap:16px;margin-top:9px;font-size:11.5px;color:#848c99;">
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#5b8def;margin-right:5px;"></span>საწვავი</span>
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#d99116;margin-right:5px;"></span>სერვისი</span>
       </div>
     `;
   }

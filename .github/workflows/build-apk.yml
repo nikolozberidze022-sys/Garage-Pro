@@ -74,7 +74,7 @@ jobs:
           cat > android/app/src/main/res/values/ic_launcher_background.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <color name="ic_launcher_background">#0a0f1c</color>
+              <color name="ic_launcher_background">#0b0c0e</color>
           </resources>
           XML
           cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
