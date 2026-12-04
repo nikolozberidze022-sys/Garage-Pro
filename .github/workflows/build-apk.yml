@@ -5,6 +5,7 @@ on:
     branches: [ main, master ]
     paths-ignore:
       - 'data/prices.json'
+      - 'data/version.json'
       - 'README.md'
   workflow_dispatch:
 
@@ -29,12 +30,25 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: ვებ-ფაილების მომზადება www/ პაპკაში
+      - name: ვებ-ფაილების მომზადება www/ პაპკაში (ვერსიის და ბმულების ჩასმა)
         run: |
+          VCODE=$((100 + GITHUB_RUN_NUMBER))
+          VNAME="1.0.${GITHUB_RUN_NUMBER}"
+          echo "APP_VCODE=${VCODE}" >> "$GITHUB_ENV"
+          echo "APP_VNAME=${VNAME}" >> "$GITHUB_ENV"
           mkdir -p www
           cp index.html manifest.json sw.js icon-192.png icon-512.png www/
           cp -r css js data www/
-          echo "window.GP_PRICES_CONFIG = { remoteUrl: 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/prices.json' };" > www/js/prices-config.js
+          cat > www/js/prices-config.js <<EOF
+          window.GP_PRICES_CONFIG = {
+            remoteUrl: 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/prices.json',
+            versionUrl: 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/version.json',
+            appVersionCode: ${VCODE},
+            appVersionName: '${VNAME}',
+            apkUrl: 'https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk',
+            isNativeApk: true
+          };
+          EOF
 
       - name: Capacitor Android პროექტის აწყობა
         run: |
@@ -46,7 +60,6 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          # 1. Replace PNG launcher icons & fix Android 8+ adaptive icon so Garage PRO icon displays cleanly
           for dir in android/app/src/main/res/mipmap-*dpi; do
             if [ -d "$dir" ]; then
               if [ -f "$dir/ic_launcher.png" ]; then cp icon-192.png "$dir/ic_launcher.png"; fi
@@ -75,7 +88,6 @@ jobs:
           XML
           cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
 
-          # 2. Decode permanent signing keystore if GitHub Secrets are configured
           HAS_KS="false"
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > android/app/garage-pro-release.jks
@@ -83,7 +95,6 @@ jobs:
           fi
           echo "HAS_KEYSTORE=$HAS_KS" >> "$GITHUB_ENV"
 
-          # 3. Inject GPS permissions & permanent release signing + auto-incrementing versionCode
           HAS_KEYSTORE="$HAS_KS" python3 -c '
           import os, re
 
@@ -96,9 +107,8 @@ jobs:
 
           gp = "android/app/build.gradle"
           gtxt = open(gp, "r", encoding="utf-8").read()
-          run_num = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
-          vcode = 100 + run_num
-          vname = f"1.0.{run_num}"
+          vcode = int(os.environ.get("APP_VCODE", "101"))
+          vname = os.environ.get("APP_VNAME", "1.0.1")
           gtxt = re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", gtxt)
           gtxt = re.sub(r"versionName\s+\"[^\"]+\"", f"versionName \"{vname}\"", gtxt)
 
@@ -153,7 +163,30 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Garage PRO (Android APK)
-          body: "ჩამოტვირთე GaragePRO.apk და დააყენე (ან განაახლე Update-ით მონაცემების წაშლის გარეშე!). საწვავის ფასები ყოველდღიურად ავტომატურად ახლდება."
+          name: Garage PRO v${{ env.APP_VNAME }} (Android APK)
+          body: "ჩამოტვირთე GaragePRO.apk (v${{ env.APP_VNAME }}) და დააყენე ან განაახლე Update-ით მონაცემების წაშლის გარეშე!"
           files: GaragePRO.apk
           make_latest: true
+
+      - name: version.json-ის ავტომატური განახლება (აპში შეტყობინებისთვის)
+        run: |
+          python3 -c '
+          import json, os
+          p = "data/version.json"
+          d = json.load(open(p, "r", encoding="utf-8")) if os.path.exists(p) else {}
+          d["versionCode"] = int(os.environ["APP_VCODE"])
+          d["version"] = os.environ["APP_VNAME"]
+          d["apkUrl"] = "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk"
+          if not d.get("notes"):
+              d["notes"] = "ახალი ფუნქციები და გაუმჯობესებები"
+          with open(p, "w", encoding="utf-8") as f:
+              json.dump(d, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          '
+          git config user.name "Garage PRO Bot"
+          git config user.email "bot@garagepro.local"
+          if ! git diff --quiet data/version.json; then
+            git add data/version.json
+            git commit -m "chore: bump version.json to v${APP_VNAME} [skip ci]"
+            git push
+          fi

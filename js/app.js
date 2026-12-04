@@ -1429,8 +1429,12 @@ window.GP_APP = (function () {
       setTimeout(() => U.showToast('ძველი Jetta-ს მონაცემები უსაფრთხოდ გადავიდა ✓'), 400);
     }
 
-    // Silently fetch fresh daily prices.json if online
+    // Silently fetch fresh daily prices.json & check for app updates if online
     window.GP_PRICES.syncPrices(false);
+    if (window.GP_UPDATER) {
+      window.GP_UPDATER.renderVersionLabel();
+      window.GP_UPDATER.check(false);
+    }
 
     // Check ?autotrip=1 shortcut
     try {

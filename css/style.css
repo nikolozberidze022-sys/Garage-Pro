@@ -102,6 +102,22 @@ body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 #installBanner.show { display: flex; }
 
+/* In-App Update Notification Banner */
+#updateBanner {
+  display: none;
+  margin: 10px 14px 0;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(56, 189, 248, 0.18));
+  border: 1px solid rgba(16, 185, 129, 0.58);
+  border-radius: var(--radius);
+  padding: 11px 13px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.14);
+}
+#updateBanner.show { display: flex; animation: fadeIn 0.2s ease; }
+.update-banner-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
 .container { max-width: 640px; margin: 0 auto; padding: 12px 13px; }
 .tab-view { display: none; }
 .tab-view.active { display: block; animation: fadeIn 0.18s ease; }
