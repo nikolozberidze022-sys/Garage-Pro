@@ -1,0 +1,90 @@
+{
+  "updatedAt": "2026-12-05 00:30",
+  "source": "საქართველოს ყოველდღიური ფასები",
+  "stations": [
+    {
+      "id": "connect",
+      "name": "Connect",
+      "color": "#a855f7",
+      "prices": {
+        "reg": 3.70,
+        "prem": 3.90,
+        "sup": 4.10,
+        "diesel": 4.55,
+        "lpg": 1.85
+      }
+    },
+    {
+      "id": "portal",
+      "name": "Portal",
+      "color": "#38bdf8",
+      "prices": {
+        "reg": 3.74,
+        "prem": 3.94,
+        "sup": 4.04,
+        "diesel": 4.64,
+        "lpg": 1.85
+      }
+    },
+    {
+      "id": "rompetrol",
+      "name": "Rompetrol",
+      "color": "#f59e0b",
+      "prices": {
+        "reg": 3.81,
+        "prem": 4.02,
+        "sup": 4.42,
+        "diesel": 4.79,
+        "lpg": 1.90
+      }
+    },
+    {
+      "id": "gulf",
+      "name": "Gulf",
+      "color": "#f97316",
+      "prices": {
+        "reg": 3.89,
+        "prem": 4.09,
+        "sup": 4.49,
+        "diesel": 4.69,
+        "lpg": 1.90
+      }
+    },
+    {
+      "id": "socar",
+      "name": "Socar",
+      "color": "#10b981",
+      "prices": {
+        "reg": 3.88,
+        "prem": 4.20,
+        "sup": 4.50,
+        "diesel": 4.85,
+        "lpg": 1.75
+      }
+    },
+    {
+      "id": "wissol",
+      "name": "Wissol",
+      "color": "#3b82f6",
+      "prices": {
+        "reg": 3.96,
+        "prem": 4.22,
+        "sup": 4.56,
+        "diesel": 4.84,
+        "lpg": 1.90
+      }
+    },
+    {
+      "id": "lukoil",
+      "name": "Lukoil",
+      "color": "#ef4444",
+      "prices": {
+        "reg": 3.97,
+        "prem": 4.27,
+        "sup": 4.58,
+        "diesel": 4.85,
+        "lpg": 1.90
+      }
+    }
+  ]
+}

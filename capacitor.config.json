@@ -1,0 +1,8 @@
+{
+  "appId": "com.garagepro.app",
+  "appName": "Garage PRO",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

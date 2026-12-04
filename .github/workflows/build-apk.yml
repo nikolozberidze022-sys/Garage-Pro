@@ -1,0 +1,83 @@
+name: Build Android APK (GaragePRO.apk)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths-ignore:
+      - 'data/prices.json'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: რეპოზიტორიის ჩამოტვირთვა
+        uses: actions/checkout@v4
+
+      - name: Node.js 20 და Java 17 დაყენება
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Java 17 (Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: ვებ-ფაილების მომზადება www/ პაპკაში
+        run: |
+          mkdir -p www
+          cp index.html manifest.json sw.js icon-192.png icon-512.png www/
+          cp -r css js data www/
+          echo "window.GP_PRICES_CONFIG = { remoteUrl: 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/prices.json' };" > www/js/prices-config.js
+
+      - name: Capacitor Android პროექტის აწყობა
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Garage PRO აიქონის და GPS უფლების ჩასმა Android-ში
+        run: |
+          for dir in android/app/src/main/res/mipmap-*; do
+            if [ -d "$dir" ]; then
+              cp icon-192.png "$dir/ic_launcher.png" 2>/dev/null || true
+              cp icon-192.png "$dir/ic_launcher_round.png" 2>/dev/null || true
+              cp icon-512.png "$dir/ic_launcher_foreground.png" 2>/dev/null || true
+            fi
+          done
+          if [ -f "android/app/src/main/res/values/ic_launcher_background.xml" ]; then
+            sed -i 's/#[0-9A-Fa-f]\{6\}/#0a0f1c/g' android/app/src/main/res/values/ic_launcher_background.xml
+          fi
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "ACCESS_FINE_LOCATION" "$MANIFEST"; then
+            sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />|' "$MANIFEST"
+          fi
+
+      - name: GaragePRO.apk ფაილის კომპილაცია
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cd ..
+          cp android/app/build/outputs/apk/debug/app-debug.apk GaragePRO.apk
+
+      - name: APK-ს ატვირთვა Actions-ში ჩამოსატვირთად
+        uses: actions/upload-artifact@v4
+        with:
+          name: GaragePRO-Android-APK
+          path: GaragePRO.apk
+
+      - name: პირდაპირი ჩამოტვირთვის ლინკის განახლება (Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Garage PRO (Android APK)
+          body: "ჩამოტვირთე GaragePRO.apk და დააყენე Android ტელეფონზე. საწვავის ფასები ყოველდღიურად ავტომატურად ახლდება."
+          files: GaragePRO.apk
+          make_latest: true

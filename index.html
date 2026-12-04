@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0f1c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Garage PRO" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>Garage PRO — ჭკვიანი ავტო-გარაჟი</title>
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+
+  <!-- Top Bar -->
+  <header class="topbar">
+    <button type="button" class="brand-trigger" onclick="window.GP_WIZARD.openGarageManager()" title="მანქანების გადართვა">
+      <div class="brand-badge">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4.5 16.5A8.5 8.5 0 1 1 19.5 16.5" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M12 13L16.5 8.5" stroke="#ef4444" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="12" cy="13" r="2.1" fill="#f8fafc"/>
+          <path d="M9.5 19.5H14.5" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-title-row">
+          <span class="brand-title" id="topBrandTitle">Garage PRO</span>
+          <span class="brand-caret">▾</span>
+        </div>
+        <div class="brand-sub" id="topBrandSub">ჭკვიანი ავტო-გარაჟი</div>
+      </div>
+    </button>
+    <div class="topbar-right">
+      <button type="button" class="font-btn" onclick="window.GP_APP.openFontModal()" title="შრიფტის ზომა">Aa</button>
+      <button type="button" class="add-car-top-btn" onclick="window.GP_WIZARD.openAddWizard()" title="ახალი მანქანის დამატება">+</button>
+    </div>
+  </header>
+
+  <!-- Native PWA Install Prompt -->
+  <div id="installBanner">
+    <div>
+      <div style="font-weight:800; font-size:calc(14.5px * var(--fs));">დააყენე Garage PRO ეკრანზე</div>
+      <div style="font-size:calc(12.5px * var(--fs)); color:#cbd5e1;">იმუშავებს 100% ოფლაინ როგორც აპლიკაცია</div>
+    </div>
+    <button type="button" class="btn btn-cyan btn-sm" id="installBtn">დაყენება</button>
+  </div>
+
+  <div id="toast">განახლდა ✓</div>
+
+  <main class="container">
+    <!-- Empty / First-Run Onboarding -->
+    <section id="onboardingView" style="display:none;"></section>
+
+    <div id="appTabsWrap">
+      <!-- ==================== TAB 1: გარაჟი ==================== -->
+      <section id="tab-garage" class="tab-view active">
+        <div class="car-strip" id="carStrip"></div>
+
+        <!-- Odometer Hero -->
+        <div class="card hero-card">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+            <div>
+              <div style="font-size:calc(12px * var(--fs)); color:var(--muted); font-weight:700;">მიმდინარე გარბენი (ოდომეტრი)</div>
+              <div class="odo-big">
+                <span id="heroOdoVal">0</span> <span class="unit-accent" id="heroOdoUnit">კმ</span>
+              </div>
+              <div class="odo-sub">≈ <strong id="heroOdoAlt" style="color:#cbd5e1;">0</strong> <span id="heroOdoAltUnit">მილი</span></div>
+            </div>
+            <span class="badge badge-info" id="heroEngineBadge">—</span>
+          </div>
+
+          <div class="row" style="margin-top:12px;">
+            <input type="number" id="odoInput" placeholder="ახალი გარბენი" inputmode="numeric" />
+            <button type="button" class="btn btn-cyan" onclick="window.GP_APP.saveOdometer()">განახლება</button>
+          </div>
+          <div class="row" id="odoBumpRow" style="margin-top:8px;"></div>
+
+          <!-- VIN Code Auto-Fill (right below Odometer) -->
+          <div class="vin-hero-wrap" id="heroVinBox"></div>
+        </div>
+
+        <!-- GPS Trip Tracker -->
+        <div class="card gps-card" id="gpsCard">
+          <div class="card-title">
+            <span>🛰️ GPS თრიპ-ტრეკერი (ავტო-გარბენი)</span>
+            <span id="gpsStatusBadge" class="badge badge-info">მზადაა</span>
+          </div>
+
+          <div class="grid-3">
+            <div class="kpi-mini">
+              <div class="lbl">თრიპი (მილი)</div>
+              <div class="val" id="gpsTripMi" style="color:var(--cyan);">0.00 mi</div>
+            </div>
+            <div class="kpi-mini">
+              <div class="lbl">თრიპი (კმ)</div>
+              <div class="val" id="gpsTripKm" style="color:#34d399;">0.00 კმ</div>
+            </div>
+            <div class="kpi-mini">
+              <div class="lbl">სიჩქარე</div>
+              <div class="val" id="gpsSpeed" style="color:#fbbf24;">0 კმ/სთ</div>
+            </div>
+          </div>
+
+          <div class="gps-meta-bar">
+            <span id="gpsAccTxt">სიზუსტე: —</span>
+            <span id="gpsNextOdo">ოდომეტრი გახდება: <strong>0</strong></span>
+          </div>
+
+          <div class="gps-btns" id="gpsBtnIdle">
+            <button type="button" class="btn btn-green" onclick="window.GP_GPS.startTrip(false)">▶ თრიპის დაწყება</button>
+          </div>
+
+          <div class="gps-btns" id="gpsBtnActive" style="display:none;">
+            <button type="button" class="btn btn-cyan" onclick="window.GP_GPS.finishTrip()">⏹ დასრულება და დამატება</button>
+            <button type="button" class="btn btn-danger" style="flex:0 0 auto; min-width:auto;" onclick="window.GP_GPS.cancelTrip()">✕</button>
+          </div>
+
+          <div id="gpsNotice" style="margin-top:8px; font-size:calc(12px * var(--fs)); color:var(--muted); line-height:1.4;">
+            ჩართე დაძვრამდე — ეკრანი არ ჩაქრება და დასრულებისას გავლილი მანძილი ავტომატურად დაემატება ოდომეტრს.
+          </div>
+
+          <div class="trip-log-wrap">
+            <div class="trip-sub-head">
+              <span>ბოლო თრიპები</span>
+              <span id="tripCountLbl">0 თრიპი</span>
+            </div>
+            <div id="tripLogList"></div>
+          </div>
+        </div>
+
+        <!-- Calendar Deadlines -->
+        <div class="card">
+          <div class="card-title">
+            <span>📅 კალენდარული ვადები</span>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.openAddDeadlineModal()">+ დამატება</button>
+          </div>
+          <div id="deadlineList"></div>
+        </div>
+
+        <!-- Service Trackers (Collapsible Accordion) -->
+        <div class="card">
+          <button type="button" class="srv-toggle-head" id="srvToggleBtn" onclick="window.GP_APP.toggleServicesPanel()" aria-expanded="false">
+            <div class="card-title">
+              <span>🛠️ სერვისების ათვლა (<span id="srvCountNum">0</span>)</span>
+              <span class="srv-toggle-pill" id="srvToggleLabel">▼ გაშლა</span>
+            </div>
+          </button>
+
+          <!-- Compact summary when collapsed -->
+          <div id="srvCollapsedSummary" class="srv-summary-box" onclick="window.GP_APP.toggleServicesPanel()"></div>
+
+          <!-- Full expandable tracker list -->
+          <div id="srvBodyWrap" class="srv-body-wrap" style="display:none;">
+            <div id="evServiceNotice" class="info-strip" style="display:none;">
+              ⚡ ელექტრომობილის პროფილი: ძრავის ზეთი, სვეჩები და ღვედი ავტომატურად დამალულია.
+            </div>
+            <div id="serviceList"></div>
+
+            <div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+              <div style="font-size:calc(13px * var(--fs)); font-weight:700; color:var(--muted); margin-bottom:8px;">ახალი სერვისის დამატება (<span id="srvUnitLabel">კმ</span>)</div>
+              <div class="grid-2">
+                <input type="text" id="newSrvName" placeholder="მაგ: კალოდკები / რაზვალი" />
+                <input type="number" id="newSrvInt" placeholder="ინტერვალი" inputmode="numeric" />
+              </div>
+              <button type="button" class="btn btn-ghost" style="width:100%;" onclick="window.GP_APP.addCustomTracker()">+ ტრეკერის დამატება</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="warn-strip" id="carTipStrip"></div>
+      </section>
+
+      <!-- ==================== TAB 2: წვა ==================== -->
+      <section id="tab-fuel" class="tab-view">
+        <!-- Top 7 Georgian Gas Stations Calculator -->
+        <div class="card hero-card">
+          <div class="card-title" style="margin-bottom:6px;">
+            <span id="stationsCardTitle">⛽ თანხით მანძილი — ტოპ 7 კალონკა</span>
+            <button type="button" id="syncPricesBtn" class="btn btn-ghost btn-sm" onclick="window.GP_PRICES.syncPrices(true)">🔄 განახლება</button>
+          </div>
+          <div id="pricesMetaLine" style="font-size:calc(12px * var(--fs)); color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:10px;"></div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label>თანხა (₾)</label>
+              <input type="number" id="calcBudgetGel" value="55" min="1" step="5" inputmode="decimal"
+                oninput="window.GP_APP.setBudgetGel(this.value, false)"
+                style="font-size:calc(18px * var(--fs)); font-weight:900; color:var(--cyan);" />
+            </div>
+            <div class="field">
+              <label id="calcConsLbl">შენი წვა (ლ/100კმ)</label>
+              <input type="number" id="calcConsVal" value="8.0" min="0.5" step="0.1" inputmode="decimal"
+                oninput="window.GP_APP.onConsInputChange(this.value)"
+                style="font-size:calc(18px * var(--fs)); font-weight:900; color:#34d399;" />
+            </div>
+          </div>
+
+          <div class="pill-row" id="budgetPresetsRow"></div>
+          <div class="pill-scroll" id="fuelGradeRow"></div>
+          <div id="stationsCompareBox"></div>
+          <div style="font-size:11.5px; color:var(--muted); text-align:center; margin-top:6px;">
+            დააჭირე ნებისმიერ კალონკას, თუ ფასის ხელით ჩასწორება გსურს
+          </div>
+        </div>
+
+        <!-- Offline Analytics Charts -->
+        <div class="card">
+          <div class="card-title">
+            <span>📊 წვისა და ხარჯების ანალიტიკა</span>
+            <span id="consChartAvg" style="color:#34d399; font-size:calc(12px * var(--fs));"></span>
+          </div>
+          <div class="chart-wrap">
+            <div class="chart-sub"><span>რეალური წვის დინამიკა</span><span>ოფლაინ</span></div>
+            <div id="consChartBox"></div>
+          </div>
+          <div class="chart-wrap" style="margin-bottom:0;">
+            <div class="chart-sub"><span>ბოლო 5 თვის ხარჯები (₾)</span><span>საწვავი + სერვისი</span></div>
+            <div id="expenseChartBox"></div>
+          </div>
+        </div>
+
+        <!-- US MPG Converter -->
+        <div class="card" id="mpgConverterCard">
+          <div class="card-title">
+            <span>წვის კონვერტერი (US MPG ↔ ლ/100კმ)</span>
+            <span id="mpgCarBadge" style="color:var(--cyan);">—</span>
+          </div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="conv-box">
+              <label>US MPG (დაშბორდზე)</label>
+              <input type="number" id="convMpg" value="26" step="0.1" inputmode="decimal" oninput="window.GP_APP.fromMpg()" />
+            </div>
+            <div class="conv-box">
+              <label>ლიტრი / 100 კმ</label>
+              <input type="number" id="convL100" value="9.0" step="0.1" inputmode="decimal" oninput="window.GP_APP.fromL100()" />
+            </div>
+          </div>
+          <div id="fuelBenchmark" class="bench-box badge-ok"></div>
+        </div>
+
+        <!-- Trip Cost Calculator -->
+        <div class="card">
+          <div class="card-title">მგზავრობის ხარჯის კალკულატორი</div>
+          <div class="grid-3" style="margin-bottom:10px;">
+            <div class="field">
+              <label>მანძილი (კმ)</label>
+              <input type="number" id="tripKm" value="100" inputmode="decimal" oninput="window.GP_APP.calcTrip()" />
+            </div>
+            <div class="field">
+              <label id="tripRateLbl">წვა (ლ/100კმ)</label>
+              <input type="number" id="tripL100" value="8.5" step="0.1" inputmode="decimal" oninput="this.dataset.touched='1'; window.GP_APP.calcTrip()" />
+            </div>
+            <div class="field">
+              <label id="tripPriceLbl">ფასი (₾/ლ)</label>
+              <input type="number" id="tripPrice" value="4.02" step="0.01" inputmode="decimal" oninput="window.GP_APP.calcTrip()" />
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="kpi-mini"><div class="lbl">დაგჭირდება</div><div class="val" id="tripLiters" style="color:var(--cyan);">8.5 ლ</div></div>
+            <div class="kpi-mini"><div class="lbl">სულ ხარჯი</div><div class="val" id="tripCost" style="color:#34d399;">34.17 ₾</div></div>
+            <div class="kpi-mini"><div class="lbl">1 კმ-ის ფასი</div><div class="val" id="tripPerKm" style="color:#fbbf24;">0.34 ₾</div></div>
+          </div>
+        </div>
+
+        <!-- Add Fill-Up -->
+        <div class="card">
+          <div class="card-title">
+            <span id="fillFormTitle">საწვავის ჩასხმის ჩანიშვნა</span>
+            <span id="fuelMonthTotal" style="color:#f87171;">0 ₾</span>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label id="fillOdoLbl">ოდომეტრი</label>
+              <input type="number" id="fillOdo" inputmode="numeric" />
+            </div>
+            <div class="field">
+              <label id="fillQtyLbl">ლიტრაჟი (ლ)</label>
+              <input type="number" id="fillLiters" placeholder="მაგ: 35" step="0.1" inputmode="decimal" />
+            </div>
+            <div class="field">
+              <label>გადახდილი (₾)</label>
+              <input type="number" id="fillGel" placeholder="მაგ: 140" step="0.01" inputmode="decimal" />
+            </div>
+            <div class="field">
+              <label>სადგური</label>
+              <select id="fillStation">
+                <option value="Portal">Portal</option>
+                <option value="Connect">Connect</option>
+                <option value="Rompetrol">Rompetrol</option>
+                <option value="Gulf">Gulf</option>
+                <option value="Socar">Socar</option>
+                <option value="Wissol">Wissol</option>
+                <option value="Lukoil">Lukoil</option>
+                <option value="E-Space / EV">E-Space / დამტენი</option>
+                <option value="სხვა">სხვა</option>
+              </select>
+            </div>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; font-size:calc(13.5px * var(--fs)); color:#cbd5e1; margin-bottom:10px; cursor:pointer;">
+            <input type="checkbox" id="fillFull" checked style="width:18px; height:18px;" />
+            ბოლომდე გავავსე (რეალური წვის დასათვლელად)
+          </label>
+          <button type="button" class="btn btn-cyan" style="width:100%;" onclick="window.GP_APP.addFillUp()">ჩანიშვნის დამატება</button>
+        </div>
+
+        <!-- Fill-Up History -->
+        <div class="card">
+          <div class="card-title">
+            <span>ჩასხმების ისტორია</span>
+            <span id="realAvgFuel" style="color:#34d399; font-size:calc(12px * var(--fs));"></span>
+          </div>
+          <div id="fillLogList"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: OBD & ლოგოები ==================== -->
+      <section id="tab-obd" class="tab-view">
+        <div class="card hero-card">
+          <div class="card-title">
+            <span>დაშბორდის ლოგოები</span>
+            <span id="dashCarLabel" style="color:var(--cyan); font-size:calc(12px * var(--fs));">—</span>
+          </div>
+          <div class="dash-grid" id="dashIconGrid"></div>
+          <div class="dash-detail" id="dashIconDetail"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>OBD-II შეცდომების ცნობარი</span>
+            <span style="color:var(--cyan);">ოფლაინ</span>
+          </div>
+          <input type="text" id="obdSearch" placeholder="ჩაწერე კოდი (მაგ: P0420, P0300) ან EVAP, ტურბო, ჰიბრიდი..." oninput="window.GP_APP.renderObdDb()" style="margin-bottom:10px;" />
+          <div class="pill-row">
+            <button type="button" class="chip" onclick="window.GP_APP.quickObd('EVAP')">EVAP</button>
+            <button type="button" class="chip" onclick="window.GP_APP.quickObd('P030')">Misfire</button>
+            <button type="button" class="chip" onclick="window.GP_APP.quickObd('ტურბო')">ტურბო</button>
+            <button type="button" class="chip" onclick="window.GP_APP.quickObd('ჰიბრიდი')">ჰიბრიდი</button>
+            <button type="button" class="chip" onclick="window.GP_APP.quickObd('დიზელი')">დიზელი</button>
+            <button type="button" class="chip" onclick="window.GP_APP.quickObd('')">ყველა</button>
+          </div>
+          <div id="obdDbList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">12V აკუმულატორის ძაბვის შემოწმება</div>
+          <div class="grid-2">
+            <div class="field">
+              <label>ძაბვა (V)</label>
+              <input type="number" id="batVolt" value="12.6" step="0.05" inputmode="decimal" oninput="window.GP_APP.checkBattery()" />
+            </div>
+            <div class="field">
+              <label>მდგომარეობა</label>
+              <select id="batMode" onchange="window.GP_APP.checkBattery()">
+                <option value="off">ჩამქრალი ძრავი</option>
+                <option value="on">დაქოქილი (დინამო)</option>
+              </select>
+            </div>
+          </div>
+          <div id="batResult" class="bench-box"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">ჩემი OBD ჩანიშვნები</div>
+          <div class="grid-2">
+            <input type="text" id="myObdCode" placeholder="კოდი (მაგ: P0456)" />
+            <input type="text" id="myObdNote" placeholder="სიმპტომი / შენიშვნა" />
+          </div>
+          <button type="button" class="btn btn-blue" style="width:100%; margin-bottom:10px;" onclick="window.GP_APP.addMyObd()">ჩანიშვნის დამატება</button>
+          <div id="myObdList"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: ჟურნალი ==================== -->
+      <section id="tab-log" class="tab-view">
+        <div class="card hero-card">
+          <div class="card-title">
+            <span>📄 სერვის-ისტორიის PDF ამონაწერი</span>
+            <span class="badge badge-ok">გაყიდვისთვის</span>
+          </div>
+          <div style="font-size:calc(13px * var(--fs)); color:#cbd5e1; margin-bottom:10px; line-height:1.45;">
+            მანქანის გაყიდვისას ან სერვისში წარსადგენად 1 კლიკით მოამზადე სუფთა PDF დოკუმენტი მთელი სერვის-ისტორიით.
+          </div>
+          <button type="button" class="btn btn-cyan" style="width:100%;" onclick="window.GP_PDF.openPreview()">📄 ამონაწერის ნახვა და PDF შენახვა</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>სერვისის / რემონტის ჩაწერა</span>
+            <span id="totalMaintSpend" style="color:#fbbf24;">0 ₾</span>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>სამუშაო / ნაწილი</label>
+              <input type="text" id="logTitle" placeholder="მაგ: ზეთის შეცვლა" />
+            </div>
+            <div class="field">
+              <label>ხარჯი (₾)</label>
+              <input type="number" id="logCost" placeholder="0" step="0.5" inputmode="decimal" />
+            </div>
+            <div class="field">
+              <label>ადგილი / ხელოსანი</label>
+              <input type="text" id="logPlace" placeholder="მაგ: თეგეტა / DIY" />
+            </div>
+            <div class="field">
+              <label id="logOdoLbl">გარბენი</label>
+              <input type="number" id="logOdo" inputmode="numeric" />
+            </div>
+          </div>
+          <div class="row">
+            <input type="text" id="logNote" placeholder="დამატებითი შენიშვნა (არასავალდებულო)" />
+            <button type="button" class="btn btn-green" onclick="window.GP_APP.addMaintLog()">შენახვა</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">სერვისების ისტორია</div>
+          <div id="maintLogList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span id="specsCardTitle">მანქანის შპარგალკა</span>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.openEditSpecsModal()">✏️ რედაქტირება</button>
+          </div>
+          <div id="specsList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>შრიფტის ზომა (ეკრანი)</span>
+            <span id="fsTabPct" style="color:var(--cyan);">110%</span>
+          </div>
+          <div class="fs-slider-row">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.stepFontScale(-0.1)">A-</button>
+            <input type="range" class="fs-range" id="fsTabSlider" min="90" max="155" step="5" value="110" oninput="window.GP_APP.setFontScale(this.value / 100, true)" />
+            <button type="button" class="btn btn-cyan btn-sm" onclick="window.GP_APP.stepFontScale(0.1)">A+</button>
+          </div>
+          <div class="fs-presets">
+            <button type="button" class="fs-preset-btn" data-fs="1.0" onclick="window.GP_APP.setFontScale(1.0)">სტანდარტული (100%)</button>
+            <button type="button" class="fs-preset-btn" data-fs="1.15" onclick="window.GP_APP.setFontScale(1.15)">კომფორტული (115%)</button>
+            <button type="button" class="fs-preset-btn" data-fs="1.35" onclick="window.GP_APP.setFontScale(1.35)">დიდი (135%)</button>
+            <button type="button" class="fs-preset-btn" data-fs="1.5" onclick="window.GP_APP.setFontScale(1.5)">მაქსიმუმი (150%)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">სარეზერვო ასლი (Backup)</div>
+          <div class="row">
+            <button type="button" class="btn btn-blue" style="flex:1;" onclick="window.GP_APP.exportBackup()">ასლის გადმოწერა</button>
+            <label class="btn btn-ghost" style="flex:1; margin:0;">
+              ასლის აღდგენა
+              <input type="file" accept=".json" style="display:none;" onchange="window.GP_APP.importBackup(event)" />
+            </label>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Printable PDF Root -->
+  <div id="printRoot"></div>
+
+  <!-- In-App Modal -->
+  <div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target.id==='modalBackdrop') window.GP_UTILS.closeModal()">
+    <div class="modal-box" id="modalContent"></div>
+  </div>
+
+  <!-- Bottom Nav -->
+  <nav class="bottom-nav" id="bottomNav">
+    <button type="button" class="nav-btn active" data-tab="garage" onclick="window.GP_APP.switchTab('garage')">
+      <span class="ico">🚗</span><span>გარაჟი</span>
+    </button>
+    <button type="button" class="nav-btn" data-tab="fuel" onclick="window.GP_APP.switchTab('fuel')">
+      <span class="ico">⛽</span><span>წვა</span>
+    </button>
+    <button type="button" class="nav-btn" data-tab="obd" onclick="window.GP_APP.switchTab('obd')">
+      <span class="ico">🔧</span><span>OBD</span>
+    </button>
+    <button type="button" class="nav-btn" data-tab="log" onclick="window.GP_APP.switchTab('log')">
+      <span class="ico">📋</span><span>ჟურნალი</span>
+    </button>
+  </nav>
+
+  <!-- Modular Offline Scripts -->
+  <script src="./data/brands.js"></script>
+  <script src="./data/obd.js"></script>
+  <script src="./js/prices-config.js"></script>
+  <script src="./js/utils.js"></script>
+  <script src="./js/vin.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/gps.js"></script>
+  <script src="./js/charts.js"></script>
+  <script src="./js/prices.js"></script>
+  <script src="./js/pdf.js"></script>
+  <script src="./js/wizard.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

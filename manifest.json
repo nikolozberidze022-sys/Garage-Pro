@@ -1,0 +1,25 @@
+{
+  "name": "Garage PRO — ჭკვიანი ავტო-გარაჟი",
+  "short_name": "Garage PRO",
+  "description": "უნივერსალური ქართული ავტო-გარაჟი: მულტი-მანქანა, სერვისები, ვადები, GPS ავტო-გარბენი, წვა, ტოპ 7 კალონკა და OBD დიაგნოსტიკა",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0f1c",
+  "theme_color": "#0a0f1c",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+name: ყოველდღიური ბენზინის ფასების განახლება
+
+on:
+  schedule:
+    # ყოველ დილით 09:30 თბილისის დროით (05:30 UTC)
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-fuel-prices:
+    runs-on: ubuntu-latest
+    steps:
+      - name: რეპოზიტორიის ჩამოტვირთვა
+        uses: actions/checkout@v4
+
+      - name: საქართველოს 7 კალონკის ფასების განახლება
+        run: python3 scripts/update_prices.py
+
+      - name: ცვლილებების შენახვა GitHub-ზე
+        run: |
+          git config user.name "Garage PRO Bot"
+          git config user.email "bot@garagepro.local"
+          if git diff --quiet data/prices.json; then
+            echo "ფასები უცვლელია"
+          else
+            git add data/prices.json
+            git commit -m "chore: ყოველდღიური საწვავის ფასების განახლება"
+            git push
+          fi
