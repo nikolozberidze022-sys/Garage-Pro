@@ -3,5 +3,10 @@ www/
 android/
 _site/
 GaragePRO.apk
+*.jks
+*.keystore
+*.p12
+*PRIVATE*
+Garage Pro/
 .DS_Store
 Thumbs.db

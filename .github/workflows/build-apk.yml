@@ -42,34 +42,106 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Garage PRO აიქონის და GPS უფლების ჩასმა Android-ში
+      - name: Garage PRO აიქონის, GPS უფლების და ვერსიის მომზადება
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          # 1. Replace PNG launcher icons & fix Android 8+ adaptive icon so Garage PRO icon displays cleanly
           for dir in android/app/src/main/res/mipmap-*dpi; do
             if [ -d "$dir" ]; then
               if [ -f "$dir/ic_launcher.png" ]; then cp icon-192.png "$dir/ic_launcher.png"; fi
               if [ -f "$dir/ic_launcher_round.png" ]; then cp icon-192.png "$dir/ic_launcher_round.png"; fi
-              if [ -f "$dir/ic_launcher_foreground.png" ]; then cp icon-512.png "$dir/ic_launcher_foreground.png"; fi
+              cp icon-512.png "$dir/ic_launcher_foreground.png"
             fi
           done
-          if [ -f "android/app/src/main/res/values/ic_launcher_background.xml" ]; then
-            sed -i 's/#[0-9A-Fa-f]\{6\}/#0a0f1c/g' android/app/src/main/res/values/ic_launcher_background.xml
+          rm -f android/app/src/main/res/drawable/ic_launcher_background.xml
+          rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+          rm -f android/app/src/main/res/drawable-anydpi-v24/ic_launcher_foreground.xml
+          mkdir -p android/app/src/main/res/values android/app/src/main/res/mipmap-anydpi-v26
+          cat > android/app/src/main/res/values/ic_launcher_background.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#0a0f1c</color>
+          </resources>
+          XML
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground>
+                  <inset android:drawable="@mipmap/ic_launcher_foreground" android:inset="14%"/>
+              </foreground>
+          </adaptive-icon>
+          XML
+          cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+          # 2. Decode permanent signing keystore if GitHub Secrets are configured
+          HAS_KS="false"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > android/app/garage-pro-release.jks
+            HAS_KS="true"
           fi
-          python3 -c '
-          p = "android/app/src/main/AndroidManifest.xml"
-          txt = open(p, "r", encoding="utf-8").read()
+          echo "HAS_KEYSTORE=$HAS_KS" >> "$GITHUB_ENV"
+
+          # 3. Inject GPS permissions & permanent release signing + auto-incrementing versionCode
+          HAS_KEYSTORE="$HAS_KS" python3 -c '
+          import os, re
+
+          mp = "android/app/src/main/AndroidManifest.xml"
+          mtxt = open(mp, "r", encoding="utf-8").read()
           perms = "    <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n    <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />\n"
-          if "ACCESS_FINE_LOCATION" not in txt:
-              txt = txt.replace("</manifest>", perms + "</manifest>")
-              open(p, "w", encoding="utf-8").write(txt)
+          if "ACCESS_FINE_LOCATION" not in mtxt:
+              mtxt = mtxt.replace("</manifest>", perms + "</manifest>")
+              open(mp, "w", encoding="utf-8").write(mtxt)
+
+          gp = "android/app/build.gradle"
+          gtxt = open(gp, "r", encoding="utf-8").read()
+          run_num = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
+          vcode = 100 + run_num
+          vname = f"1.0.{run_num}"
+          gtxt = re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", gtxt)
+          gtxt = re.sub(r"versionName\s+\"[^\"]+\"", f"versionName \"{vname}\"", gtxt)
+
+          has_ks = os.environ.get("HAS_KEYSTORE", "false")
+          if has_ks == "true":
+              replacement = """signingConfigs {
+                  release {
+                      storeFile file("garage-pro-release.jks")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release"""
+              gtxt, count = re.subn(r"buildTypes\s*\{\s*release\s*\{", replacement, gtxt, count=1)
+              assert count == 1, "Could not locate buildTypes { release { block in build.gradle"
+
+          open(gp, "w", encoding="utf-8").write(gtxt)
+          print("Configured Android build:", vcode, vname, "signed_release=" + has_ks)
           '
 
       - name: GaragePRO.apk ფაილის კომპილაცია
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          cd ..
-          cp android/app/build/outputs/apk/debug/app-debug.apk GaragePRO.apk
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            echo "Building PERMANENTLY SIGNED Release APK..."
+            ./gradlew assembleRelease --no-daemon
+            cd ..
+            cp android/app/build/outputs/apk/release/app-release.apk GaragePRO.apk
+          else
+            echo "Warning: KEYSTORE_BASE64 secret not found; building temporary Debug APK."
+            ./gradlew assembleDebug --no-daemon
+            cd ..
+            cp android/app/build/outputs/apk/debug/app-debug.apk GaragePRO.apk
+          fi
+          rm -f android/app/garage-pro-release.jks
 
       - name: APK-ს ატვირთვა Actions-ში ჩამოსატვირთად
         uses: actions/upload-artifact@v4
@@ -82,6 +154,6 @@ jobs:
         with:
           tag_name: latest
           name: Garage PRO (Android APK)
-          body: "ჩამოტვირთე GaragePRO.apk და დააყენე Android ტელეფონზე. საწვავის ფასები ყოველდღიურად ავტომატურად ახლდება."
+          body: "ჩამოტვირთე GaragePRO.apk და დააყენე (ან განაახლე Update-ით მონაცემების წაშლის გარეშე!). საწვავის ფასები ყოველდღიურად ავტომატურად ახლდება."
           files: GaragePRO.apk
           make_latest: true
