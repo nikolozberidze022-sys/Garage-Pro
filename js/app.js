@@ -1650,7 +1650,6 @@ window.GP_APP = (function () {
     listEl.innerHTML = guides.map(g => {
       const opened = openGuideId === g.id;
       const ytUrl = g.ytUrl || ('https://www.youtube.com/results?search_query=' + encodeURIComponent(g.ytQuery || g.title));
-      const ytLabel = g.ytTitle || 'YouTube ვიდეო-ინსტრუქცია (EN)';
       return `
         <div class="guide-item">
           <button type="button" class="obd-acc-btn" onclick="window.GP_APP.toggleGuide('${U.esc(g.id)}')">
@@ -1668,7 +1667,7 @@ window.GP_APP = (function () {
               <div class="guide-diagram">${g.svg}</div>
               <ol class="guide-steps">${g.steps.map(s => '<li>' + U.esc(s) + '</li>').join('')}</ol>
               <a href="${U.esc(ytUrl)}" target="_blank" rel="noopener" onclick="return window.GP_APP.openExternalLink('${U.esc(ytUrl)}')" class="btn btn-cyan btn-sm" style="width:100%;text-align:center;">
-                ${IC.youtube(15)} <span>${U.esc(ytLabel)}</span>
+                ${IC.youtube(15)} <span>ვიდეო ინსტრუქცია</span>
               </a>
             </div>
           ` : ''}
