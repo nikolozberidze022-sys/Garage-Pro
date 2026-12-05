@@ -1627,6 +1627,17 @@ window.GP_APP = (function () {
     }).join('') + (!q && list.length > 25 ? `<div class="empty-msg" style="padding:8px 0;">ნაჩვენებია პირველი 25 კოდი ${D.OBD_DB.length}-დან — გამოიყენე ძებნა ან კატეგორიის ფილტრი</div>` : '');
   }
 
+  function openExternalLink(url) {
+    if (!url) return false;
+    if (window.GarageProNative && typeof window.GarageProNative.openExternalUrl === 'function') {
+      try {
+        window.GarageProNative.openExternalUrl(url);
+        return false;
+      } catch (e) {}
+    }
+    return true;
+  }
+
   function renderDriverGuide() {
     const car = getActiveVehicle();
     const carName = car ? (car.brand + ' ' + car.model) : 'ავტომობილი';
@@ -1638,7 +1649,8 @@ window.GP_APP = (function () {
     const guides = D.DRIVER_GUIDES || [];
     listEl.innerHTML = guides.map(g => {
       const opened = openGuideId === g.id;
-      const ytUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent((car ? (car.brand + ' ' + car.model + ' ') : '') + g.ytQuery);
+      const ytUrl = g.ytUrl || ('https://www.youtube.com/results?search_query=' + encodeURIComponent(g.ytQuery || g.title));
+      const ytLabel = g.ytTitle || 'YouTube ვიდეო-ინსტრუქცია (EN)';
       return `
         <div class="guide-item">
           <button type="button" class="obd-acc-btn" onclick="window.GP_APP.toggleGuide('${U.esc(g.id)}')">
@@ -1655,8 +1667,8 @@ window.GP_APP = (function () {
             <div class="obd-acc-body">
               <div class="guide-diagram">${g.svg}</div>
               <ol class="guide-steps">${g.steps.map(s => '<li>' + U.esc(s) + '</li>').join('')}</ol>
-              <a href="${ytUrl}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" style="width:100%;">
-                ${IC.youtube(15)} <span>YouTube ვიდეო: ${U.esc(carName)}</span>
+              <a href="${U.esc(ytUrl)}" target="_blank" rel="noopener" onclick="return window.GP_APP.openExternalLink('${U.esc(ytUrl)}')" class="btn btn-cyan btn-sm" style="width:100%;text-align:center;">
+                ${IC.youtube(15)} <span>${U.esc(ytLabel)}</span>
               </a>
             </div>
           ` : ''}
@@ -1868,6 +1880,7 @@ window.GP_APP = (function () {
     selectDashIcon,
     toggleObdCode,
     toggleGuide,
+    openExternalLink,
     quickObd,
     checkBattery,
     addMyObd,
