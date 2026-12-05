@@ -151,10 +151,11 @@ window.GP_VIN = (function () {
     const wmi3 = vin.slice(0, 3);
     const brand = WMI_BRANDS[wmi3] || '';
     const yrChar = vin.charAt(9);
-    const pos7 = vin.charAt(6);
     let year = YEAR_CODES_2010[yrChar] || null;
-    // ISO 3779: if pos 7 is a digit and yrChar is A-Y, model year is 1980-2000 (not 2010-2030)
-    if (year && year >= 2010 && /\d/.test(pos7) && /[A-Y]/.test(yrChar)) {
+    const maxYear = new Date().getFullYear() + 1;
+    // Prefer modern 2010-2026 range (many European VINs use numeric pos7 on 2015-2025 cars);
+    // only shift back 30 years if the decoded year would be in the future.
+    if (year && year > maxYear) {
       year -= 30;
     }
     const isUsOrigin = /^[12345]/.test(vin);
@@ -264,7 +265,7 @@ window.GP_VIN = (function () {
               unit: offline.unit,
               bodyClass: String(v.BodyClass || '').trim(),
               driveType: String(v.DriveType || '').trim(),
-              source: 'NHTSA ონლაინ ბაზა ✓'
+              source: 'NHTSA ონლაინ ბაზა'
             }
           };
         }
@@ -291,7 +292,7 @@ window.GP_VIN = (function () {
     if (!vin) return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(vin).then(
-        () => window.GP_UTILS.showToast('VIN დაკოპირდა ✓'),
+        () => window.GP_UTILS.showToast('VIN დაკოპირდა'),
         () => fallbackCopy(vin)
       );
     } else {
@@ -309,7 +310,7 @@ window.GP_VIN = (function () {
       ta.select();
       document.execCommand('copy');
       document.body.removeChild(ta);
-      window.GP_UTILS.showToast('VIN დაკოპირდა ✓');
+      window.GP_UTILS.showToast('VIN დაკოპირდა');
     } catch (e) {
       window.GP_UTILS.showToast(txt);
     }

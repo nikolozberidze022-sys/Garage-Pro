@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Garage PRO — Borderless Editorial Offline SVG Charts
-   Restrained automotive palette: Steel Blue (#5b8def) & Muted Amber (#d99116)
+   Garage PRO — Borderless Editorial Offline SVG Charts (Theme-Aware)
+   Uses CSS variables (--accent, --green) so charts adapt cleanly to Racing Emerald!
    ========================================================================== */
 
 window.GP_CHARTS = (function () {
@@ -55,10 +55,10 @@ window.GP_CHARTS = (function () {
       return `
         <svg viewBox="0 0 340 90" style="width:100%;height:auto;display:block;">
           <line x1="20" y1="62" x2="320" y2="62" stroke="rgba(255,255,255,0.06)"/>
-          <circle cx="170" cy="36" r="5.5" fill="#5b8def"/>
-          <circle cx="170" cy="36" r="11" fill="rgba(91,141,239,0.16)"/>
-          <text x="170" y="18" text-anchor="middle" fill="#f3f4f6" font-size="12" font-weight="700">${p.val} ${window.GP_UTILS.esc(unitLabel)}</text>
-          <text x="170" y="80" text-anchor="middle" fill="#848c99" font-size="10">${window.GP_UTILS.esc(p.date)} • დაამატე კიდევ 1 სრული ჩასხმა ტრენდისთვის</text>
+          <circle cx="170" cy="36" r="5" fill="var(--accent)"/>
+          <circle cx="170" cy="36" r="11" fill="var(--accent-tint)"/>
+          <text x="170" y="18" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="700">${p.val} ${window.GP_UTILS.esc(unitLabel)}</text>
+          <text x="170" y="80" text-anchor="middle" fill="var(--muted)" font-size="10">${window.GP_UTILS.esc(p.date)} • დაამატე კიდევ 1 სრული ჩასხმა ტრენდისთვის</text>
         </svg>
       `;
     }
@@ -81,17 +81,17 @@ window.GP_CHARTS = (function () {
       <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
         <defs>
           <linearGradient id="gpConsGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#5b8def" stop-opacity="0.22"/>
-            <stop offset="100%" stop-color="#5b8def" stop-opacity="0"/>
+            <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.24"/>
+            <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
           </linearGradient>
         </defs>
         <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="rgba(255,255,255,0.06)"/>
         <polygon points="${area}" fill="url(#gpConsGrad)"/>
-        <polyline points="${poly}" fill="none" stroke="#5b8def" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="${poly}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         ${coords.map(c => `
-          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.5" fill="#5b8def"/>
-          <text x="${c.x.toFixed(1)}" y="${(c.y - 9).toFixed(1)}" text-anchor="middle" fill="#e5e7eb" font-size="10" font-weight="700">${c.val}</text>
-          <text x="${c.x.toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="#848c99" font-size="9.5">${window.GP_UTILS.esc(c.lbl)}</text>
+          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.5" fill="var(--accent)"/>
+          <text x="${c.x.toFixed(1)}" y="${(c.y - 9).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="10" font-weight="700">${c.val}</text>
+          <text x="${c.x.toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="var(--muted)" font-size="9.5">${window.GP_UTILS.esc(c.lbl)}</text>
         `).join('')}
       </svg>
     `;
@@ -133,19 +133,19 @@ window.GP_CHARTS = (function () {
           const mIdx = Math.max(0, Math.min(11, parseInt(it.key.slice(5, 7), 10) - 1));
           return `
             <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;">
-              <span style="font-size:11px;font-weight:700;color:${tot > 0 ? '#e5e7eb' : '#555d6b'};font-variant-numeric:tabular-nums;">${tot > 0 ? Math.round(tot) + '₾' : '—'}</span>
+              <span style="font-size:11px;font-weight:700;color:${tot > 0 ? 'var(--text)' : 'var(--muted)'};font-variant-numeric:tabular-nums;">${tot > 0 ? Math.round(tot) + '₾' : '—'}</span>
               <div style="width:100%;max-width:34px;height:66px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;">
-                ${mPct > 0 ? `<div style="width:100%;height:${Math.max(6, mPct)}%;background:#d99116;border-radius:4px;" title="სერვისი: ${Math.round(it.maint)}₾"></div>` : ''}
-                ${fPct > 0 ? `<div style="width:100%;height:${Math.max(6, fPct)}%;background:#5b8def;border-radius:4px;" title="საწვავი: ${Math.round(it.fuel)}₾"></div>` : ''}
+                ${mPct > 0 ? `<div style="width:100%;height:${Math.max(6, mPct)}%;background:var(--accent);border-radius:4px;" title="სერვისი: ${Math.round(it.maint)}₾"></div>` : ''}
+                ${fPct > 0 ? `<div style="width:100%;height:${Math.max(6, fPct)}%;background:var(--green);border-radius:4px;" title="საწვავი: ${Math.round(it.fuel)}₾"></div>` : ''}
               </div>
-              <span style="font-size:11px;color:#848c99;font-weight:600;">${monthNames[mIdx]}</span>
+              <span style="font-size:11px;color:var(--muted);font-weight:600;">${monthNames[mIdx]}</span>
             </div>
           `;
         }).join('')}
       </div>
-      <div style="display:flex;justify-content:center;gap:16px;margin-top:9px;font-size:11.5px;color:#848c99;">
-        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#5b8def;margin-right:5px;"></span>საწვავი</span>
-        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#d99116;margin-right:5px;"></span>სერვისი</span>
+      <div style="display:flex;justify-content:center;gap:16px;margin-top:9px;font-size:11.5px;color:var(--muted);">
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--green);margin-right:5px;"></span>საწვავი</span>
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--accent);margin-right:5px;"></span>სერვისი</span>
       </div>
     `;
   }

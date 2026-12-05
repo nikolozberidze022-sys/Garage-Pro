@@ -27,7 +27,7 @@ window.GP_DATA.ENGINE_TYPES = {
     id: 'petrol_na',
     label: 'ბენზინი (ატმოსფ.)',
     short: 'ბენზინი',
-    icon: '⛽',
+    icon: 'fuel',
     normKm: [7.5, 10.8],
     highwayKm: [5.5, 7.2],
     unitLabel: 'ლ/100კმ',
@@ -40,7 +40,7 @@ window.GP_DATA.ENGINE_TYPES = {
     id: 'petrol_turbo',
     label: 'ბენზინი (ტურბო)',
     short: 'ტურბო',
-    icon: '🌀',
+    icon: 'wind',
     normKm: [8.0, 11.2],
     highwayKm: [5.5, 7.2],
     unitLabel: 'ლ/100კმ',
@@ -53,7 +53,7 @@ window.GP_DATA.ENGINE_TYPES = {
     id: 'hybrid',
     label: 'ჰიბრიდი / MHEV',
     short: 'ჰიბრიდი',
-    icon: '🍃',
+    icon: 'leaf',
     normKm: [4.3, 6.5],
     highwayKm: [4.0, 5.8],
     unitLabel: 'ლ/100კმ',
@@ -66,7 +66,7 @@ window.GP_DATA.ENGINE_TYPES = {
     id: 'phev',
     label: 'Plug-in ჰიბრიდი',
     short: 'PHEV',
-    icon: '🔌',
+    icon: 'plug',
     normKm: [2.2, 5.8],
     highwayKm: [4.2, 6.2],
     unitLabel: 'ლ/100კმ',
@@ -79,7 +79,7 @@ window.GP_DATA.ENGINE_TYPES = {
     id: 'diesel',
     label: 'დიზელი',
     short: 'დიზელი',
-    icon: '🛢️',
+    icon: 'droplet',
     normKm: [5.8, 8.8],
     highwayKm: [4.5, 6.2],
     unitLabel: 'ლ/100კმ',
@@ -92,7 +92,7 @@ window.GP_DATA.ENGINE_TYPES = {
     id: 'ev',
     label: 'ელექტრო (EV)',
     short: 'ელექტრო',
-    icon: '⚡',
+    icon: 'bolt',
     normKm: [14.0, 19.5],
     highwayKm: [15.5, 21.0],
     unitLabel: 'კვტ·სთ/100კმ',
@@ -105,7 +105,7 @@ window.GP_DATA.ENGINE_TYPES = {
     id: 'lpg',
     label: 'ბენზინი + გაზი',
     short: 'გაზი/LPG',
-    icon: '🔥',
+    icon: 'flame',
     normKm: [9.5, 13.5],
     highwayKm: [7.5, 10.0],
     unitLabel: 'ლ/100კმ',
@@ -170,7 +170,7 @@ window.GP_DATA.BRAND_PROFILES = {
   'Alfa Romeo': { group: 'alfa', oil: '0W-20 / 0W-30 / 5W-40 (Fiat 9.55535-DM1/GS1)', coolant: 'Paraflu UP (წითელი/ვარდისფერი)', tip: 'Alfa Romeo მგრძნობიარეა აკუმულატორის ძაბვაზე — სუსტმა აკუმ შეიძლება ცრუ შეცდომები აანთოს; MultiAir/MHEV-ზე მხოლოდ სწორი სიბლანტის ზეთი!' },
   'Mazda': { group: 'mazda', oil: '0W-20 / 5W-30 (API SP)', coolant: 'Mazda FL22 (მწვანე)', tip: 'SkyActiv ძრავებს უყვარს 95+ საწვავი და ორიგინალი სიბლანტის ზეთი.' },
   'Mitsubishi': { group: 'mitsubishi', oil: '0W-20 / 5W-30 (API SP)', coolant: 'Super Long Life (ლურჯი/მწვანე)', tip: 'Outlander/ASX CVT კოლოფში სითხის დროული შეცვლა (45,000 კმ) აუცილებელია.' },
-  'Tesla': { group: 'ev', oil: 'ძრავის ზეთი არ აქვს ⚡', coolant: 'ქარხნული EV გაგრილება (G48)', tip: 'ყოველდღიურად დატენე 80%-მდე (LFP ბატარეაზე კვირაში 1-ჯერ 100%) და წელიწადში ერთხელ გაწმინდე სამუხრუჭე სუპორტები.' },
+  'Tesla': { group: 'ev', oil: 'ძრავის ზეთი არ აქვს (EV)', coolant: 'ქარხნული EV გაგრილება (G48)', tip: 'ყოველდღიურად დატენე 80%-მდე (LFP ბატარეაზე კვირაში 1-ჯერ 100%) და წელიწადში ერთხელ გაწმინდე სამუხრუჭე სუპორტები.' },
   'Fiat': { group: 'alfa', oil: '0W-30 / 5W-40 (Fiat 9.55535)', coolant: 'Paraflu UP', tip: 'MultiAir ძრავებზე გამოიყენე მხოლოდ მწარმოებლის დაშვების ზეთი.' }
 };
 
@@ -198,8 +198,8 @@ window.GP_DATA.MODEL_PRESETS = {
   'Hyundai|Elantra': { engineType: 'petrol_na', engineVol: '2.0', transmission: 'ავტომატი', unit: 'mi', oilSpec: '~4.0 ლ • 5W-20 / 5W-30 (API SP)', coolant: 'Hyundai Long Life', tires: '205/55 R16 • 2.3 bar', tip: 'კატალიზატორის მდგომარეობა შეამოწმე 100,000 კმ-ის შემდეგ.' },
   'Kia|Optima / K5': { engineType: 'petrol_na', engineVol: '2.4', transmission: 'ავტომატი', unit: 'mi', oilSpec: '~4.8 ლ • 5W-30 (API SP)', coolant: 'Kia Long Life', tires: '215/55 R17 • 2.3 bar', tip: '2.4 GDI ძრავზე ზეთი შეცვალე მკაცრად ყოველ 6,500–7,000 კმ-ზე (4,000 mi) და აკონტროლე დონე.' },
   'Nissan|Rogue / X-Trail': { engineType: 'petrol_na', engineVol: '2.5', transmission: 'CVT / ვარიატორი', unit: 'mi', oilSpec: '~4.6 ლ • 0W-20 (API SP)', coolant: 'Nissan Blue L248', tires: '225/65 R17 • 2.3 bar', tip: 'CVT კოლოფის სითხე (NS-3) და ფილტრი შეცვალე ყოველ 40,000 კმ-ზე (25,000 mi)!' },
-  'Nissan|Leaf': { engineType: 'ev', engineVol: '40 kWh', transmission: 'რედუქტორი (EV)', unit: 'km', oilSpec: 'ძრავის ზეთი არ აქვს ⚡', coolant: 'EV Inverter Coolant', tires: '205/55 R16 • 2.5 bar', tip: 'სწრაფი CHAdeMO დატენვა ზედიზედ ზაფხულში აცხელებს ბატარეას — სახლის AC დატენვა ბატარეას ინახავს.' },
-  'Tesla|Model 3': { engineType: 'ev', engineVol: '75 kWh', transmission: 'რედუქტორი (EV)', unit: 'km', oilSpec: 'ძრავის ზეთი არ აქვს ⚡', coolant: 'Tesla Battery Coolant', tires: '235/45 R18 • 2.9 bar (42 PSI)', tip: 'ყოველდღიური ლიმიტი 80%, საბურავების როტაცია 10,000 კმ-ზე, HEPA სალონის ფილტრი წელიწადში ერთხელ.' }
+  'Nissan|Leaf': { engineType: 'ev', engineVol: '40 kWh', transmission: 'რედუქტორი (EV)', unit: 'km', oilSpec: 'ძრავის ზეთი არ აქვს (EV)', coolant: 'EV Inverter Coolant', tires: '205/55 R16 • 2.5 bar', tip: 'სწრაფი CHAdeMO დატენვა ზედიზედ ზაფხულში აცხელებს ბატარეას — სახლის AC დატენვა ბატარეას ინახავს.' },
+  'Tesla|Model 3': { engineType: 'ev', engineVol: '75 kWh', transmission: 'რედუქტორი (EV)', unit: 'km', oilSpec: 'ძრავის ზეთი არ აქვს (EV)', coolant: 'Tesla Battery Coolant', tires: '235/45 R18 • 2.9 bar (42 PSI)', tip: 'ყოველდღიური ლიმიტი 80%, საბურავების როტაცია 10,000 კმ-ზე, HEPA სალონის ფილტრი წელიწადში ერთხელ.' }
 };
 
 window.GP_DATA.getPresetFor = function (brand, model) {
@@ -213,10 +213,10 @@ window.GP_DATA.getPresetFor = function (brand, model) {
     engineVol: isEvBrand ? '60 kWh' : '2.0',
     transmission: isEvBrand ? 'რედუქტორი (EV)' : 'ავტომატი',
     unit: 'km',
-    oilSpec: isEvBrand ? 'ძრავის ზეთი არ აქვს ⚡' : (bp.oil || '5W-30 / 0W-20 (მწარმოებლის დაშვებით)'),
+    oilSpec: isEvBrand ? 'ძრავის ზეთი არ აქვს (EV)' : (bp.oil || '5W-30 / 0W-20 (მწარმოებლის დაშვებით)'),
     coolant: bp.coolant || 'მწარმოებლის სპეციფიკაციის ანტიფრიზი',
     tires: '2.3 bar (33 PSI) — ნახე კარის სტიკერზე',
-    tip: bp.tip || 'გამოიყენე მწარმოებლის დაშვების ზეთი და დროულად გაიარე პტი/სერვისები.'
+    tip: bp.tip || 'გამოიყენე მწარმოებლის დაშვების ზეთი და დროულად გაიარე ინსპექტირება და სერვისები.'
   };
 };
 
@@ -270,8 +270,8 @@ window.GP_DATA.buildDefaultDeadlines = function (makeId) {
     return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
   };
   return [
-    { id: makeId('dl'), name: 'ტექდათვალიერება (პტი)', date: addDays(180), note: 'წლიური ტექნიკური ინსპექტირება' },
-    { id: makeId('dl'), name: 'ავტოდაზღვევა (გადახდა / განახლება)', date: addDays(30), note: 'პოლისის ვადა ან ყოველთვიური შენატანი' },
+    { id: makeId('dl'), name: 'ინსპექტირება', date: addDays(180), note: 'წლიური ტექნიკური ინსპექტირება' },
+    { id: makeId('dl'), name: 'ავტოდაზღვევა', date: addDays(30), note: 'პოლისის ვადა ან ყოველთვიური შენატანი' },
     { id: makeId('dl'), name: 'სეზონური საბურავები', date: addDays(60), note: 'ზამთარი / ზაფხული' }
   ];
 };

@@ -56,7 +56,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Garage PRO აიქონის, GPS უფლების და ვერსიის მომზადება
+      - name: Garage PRO აიქონის, ავტო-GPS (Bluetooth/Auto) სერვისის და ვერსიის მომზადება
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
@@ -74,7 +74,7 @@ jobs:
           cat > android/app/src/main/res/values/ic_launcher_background.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <color name="ic_launcher_background">#0b0c0e</color>
+              <color name="ic_launcher_background">#0a0e0d</color>
           </resources>
           XML
           cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
@@ -88,6 +88,12 @@ jobs:
           XML
           cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
 
+          # Copy Native Android Auto-GPS (Bluetooth + Android Auto + Share + External Link) Java classes
+          if [ -d "android-native/java/com/garagepro/app" ]; then
+            mkdir -p android/app/src/main/java/com/garagepro/app
+            cp android-native/java/com/garagepro/app/*.java android/app/src/main/java/com/garagepro/app/
+          fi
+
           HAS_KS="false"
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > android/app/garage-pro-release.jks
@@ -100,15 +106,43 @@ jobs:
 
           mp = "android/app/src/main/AndroidManifest.xml"
           mtxt = open(mp, "r", encoding="utf-8").read()
-          perms = "    <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n    <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />\n"
-          if "ACCESS_FINE_LOCATION" not in mtxt:
+
+          perms = """    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+              <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+          """
+          if "FOREGROUND_SERVICE_LOCATION" not in mtxt:
               mtxt = mtxt.replace("</manifest>", perms + "</manifest>")
-              open(mp, "w", encoding="utf-8").write(mtxt)
+
+          components = """        <service
+                      android:name=".AutoTripService"
+                      android:exported="false"
+                      android:foregroundServiceType="location" />
+                  <receiver
+                      android:name=".CarConnectionReceiver"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                          <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+                          <action android:name="android.app.action.ENTER_CAR_MODE" />
+                          <action android:name="android.app.action.EXIT_CAR_MODE" />
+                      </intent-filter>
+                  </receiver>
+          """
+          if "AutoTripService" not in mtxt:
+              mtxt = mtxt.replace("</application>", components + "    </application>")
+
+          open(mp, "w", encoding="utf-8").write(mtxt)
 
           gp = "android/app/build.gradle"
           gtxt = open(gp, "r", encoding="utf-8").read()
-          vcode = int(os.environ.get("APP_VCODE", "101"))
-          vname = os.environ.get("APP_VNAME", "1.0.1")
+          vcode = int(os.environ.get("APP_VCODE", "104"))
+          vname = os.environ.get("APP_VNAME", "1.0.4")
           gtxt = re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", gtxt)
           gtxt = re.sub(r"versionName\s+\"[^\"]+\"", f"versionName \"{vname}\"", gtxt)
 
@@ -164,7 +198,7 @@ jobs:
         with:
           tag_name: latest
           name: Garage PRO v${{ env.APP_VNAME }} (Android APK)
-          body: "ჩამოტვირთე GaragePRO.apk (v${{ env.APP_VNAME }}) და დააყენე ან განაახლე Update-ით მონაცემების წაშლის გარეშე!"
+          body: "ჩამოტვირთე GaragePRO.apk (v${{ env.APP_VNAME }}) — Racing Emerald დიზაინი, 30 ემბლემა, 125+ OBD, მძღოლის გიდი, თვითმომსახურება/ბარათები და ავტო-GPS! განახლებისას მონაცემები შენარჩუნდება."
           files: GaragePRO.apk
           make_latest: true
 
@@ -177,8 +211,7 @@ jobs:
           d["versionCode"] = int(os.environ["APP_VCODE"])
           d["version"] = os.environ["APP_VNAME"]
           d["apkUrl"] = "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk"
-          if not d.get("notes"):
-              d["notes"] = "ახალი ფუნქციები და გაუმჯობესებები"
+          d["notes"] = "Racing Emerald დიზაინი, 30 ემბლემა, 125+ OBD, მძღოლის გიდი, ბარათები და ავტო-GPS"
           with open(p, "w", encoding="utf-8") as f:
               json.dump(d, f, ensure_ascii=False, indent=2)
               f.write("\n")

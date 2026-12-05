@@ -1,4 +1,4 @@
-const CACHE_NAME = 'garage-pro-v11';
+const CACHE_NAME = 'garage-pro-v12';
 const ASSETS = [
   './',
   './index.html',
@@ -7,9 +7,12 @@ const ASSETS = [
   './icon-512.png',
   './css/style.css',
   './data/brands.js',
+  './data/brand-logos.js',
   './data/obd.js',
+  './data/guide.js',
   './data/prices.json',
   './data/version.json',
+  './js/icons.js',
   './js/prices-config.js',
   './js/utils.js',
   './js/vin.js',
@@ -43,14 +46,12 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
 
-  // Never intercept cross-origin requests (remote prices.json or future map tiles)
+  // Never intercept cross-origin requests (remote prices.json or NHTSA VIN API)
   if (url.origin !== self.location.origin) {
     return;
   }
 
-  // Network-first with automatic cache update & instant offline fallback:
-  // guarantees HTML/JS/CSS and prices.json always stay in sync when online,
-  // while remaining 100% functional offline!
+  // Network-first with automatic cache update & instant offline fallback
   event.respondWith(
     fetch(event.request)
       .then((res) => {

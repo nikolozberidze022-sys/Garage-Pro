@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Garage PRO — Automatic In-App Update Notification Checker
-   Silently checks data/version.json when online; 100% silent & safe offline!
+   Garage PRO — Automatic In-App Update Notification Checker (v1.0.4)
+   Android APK WebView-safe external link opener + Zero system emojis
    ========================================================================== */
 
 window.GP_UPDATER = (function () {
@@ -11,8 +11,8 @@ window.GP_UPDATER = (function () {
     return Object.assign(
       {
         versionUrl: '',
-        appVersionCode: 103,
-        appVersionName: '1.0.3',
+        appVersionCode: 104,
+        appVersionName: '1.0.4',
         apkUrl: 'https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk',
         isNativeApk: false
       },
@@ -32,15 +32,14 @@ window.GP_UPDATER = (function () {
     if (!ban || !remote) return;
     if (dismissedCode === remote.versionCode) return;
 
-    const U = window.GP_UTILS;
     const titleEl = document.getElementById('updateBannerTitle');
     const subEl = document.getElementById('updateBannerSub');
     if (titleEl) {
-      titleEl.textContent = '🚀 დაემატა ახალი ვერსია (v' + (remote.version || '') + ')';
+      titleEl.textContent = 'დაემატა ახალი ვერსია (v' + (remote.version || '') + ')';
     }
     if (subEl) {
       subEl.textContent = remote.notes
-        ? (remote.notes + ' • მონაცემები შენარჩუნდება')
+        ? (remote.notes + ' • მონაცემები უცვლელად დარჩება')
         : 'განაახლე აპლიკაცია — შენი მონაცემები უცვლელად დარჩება';
     }
     ban.classList.add('show');
@@ -52,27 +51,53 @@ window.GP_UPDATER = (function () {
     if (latestInfo) dismissedCode = latestInfo.versionCode;
   }
 
+  /* Audit Bug #2 Fix: reliable external APK opener in Android WebView */
   function startUpdate() {
     const cfg = getCurrentConfig();
-    if (cfg.isNativeApk || (latestInfo && latestInfo.apkUrl && (location.protocol === 'capacitor:' || location.hostname === 'localhost'))) {
+    const U = window.GP_UTILS;
+    const IC = window.GP_ICONS;
+    const isApk = cfg.isNativeApk || (window.GarageProNative && window.GarageProNative.isAvailable && window.GarageProNative.isAvailable()) || location.protocol === 'capacitor:';
+
+    if (isApk) {
       const targetUrl = (latestInfo && latestInfo.apkUrl) || cfg.apkUrl;
       if (targetUrl) {
-        window.open(targetUrl, '_blank', 'noopener');
-        window.GP_UTILS.showToast('იწყება ახალი ვერსიის ჩამოტვირთვა...');
+        if (window.GarageProNative && typeof window.GarageProNative.openExternalUrl === 'function') {
+          try {
+            window.GarageProNative.openExternalUrl(targetUrl);
+            U.showToast('ბრაუზერში იწყება ახალი APK-ს ჩამოტვირთვა...');
+            return;
+          } catch (e) {}
+        }
+        // Fallback clickable modal if WebView blocks automatic external open
+        U.openModal(`
+          <div class="modal-head">
+            <h3 class="modal-title">${IC.download(17)} ახალი ვერსიის ჩამოტვირთვა</h3>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
+          </div>
+          <p class="modal-sub">დააჭირე ღილაკს Chrome-ში ჩამოსატვირთად — განახლებისას შენი ყველა მანქანა და ისტორია უცვლელად შენარჩუნდება.</p>
+          <a href="${U.esc(targetUrl)}" target="_blank" rel="noopener" class="btn btn-green" style="width:100%;margin-bottom:8px;">
+            ${IC.download(15)} <span>GaragePRO.apk ჩამოტვირთვა</span>
+          </a>
+          <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="window.GP_VIN.copyVin('${U.esc(targetUrl)}')">
+            ${IC.copy(14)} <span>ბმულის კოპირება</span>
+          </button>
+        `);
         return;
       }
     }
-    // For Web PWA: clear SW cache & reload fresh version
-    window.GP_UTILS.showToast('ვერსია ნახლდება...');
+
+    // For Web PWA: reload fresh version cleanly
+    U.showToast('ვერსია ნახლდება...');
     setTimeout(() => location.reload(), 250);
   }
 
   async function check(manualClick) {
     renderVersionLabel();
     const cfg = getCurrentConfig();
+    const IC = window.GP_ICONS;
     const btn = document.getElementById('checkUpdateBtn');
     if (btn && manualClick) {
-      btn.textContent = '⏳ მოწმდება...';
+      btn.innerHTML = 'მოწმდება...';
       btn.disabled = true;
     }
 
@@ -97,7 +122,7 @@ window.GP_UPDATER = (function () {
     }
 
     if (btn && manualClick) {
-      btn.textContent = '🔄 განახლების შემოწმება';
+      btn.innerHTML = IC.refresh(14) + ' განახლების შემოწმება';
       btn.disabled = false;
     }
 
@@ -110,9 +135,9 @@ window.GP_UPDATER = (function () {
     if (remote.versionCode > Number(cfg.appVersionCode || 0)) {
       dismissedCode = null;
       showBanner(remote);
-      if (manualClick) window.GP_UTILS.showToast('დაემატა ახალი ვერსია v' + remote.version + ' 🚀');
+      if (manualClick) window.GP_UTILS.showToast('დაემატა ახალი ვერსია v' + remote.version);
     } else if (manualClick) {
-      window.GP_UTILS.showToast('უახლესი ვერსია გაქვს (v' + cfg.appVersionName + ') ✓');
+      window.GP_UTILS.showToast('უახლესი ვერსია გაქვს (v' + cfg.appVersionName + ')');
     }
   }
 

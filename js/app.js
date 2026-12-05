@@ -1,46 +1,298 @@
 /* ==========================================================================
-   Garage PRO — Main Application Controller (Stage 1A Core)
+   Garage PRO — Main Application Controller (v1.0.4 Racing Emerald + Stage 1B)
+   Zero system emojis • Universal Collapsible Sections • 125+ OBD • Driver Guide
    ========================================================================== */
 
 window.GP_APP = (function () {
   const U = window.GP_UTILS;
   const D = window.GP_DATA;
+  const IC = window.GP_ICONS;
 
   let loaded = window.GP_STORAGE.loadState();
   let state = loaded.state;
   let activeTab = 'garage';
-  let selectedDashIcon = null;
+  let obdSubTab = 'obd';
+  let selectedDashIcon = null; // Starts collapsed so warning lights stay compact!
+  let openObdCode = null;
+  let openGuideId = null;
+  let odoDrawerOpen = false;
   let deferredPrompt = null;
-  let servicesExpanded = false;
   let editingHeroVin = false;
   let pendingVinDecoded = null;
+  let lastTripCarId = null;
 
+  const THEMES = {
+    emerald: { label: 'Racing Emerald', dot: '#c9a96e', meta: '#0a0e0d' },
+    cockpit: { label: 'Cockpit Copper', dot: '#d4874d', meta: '#09090b' },
+    swiss:   { label: 'Swiss Ice Blue', dot: '#4c8df6', meta: '#000000' },
+    silver:  { label: 'Pure Silver',    dot: '#d4d8df', meta: '#0b0c0e' }
+  };
+
+  const SECTION_IDS = ['dl', 'gps', 'srv', 'vin', 'st', 'ch', 'mpg', 'trip', 'fill', 'flog', 'bat', 'myobd', 'pdf', 'mform', 'mlog', 'disp', 'bkp'];
+
+  function persist() {
+    window.GP_STORAGE.saveState(state);
+  }
+
+  function getActiveVehicle() {
+    if (!state.vehicles || state.vehicles.length === 0) return null;
+    return state.vehicles.find(v => v.id === state.activeVehicleId) || state.vehicles[0];
+  }
+
+  /* ==================== MONOCHROME STATIC SECTION ICONS ==================== */
+  function injectStaticIcons() {
+    const map = {
+      icoGps: IC.nav(15),
+      icoSrv: IC.wrench(15),
+      icoVin: IC.shield(15),
+      icoStations: IC.fuel(15),
+      icoCharts: IC.barChart(15),
+      icoMpg: IC.gauge(15),
+      icoTripCalc: IC.calculator(15),
+      icoFill: IC.plus(15),
+      icoFlog: IC.file(15),
+      icoBat: IC.battery(15),
+      icoMyObd: IC.edit(15),
+      icoPdf: IC.file(15),
+      icoMform: IC.wrench(15),
+      icoMlog: IC.calendar(15),
+      icoDisp: IC.sliders(15),
+      icoBkp: IC.shield(15)
+    };
+    Object.entries(map).forEach(([id, svg]) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = svg;
+    });
+    const syncBtn = document.getElementById('syncPricesBtn');
+    if (syncBtn) syncBtn.innerHTML = IC.refresh(13) + ' განახლება';
+    const updBtn = document.getElementById('checkUpdateBtn');
+    if (updBtn) updBtn.innerHTML = IC.refresh(14) + ' განახლების შემოწმება';
+  }
+
+  /* ==================== UNIVERSAL COLLAPSIBLE SECTIONS ==================== */
+  function isCollapsed(secId) {
+    if (!state.collapsed) state.collapsed = Object.assign({}, window.GP_STORAGE.DEFAULT_COLLAPSED);
+    return state.collapsed[secId] !== false;
+  }
+
+  function toggleSection(secId) {
+    if (!state.collapsed) state.collapsed = Object.assign({}, window.GP_STORAGE.DEFAULT_COLLAPSED);
+    state.collapsed[secId] = !isCollapsed(secId);
+    applySectionVisibility(secId);
+    persist();
+  }
+
+  function openSection(secId) {
+    if (!state.collapsed) state.collapsed = Object.assign({}, window.GP_STORAGE.DEFAULT_COLLAPSED);
+    state.collapsed[secId] = false;
+    applySectionVisibility(secId);
+    persist();
+    const el = document.getElementById('secHead-' + secId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function applySectionVisibility(secId) {
+    const body = document.getElementById('secBody-' + secId);
+    const chev = document.getElementById('secChev-' + secId);
+    const head = document.getElementById('secHead-' + secId);
+    const collapsed = isCollapsed(secId);
+    if (body) body.style.display = collapsed ? 'none' : 'block';
+    if (chev) chev.innerHTML = collapsed ? IC.chevDown(16) : IC.chevUp(16);
+    if (head) head.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  }
+
+  function applyAllCollapsed() {
+    SECTION_IDS.forEach(applySectionVisibility);
+  }
+
+  function toggleOdoDrawer() {
+    odoDrawerOpen = !odoDrawerOpen;
+    const el = document.getElementById('odoEditDrawer');
+    if (el) el.style.display = odoDrawerOpen ? 'block' : 'none';
+    if (odoDrawerOpen) {
+      const inp = document.getElementById('odoInput');
+      if (inp) inp.focus();
+    }
+  }
+
+  /* ==================== THEME & FONT ENGINE ==================== */
+  function applyTheme() {
+    const t = THEMES[state.theme] ? state.theme : 'emerald';
+    state.theme = t;
+    if (t === 'emerald') {
+      document.documentElement.removeAttribute('data-theme');
+    } else {
+      document.documentElement.setAttribute('data-theme', t);
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', THEMES[t].meta);
+
+    const grid = document.getElementById('themePickerGrid');
+    if (grid) {
+      grid.innerHTML = Object.entries(THEMES).map(([k, info]) => `
+        <button type="button" class="theme-chip ${k === t ? 'active' : ''}" onclick="window.GP_APP.setTheme('${k}')">
+          <span class="theme-dot" style="background:${info.dot};"></span>
+          <span>${U.esc(info.label)}</span>
+        </button>
+      `).join('');
+    }
+    const modGrid = document.getElementById('modalThemeGrid');
+    if (modGrid) {
+      modGrid.innerHTML = Object.entries(THEMES).map(([k, info]) => `
+        <button type="button" class="theme-chip ${k === t ? 'active' : ''}" onclick="window.GP_APP.setTheme('${k}')">
+          <span class="theme-dot" style="background:${info.dot};"></span>
+          <span>${U.esc(info.label)}</span>
+        </button>
+      `).join('');
+    }
+    updateDisplaySubtitle();
+  }
+
+  function setTheme(themeKey) {
+    if (!THEMES[themeKey]) return;
+    state.theme = themeKey;
+    applyTheme();
+    persist();
+    U.showToast(THEMES[themeKey].label);
+  }
+
+  function clampFontScale(val) {
+    const num = Number(val);
+    if (isNaN(num)) return 1.05;
+    return Math.min(1.5, Math.max(0.9, Math.round(num * 20) / 20));
+  }
+
+  function updateDisplaySubtitle() {
+    const pct = Math.round(clampFontScale(state.fontScale) * 100);
+    const tName = (THEMES[state.theme] && THEMES[state.theme].label) || 'Racing Emerald';
+    const tabPct = document.getElementById('fsTabPct');
+    if (tabPct) tabPct.textContent = tName + ' • ' + pct + '%';
+  }
+
+  function applyFontScale() {
+    const fs = clampFontScale(state.fontScale);
+    state.fontScale = fs;
+    document.documentElement.style.setProperty('--fs', String(fs));
+    const pct = Math.round(fs * 100);
+
+    const tabSlider = document.getElementById('fsTabSlider');
+    if (tabSlider) tabSlider.value = pct;
+
+    const modPct = document.getElementById('fsModalPct');
+    const modSlider = document.getElementById('fsModalSlider');
+    if (modPct) modPct.textContent = pct + '%';
+    if (modSlider) modSlider.value = pct;
+
+    document.querySelectorAll('.fs-preset-btn').forEach(btn => {
+      const t = parseFloat(btn.getAttribute('data-fs'));
+      btn.classList.toggle('active', Math.abs(t - fs) < 0.03);
+    });
+    updateDisplaySubtitle();
+  }
+
+  function setFontScale(val, silent) {
+    state.fontScale = clampFontScale(val);
+    applyFontScale();
+    persist();
+    if (!silent) U.showToast('შრიფტი: ' + Math.round(state.fontScale * 100) + '%');
+  }
+
+  function stepFontScale(delta) {
+    setFontScale(Number(state.fontScale || 1.05) + delta);
+  }
+
+  function openFontModal() {
+    const pct = Math.round(clampFontScale(state.fontScale) * 100);
+    const car = getActiveVehicle();
+    const previewCar = car ? (car.brand + ' ' + car.model) : 'Garage PRO';
+    U.openModal(`
+      <div class="modal-head">
+        <h3 class="modal-title">${IC.sliders(17)} დიზაინი და შრიფტი</h3>
+        <span id="fsModalPct" style="color:var(--accent-text);font-weight:900;">${pct}%</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px;">ფერთა პალიტრა</div>
+      <div class="theme-grid" id="modalThemeGrid"></div>
+      <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:4px;">შრიფტის ზომა</div>
+      <div class="fs-slider-row">
+        <button type="button" class="btn btn-ghost" onclick="window.GP_APP.stepFontScale(-0.1)">A-</button>
+        <input type="range" class="fs-range" id="fsModalSlider" min="90" max="150" step="5" value="${pct}" oninput="window.GP_APP.setFontScale(this.value / 100, true)" />
+        <button type="button" class="btn btn-cyan" onclick="window.GP_APP.stepFontScale(0.1)">A+</button>
+      </div>
+      <div class="fs-presets">
+        <button type="button" class="fs-preset-btn" data-fs="1.0" onclick="window.GP_APP.setFontScale(1.0)">სტანდარტული (100%)</button>
+        <button type="button" class="fs-preset-btn" data-fs="1.1" onclick="window.GP_APP.setFontScale(1.1)">კომფორტული (110%)</button>
+        <button type="button" class="fs-preset-btn" data-fs="1.3" onclick="window.GP_APP.setFontScale(1.3)">დიდი (130%)</button>
+        <button type="button" class="fs-preset-btn" data-fs="1.45" onclick="window.GP_APP.setFontScale(1.45)">მაქსიმუმი (145%)</button>
+      </div>
+      <div class="fs-preview-box">
+        <strong>ნიმუში:</strong> ${U.esc(previewCar)} • ძრავის ზეთამდე დარჩა 1,200 კმ
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-cyan" onclick="window.GP_UTILS.closeModal()">მზადაა</button>
+      </div>
+    `);
+    applyTheme();
+    applyFontScale();
+  }
+
+  /* ==================== VEHICLE SELECTION & NAVIGATION ==================== */
+  function selectVehicle(id) {
+    if (!state.vehicles.some(v => v.id === id)) return;
+    state.activeVehicleId = id;
+    const car = getActiveVehicle();
+    const eng = D.ENGINE_TYPES[car.engineType];
+    if (eng && eng.defaultGrade && eng.defaultGrade !== 'ev') {
+      state.fuelCalc.grade = eng.defaultGrade;
+    }
+    window.GP_PRICES.clearCustomCons();
+    selectedDashIcon = null;
+    editingHeroVin = false;
+    odoDrawerOpen = false;
+    lastTripCarId = null;
+    persist();
+    renderAll();
+    U.showToast(car.brand + ' ' + car.model);
+  }
+
+  function switchTab(tabId) {
+    activeTab = tabId;
+    document.querySelectorAll('.tab-view').forEach(s => s.classList.remove('active'));
+    const target = document.getElementById('tab-' + tabId);
+    if (target) target.classList.add('active');
+    document.querySelectorAll('.nav-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-tab') === tabId);
+    });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  /* ==================== VIN AUTO-FILL ==================== */
   function renderHeroVin(car) {
     const box = document.getElementById('heroVinBox');
     if (!box || !car) return;
     if (car.vin && !editingHeroVin) {
       box.innerHTML = `
-        <div class="vin-hero-lbl">
-          <span>🔎 VIN კოდი</span>
-          <span style="color:#34d399;">შენახულია ✓</span>
-        </div>
         <div class="vin-saved-bar">
-          <span class="vin-code-txt">${U.esc(car.vin)}</span>
+          <div style="min-width:0;">
+            <div style="font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;">VIN კოდი</div>
+            <div class="vin-code-txt">${U.esc(car.vin)}</div>
+          </div>
           <div class="row" style="gap:5px;flex-shrink:0;">
-            <button type="button" class="btn btn-ghost btn-sm" style="padding:5px 8px;" onclick="window.GP_VIN.copyVin('${U.esc(car.vin)}')" title="კოპირება">📋</button>
-            <button type="button" class="btn btn-ghost btn-sm" style="padding:5px 8px;" onclick="window.GP_APP.startHeroVinEdit()" title="შეცვლა / განახლება">✏️</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:6px 8px;" onclick="window.GP_VIN.copyVin('${U.esc(car.vin)}')" title="კოპირება">${IC.copy(14)}</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:6px 8px;" onclick="window.GP_APP.startHeroVinEdit()" title="შეცვლა / განახლება">${IC.edit(14)}</button>
           </div>
         </div>
       `;
     } else {
       box.innerHTML = `
-        <div class="vin-hero-lbl">
-          <span>🔎 VIN კოდით მონაცემების ავტო-შევსება</span>
-          ${car.vin ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px;" onclick="window.GP_APP.cancelHeroVinEdit()">გაუქმება</button>` : '<span style="color:var(--cyan);">17 ნიშანი</span>'}
-        </div>
-        <div class="row" style="gap:6px;">
-          <input type="text" id="heroVinInput" maxlength="17" value="${U.esc(car.vin || '')}" placeholder="ჩაწერე VIN (მაგ: 3VW267AJ5GM...)" style="text-transform:uppercase;font-family:monospace;font-size:13.5px;" />
-          <button type="button" id="heroVinBtn" class="btn btn-blue btn-sm" style="white-space:nowrap;padding:10px 12px;" onclick="window.GP_APP.decodeHeroVin()">🔍 შევსება</button>
+        <div style="margin-bottom:9px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--muted);margin-bottom:6px;">
+            <span>VIN კოდით ავტო-შევსება (17 ნიშანი)</span>
+            ${car.vin ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px;" onclick="window.GP_APP.cancelHeroVinEdit()">გაუქმება</button>` : ''}
+          </div>
+          <div class="row" style="gap:6px;">
+            <input type="text" id="heroVinInput" maxlength="17" value="${U.esc(car.vin || '')}" placeholder="ჩაწერე 17-ნიშნა VIN..." style="text-transform:uppercase;font-family:monospace;font-size:13px;" />
+            <button type="button" id="heroVinBtn" class="btn btn-cyan btn-sm" style="white-space:nowrap;padding:10px 12px;" onclick="window.GP_APP.decodeHeroVin()">${IC.search(14)} შევსება</button>
+          </div>
         </div>
       `;
     }
@@ -72,9 +324,9 @@ window.GP_APP = (function () {
       return;
     }
 
-    if (btn) { btn.textContent = '⏳...'; btn.disabled = true; }
+    if (btn) { btn.innerHTML = 'მოწმდება...'; btn.disabled = true; }
     const res = await window.GP_VIN.decodeVin(clean);
-    if (btn) { btn.textContent = '🔍 შევსება'; btn.disabled = false; }
+    if (btn) { btn.innerHTML = IC.search(14) + ' შევსება'; btn.disabled = false; }
 
     if (!res.ok) {
       U.showToast(res.error);
@@ -86,27 +338,27 @@ window.GP_APP = (function () {
     const eng = D.ENGINE_TYPES[d.engineType] || D.ENGINE_TYPES.petrol_na;
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">🔎 VIN ამოიცნო</h3>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">✕</button>
+        <h3 class="modal-title">${IC.shield(17)} VIN ამოიცნო</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
-      <p class="modal-sub" style="color:#34d399;font-weight:700;">${U.esc(d.source)} • ${U.esc(d.vin)}</p>
+      <p class="modal-sub" style="color:var(--green-text);font-weight:700;">${U.esc(d.source)} • ${U.esc(d.vin)}</p>
       <div style="background:var(--bg-input);border-radius:13px;padding:11px;margin-bottom:10px;">
         <div class="spec-row"><span class="spec-k">მარკა / მოდელი</span><span class="spec-v">${U.esc(d.brand)} ${U.esc(d.model || car.model)}</span></div>
         <div class="spec-row"><span class="spec-k">წელი</span><span class="spec-v">${d.year}</span></div>
-        <div class="spec-row"><span class="spec-k">ძრავი / მოცულობა</span><span class="spec-v">${U.esc(d.engineVol || '—')} • ${eng.icon} ${U.esc(eng.label)}</span></div>
+        <div class="spec-row"><span class="spec-k">ძრავი / მოცულობა</span><span class="spec-v">${U.esc(d.engineVol || '—')} • ${U.esc(eng.label)}</span></div>
         <div class="spec-row"><span class="spec-k">კოლოფი</span><span class="spec-v">${U.esc(d.transmission || car.transmission)}</span></div>
         ${d.driveType ? `<div class="spec-row"><span class="spec-k">ამძრაობა</span><span class="spec-v">${U.esc(d.driveType)}</span></div>` : ''}
       </div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#cbd5e1;margin-bottom:6px;cursor:pointer;">
+      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-soft);margin-bottom:6px;cursor:pointer;">
         <input type="checkbox" id="vinRebuildTrackers" style="width:18px;height:18px;" />
         სერვის-ინტერვალებიც განახლდეს ამ ძრავის ტიპზე
       </label>
       <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">
-        შენიშვნა: მიმდინარე გარბენი VIN-ში არ ინახება და უცვლელი დარჩება.
+        მიმდინარე გარბენი VIN-ში არ ინახება და უცვლელი დარჩება.
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="window.GP_UTILS.closeModal()">გაუქმება</button>
-        <button type="button" class="btn btn-green" onclick="window.GP_APP.confirmApplyHeroVin()">✓ მონაცემების შევსება</button>
+        <button type="button" class="btn btn-green" onclick="window.GP_APP.confirmApplyHeroVin()">${IC.check(15)} შევსება</button>
       </div>
     `);
   }
@@ -127,7 +379,7 @@ window.GP_APP = (function () {
 
     const preset = D.getPresetFor(car.brand, car.model);
     car.specs = {
-      oilSpec: car.engineType === 'ev' ? 'ძრავის ზეთი არ აქვს ⚡' : preset.oilSpec,
+      oilSpec: car.engineType === 'ev' ? 'ძრავის ზეთი არ აქვს (EV)' : preset.oilSpec,
       coolant: preset.coolant,
       tires: preset.tires,
       tip: preset.tip
@@ -148,132 +400,7 @@ window.GP_APP = (function () {
     U.closeModal();
     persist();
     renderAll();
-    U.showToast('მანქანის მონაცემები VIN-ით შეივსო ✓');
-  }
-
-  function toggleServicesPanel() {
-    servicesExpanded = !servicesExpanded;
-    applyServicesPanelVisibility();
-  }
-
-  function applyServicesPanelVisibility() {
-    const body = document.getElementById('srvBodyWrap');
-    const summary = document.getElementById('srvCollapsedSummary');
-    const lbl = document.getElementById('srvToggleLabel');
-    const btn = document.getElementById('srvToggleBtn');
-    if (!body || !summary || !lbl) return;
-    body.style.display = servicesExpanded ? 'block' : 'none';
-    summary.style.display = servicesExpanded ? 'none' : 'block';
-    lbl.textContent = servicesExpanded ? '▲ დაკეცვა' : '▼ გაშლა';
-    if (btn) btn.setAttribute('aria-expanded', servicesExpanded ? 'true' : 'false');
-  }
-
-  function persist() {
-    window.GP_STORAGE.saveState(state);
-  }
-
-  function getActiveVehicle() {
-    if (!state.vehicles || state.vehicles.length === 0) return null;
-    return state.vehicles.find(v => v.id === state.activeVehicleId) || state.vehicles[0];
-  }
-
-  function selectVehicle(id) {
-    if (!state.vehicles.some(v => v.id === id)) return;
-    state.activeVehicleId = id;
-    const car = getActiveVehicle();
-    const eng = D.ENGINE_TYPES[car.engineType];
-    if (eng && eng.defaultGrade && eng.defaultGrade !== 'ev') {
-      state.fuelCalc.grade = eng.defaultGrade;
-    }
-    window.GP_PRICES.clearCustomCons();
-    selectedDashIcon = null;
-    editingHeroVin = false;
-    persist();
-    renderAll();
-    U.showToast(car.brand + ' ' + car.model);
-  }
-
-  /* ==================== TAB NAVIGATION ==================== */
-  function switchTab(tabId) {
-    activeTab = tabId;
-    document.querySelectorAll('.tab-view').forEach(s => s.classList.remove('active'));
-    const target = document.getElementById('tab-' + tabId);
-    if (target) target.classList.add('active');
-    document.querySelectorAll('.nav-btn').forEach(b => {
-      b.classList.toggle('active', b.getAttribute('data-tab') === tabId);
-    });
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  }
-
-  /* ==================== FONT SIZE SCALER ==================== */
-  function clampFontScale(val) {
-    const num = Number(val);
-    if (isNaN(num)) return 1.1;
-    return Math.min(1.55, Math.max(0.9, Math.round(num * 20) / 20));
-  }
-
-  function applyFontScale() {
-    const fs = clampFontScale(state.fontScale);
-    state.fontScale = fs;
-    document.documentElement.style.setProperty('--fs', String(fs));
-    const pct = Math.round(fs * 100);
-
-    const tabPct = document.getElementById('fsTabPct');
-    const tabSlider = document.getElementById('fsTabSlider');
-    if (tabPct) tabPct.textContent = pct + '%';
-    if (tabSlider) tabSlider.value = pct;
-
-    const modPct = document.getElementById('fsModalPct');
-    const modSlider = document.getElementById('fsModalSlider');
-    if (modPct) modPct.textContent = pct + '%';
-    if (modSlider) modSlider.value = pct;
-
-    document.querySelectorAll('.fs-preset-btn').forEach(btn => {
-      const t = parseFloat(btn.getAttribute('data-fs'));
-      btn.classList.toggle('active', Math.abs(t - fs) < 0.03);
-    });
-  }
-
-  function setFontScale(val, silent) {
-    state.fontScale = clampFontScale(val);
-    applyFontScale();
-    persist();
-    if (!silent) U.showToast('შრიფტი: ' + Math.round(state.fontScale * 100) + '%');
-  }
-
-  function stepFontScale(delta) {
-    setFontScale(Number(state.fontScale || 1.1) + delta);
-  }
-
-  function openFontModal() {
-    const pct = Math.round(clampFontScale(state.fontScale) * 100);
-    const car = getActiveVehicle();
-    const previewCar = car ? (car.brand + ' ' + car.model) : 'Garage PRO';
-    U.openModal(`
-      <div class="modal-head">
-        <h3 class="modal-title">შრიფტის ზომა</h3>
-        <span id="fsModalPct" style="color:var(--cyan);font-weight:900;">${pct}%</span>
-      </div>
-      <p class="modal-sub">მოირგე შენს თვალზე — ავტომატურად დაიმახსოვრებს</p>
-      <div class="fs-slider-row">
-        <button type="button" class="btn btn-ghost" onclick="window.GP_APP.stepFontScale(-0.1)">A-</button>
-        <input type="range" class="fs-range" id="fsModalSlider" min="90" max="155" step="5" value="${pct}" oninput="window.GP_APP.setFontScale(this.value / 100, true)" />
-        <button type="button" class="btn btn-cyan" onclick="window.GP_APP.stepFontScale(0.1)">A+</button>
-      </div>
-      <div class="fs-presets">
-        <button type="button" class="fs-preset-btn" data-fs="1.0" onclick="window.GP_APP.setFontScale(1.0)">სტანდარტული (100%)</button>
-        <button type="button" class="fs-preset-btn" data-fs="1.15" onclick="window.GP_APP.setFontScale(1.15)">კომფორტული (115%)</button>
-        <button type="button" class="fs-preset-btn" data-fs="1.35" onclick="window.GP_APP.setFontScale(1.35)">დიდი (135%)</button>
-        <button type="button" class="fs-preset-btn" data-fs="1.5" onclick="window.GP_APP.setFontScale(1.5)">მაქსიმუმი (150%)</button>
-      </div>
-      <div class="fs-preview-box">
-        <strong>ნიმუში:</strong> ${U.esc(previewCar)} • ძრავის ზეთის შეცვლამდე დარჩა 2,400 კმ
-      </div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-cyan" onclick="window.GP_UTILS.closeModal()">მზადაა ✓</button>
-      </div>
-    `);
-    applyFontScale();
+    U.showToast('მანქანის მონაცემები VIN-ით შეივსო');
   }
 
   /* ==================== TAB 1: GARAGE ACTIONS ==================== */
@@ -286,9 +413,10 @@ window.GP_APP = (function () {
     car.odometer = val;
     car.odometerExact = val;
     inp.value = '';
+    odoDrawerOpen = false;
     persist();
     renderAll();
-    U.showToast('გარბენი განახლდა ✓');
+    U.showToast('გარბენი განახლდა');
   }
 
   function bumpOdo(delta) {
@@ -298,10 +426,9 @@ window.GP_APP = (function () {
     car.odometer = Math.round(car.odometerExact);
     persist();
     renderAll();
-    U.showToast('+' + delta + ' ' + U.unitShort(car.unit) + ' ✓');
+    U.showToast('+' + delta + ' ' + U.unitShort(car.unit));
   }
 
-  /* Service Tracker Modals */
   function openDoneModal(id) {
     const car = getActiveVehicle();
     if (!car) return;
@@ -310,8 +437,8 @@ window.GP_APP = (function () {
     const uLong = U.unitLong(car.unit);
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">${U.esc(t.name)}</h3>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">✕</button>
+        <h3 class="modal-title">${IC.check(17)} ${U.esc(t.name)}</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
       <p class="modal-sub">დაფიქსირდება ${U.fmtInt(car.odometer)} ${uLong}-ზე და დაემატება ისტორიაში</p>
       <div class="grid-2">
@@ -326,7 +453,7 @@ window.GP_APP = (function () {
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="window.GP_UTILS.closeModal()">გაუქმება</button>
-        <button type="button" class="btn btn-green" onclick="window.GP_APP.confirmDoneModal('${U.esc(t.id)}')">✓ დაფიქსირება</button>
+        <button type="button" class="btn btn-green" onclick="window.GP_APP.confirmDoneModal('${U.esc(t.id)}')">დაფიქსირება</button>
       </div>
     `);
   }
@@ -351,7 +478,7 @@ window.GP_APP = (function () {
     U.closeModal();
     persist();
     renderAll();
-    U.showToast('სერვისი ჩაიწერა ✓');
+    U.showToast('სერვისი ჩაიწერა');
   }
 
   function openEditTrackerModal(id) {
@@ -362,8 +489,8 @@ window.GP_APP = (function () {
     const uLong = U.unitLong(car.unit);
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">ტრეკერის რედაქტირება</h3>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">✕</button>
+        <h3 class="modal-title">${IC.edit(16)} ტრეკერის რედაქტირება</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
       <div class="field" style="margin-bottom:8px;">
         <label>დასახელება</label>
@@ -411,7 +538,7 @@ window.GP_APP = (function () {
     U.closeModal();
     persist();
     renderAll();
-    U.showToast('ტრეკერი განახლდა ✓');
+    U.showToast('ტრეკერი განახლდა');
   }
 
   function openDeleteTrackerModal(id) {
@@ -421,8 +548,8 @@ window.GP_APP = (function () {
     if (!t) return;
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">ტრეკერის წაშლა</h3>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">✕</button>
+        <h3 class="modal-title">${IC.trash(16)} ტრეკერის წაშლა</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
       <p class="modal-sub">ნამდვილად წაშალო „${U.esc(t.name)}“?</p>
       <div class="modal-actions">
@@ -464,7 +591,7 @@ window.GP_APP = (function () {
     intEl.value = '';
     persist();
     renderAll();
-    U.showToast('ტრეკერი დაემატა ✓');
+    U.showToast('ტრეკერი დაემატა');
   }
 
   /* Calendar Deadlines Modals */
@@ -475,8 +602,8 @@ window.GP_APP = (function () {
     if (!d) return;
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">📅 ვადის რედაქტირება</h3>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">✕</button>
+        <h3 class="modal-title">${IC.calendar(17)} ვადის რედაქტირება</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
       <div class="field" style="margin-bottom:8px;">
         <label>დასახელება</label>
@@ -491,7 +618,7 @@ window.GP_APP = (function () {
         <input type="text" id="mDlNote" value="${U.esc(d.note)}" />
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn btn-danger" style="flex:0 0 auto;" onclick="window.GP_APP.deleteDeadline('${U.esc(d.id)}')">🗑️</button>
+        <button type="button" class="btn btn-danger" style="flex:0 0 auto;" onclick="window.GP_APP.deleteDeadline('${U.esc(d.id)}')" title="წაშლა">${IC.trash(15)}</button>
         <button type="button" class="btn btn-ghost" onclick="window.GP_UTILS.closeModal()">გაუქმება</button>
         <button type="button" class="btn btn-cyan" onclick="window.GP_APP.saveDeadline('${U.esc(d.id)}')">შენახვა</button>
       </div>
@@ -512,7 +639,7 @@ window.GP_APP = (function () {
     U.closeModal();
     persist();
     renderAll();
-    U.showToast('ვადა განახლდა ✓');
+    U.showToast('ვადა განახლდა');
   }
 
   function deleteDeadline(id) {
@@ -528,12 +655,12 @@ window.GP_APP = (function () {
   function openAddDeadlineModal() {
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">+ ახალი კალენდარული ვადა</h3>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">✕</button>
+        <h3 class="modal-title">${IC.plus(16)} ახალი კალენდარული ვადა</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
       <div class="field" style="margin-bottom:8px;">
         <label>დასახელება</label>
-        <input type="text" id="newDlName" placeholder="მაგ: დაზღვევა / პარკინგის აბონემენტი" />
+        <input type="text" id="newDlName" placeholder="მაგ: ავტოდაზღვევა / ინსპექტირება" />
       </div>
       <div class="field" style="margin-bottom:8px;">
         <label>თარიღი</label>
@@ -562,10 +689,16 @@ window.GP_APP = (function () {
     U.closeModal();
     persist();
     renderAll();
-    U.showToast('ვადა დაემატა ✓');
+    U.showToast('ვადა დაემატა');
   }
 
   /* ==================== TAB 2: FUEL & STATIONS ACTIONS ==================== */
+  function setFuelMode(mode) {
+    state.fuelCalc.mode = mode === 'self' ? 'self' : 'std';
+    persist();
+    renderFuelTab();
+  }
+
   function setBudgetGel(val, rerenderFull) {
     state.fuelCalc.budgetGel = Math.max(0, Number(val || 0));
     persist();
@@ -575,12 +708,6 @@ window.GP_APP = (function () {
 
   function setFuelGrade(grade) {
     state.fuelCalc.grade = grade;
-    persist();
-    renderFuelTab();
-  }
-
-  function toggleDiscountCard() {
-    state.fuelCalc.discount = state.fuelCalc.discount > 0 ? 0 : 0.15;
     persist();
     renderFuelTab();
   }
@@ -597,6 +724,8 @@ window.GP_APP = (function () {
     if (!box) return;
     const stats = window.GP_CHARTS.computeRealConsumption(car);
     box.innerHTML = window.GP_PRICES.buildStationsListHtml(car, stats.avg);
+    const sub = document.getElementById('stationsSummarySub');
+    if (sub) sub.textContent = window.GP_PRICES.getBestStationSummary(car, stats.avg);
   }
 
   function updateBenchmark(l100) {
@@ -612,16 +741,16 @@ window.GP_APP = (function () {
     const [low, high] = eng.normKm;
     const [hwLow, hwHigh] = eng.highwayKm;
     if (l100 <= hwHigh) {
-      box.textContent = '🚀 ტრასის იდეალური წვა (' + eng.short + ' ტრასა: ' + hwLow + '–' + hwHigh + ' ლ)';
+      box.textContent = 'ტრასის იდეალური წვა (' + eng.short + ' ტრასა: ' + hwLow + '–' + hwHigh + ' ლ)';
       box.className = 'bench-box badge-ok';
     } else if (l100 <= low) {
-      box.textContent = '✅ შერეული / ეკონომიური წვა';
+      box.textContent = 'შერეული / ეკონომიური წვა';
       box.className = 'bench-box badge-ok';
     } else if (l100 <= high) {
-      box.textContent = '🚦 ქალაქის ნორმა ' + eng.short + '-სთვის (' + low + '–' + high + ' ლ)';
+      box.textContent = 'ქალაქის ნორმა ' + eng.short + '-სთვის (' + low + '–' + high + ' ლ)';
       box.className = 'bench-box badge-info';
     } else {
-      box.textContent = '⚠️ მომატებული წვა — შეამოწმე სვეჩები / ფილტრები / საბურავის წნევა';
+      box.textContent = 'მომატებული წვა — შეამოწმე სვეჩები, ფილტრები ან საბურავის წნევა';
       box.className = 'bench-box badge-warn';
     }
   }
@@ -634,10 +763,7 @@ window.GP_APP = (function () {
     if (!mpg || mpg <= 0) { lEl.value = ''; updateBenchmark(0); return; }
     const l100 = D.MPG_FACTOR / mpg;
     lEl.value = l100.toFixed(1);
-    const tripEl = document.getElementById('tripL100');
-    if (tripEl) tripEl.value = l100.toFixed(1);
     updateBenchmark(l100);
-    calcTrip();
   }
 
   function fromL100() {
@@ -648,10 +774,7 @@ window.GP_APP = (function () {
     if (!l100 || l100 <= 0) { mpgEl.value = ''; updateBenchmark(0); return; }
     const mpg = D.MPG_FACTOR / l100;
     mpgEl.value = mpg.toFixed(1);
-    const tripEl = document.getElementById('tripL100');
-    if (tripEl) tripEl.value = l100.toFixed(1);
     updateBenchmark(l100);
-    calcTrip();
   }
 
   function calcTrip() {
@@ -670,6 +793,8 @@ window.GP_APP = (function () {
     document.getElementById('tripLiters').textContent = qty.toFixed(1) + (eng.isEv ? ' კვტ' : ' ლ');
     document.getElementById('tripCost').textContent = U.fmtGel(cost);
     document.getElementById('tripPerKm').textContent = perKm.toFixed(2) + ' ₾';
+    const sub = document.getElementById('tripCalcSub');
+    if (sub) sub.textContent = km + ' კმ ≈ ' + U.fmtGel(cost) + ' (' + perKm.toFixed(2) + ' ₾/კმ)';
   }
 
   function addFillUp() {
@@ -701,7 +826,7 @@ window.GP_APP = (function () {
     document.getElementById('fillGel').value = '';
     persist();
     renderAll();
-    U.showToast('ჩანაწერი შენახულია ✓');
+    U.showToast('ჩანაწერი შენახულია');
   }
 
   function deleteFillUp(id) {
@@ -713,15 +838,42 @@ window.GP_APP = (function () {
     U.showToast('წაიშალა');
   }
 
-  /* ==================== TAB 3: OBD ACTIONS ==================== */
+  /* ==================== TAB 3: OBD & DRIVER GUIDE ACTIONS ==================== */
+  function setObdSubTab(sub) {
+    obdSubTab = sub === 'guide' ? 'guide' : 'obd';
+    const vObd = document.getElementById('obdSubView-obd');
+    const vGuide = document.getElementById('obdSubView-guide');
+    const bObd = document.getElementById('obdSubBtn-obd');
+    const bGuide = document.getElementById('obdSubBtn-guide');
+    if (vObd) vObd.style.display = obdSubTab === 'obd' ? 'block' : 'none';
+    if (vGuide) vGuide.style.display = obdSubTab === 'guide' ? 'block' : 'none';
+    if (bObd) bObd.classList.toggle('active', obdSubTab === 'obd');
+    if (bGuide) bGuide.classList.toggle('active', obdSubTab === 'guide');
+  }
+
   function selectDashIcon(key) {
-    selectedDashIcon = key;
+    // Tap same icon again to fold explanation back (saves vertical space!)
+    selectedDashIcon = selectedDashIcon === key ? null : key;
     renderDashIcons();
   }
 
-  function quickObd(q) {
+  function toggleObdCode(code) {
+    openObdCode = openObdCode === code ? null : code;
+    renderObdDb();
+  }
+
+  function toggleGuide(gid) {
+    openGuideId = openGuideId === gid ? null : gid;
+    renderDriverGuide();
+  }
+
+  function quickObd(q, btnEl) {
     const inp = document.getElementById('obdSearch');
     if (inp) inp.value = q;
+    if (btnEl) {
+      document.querySelectorAll('#obdFilterChips .chip').forEach(c => c.classList.remove('active'));
+      btnEl.classList.add('active');
+    }
     renderObdDb();
   }
 
@@ -734,13 +886,13 @@ window.GP_APP = (function () {
     const mode = mEl.value;
     if (isNaN(v) || v <= 0) { box.textContent = 'ჩაწერე ძაბვა ვოლტებში'; box.className = 'bench-box badge-info'; return; }
     if (mode === 'off') {
-      if (v >= 12.55) { box.textContent = '✅ იდეალურია (' + v.toFixed(2) + 'V) — სრულად დატენილი აკუმულატორი'; box.className = 'bench-box badge-ok'; }
-      else if (v >= 12.2) { box.textContent = '⚠️ ოდნავ დამჯდარია (' + v.toFixed(2) + 'V) — მოკლე მანძილებზე დადიხარ ან დასატენია'; box.className = 'bench-box badge-warn'; }
-      else { box.textContent = '🔴 სუსტია (' + v.toFixed(2) + 'V) — ზამთარში შეიძლება გიღალატოს, შეამოწმე დატვირთვაზე'; box.className = 'bench-box badge-red'; }
+      if (v >= 12.55) { box.textContent = 'იდეალურია (' + v.toFixed(2) + 'V) — სრულად დატენილი აკუმულატორი'; box.className = 'bench-box badge-ok'; }
+      else if (v >= 12.2) { box.textContent = 'ოდნავ დამჯდარია (' + v.toFixed(2) + 'V) — დატენვა სასურველია'; box.className = 'bench-box badge-warn'; }
+      else { box.textContent = 'სუსტია (' + v.toFixed(2) + 'V) — შეამოწმებინე დატვირთვაზე'; box.className = 'bench-box badge-red'; }
     } else {
-      if (v >= 13.7 && v <= 14.6) { box.textContent = '✅ დინამო იდეალურად ტენის (' + v.toFixed(2) + 'V)'; box.className = 'bench-box badge-ok'; }
-      else if (v < 13.7) { box.textContent = '🔴 დაბალი დატენვა (' + v.toFixed(2) + 'V) — დინამო ან რემენი/რელე შესამოწმებელია'; box.className = 'bench-box badge-red'; }
-      else { box.textContent = '🔴 ზედმეტი ძაბვა (' + v.toFixed(2) + 'V) — რელე-რეგულატორი არეულია, აკუს გააფუჭებს'; box.className = 'bench-box badge-red'; }
+      if (v >= 13.7 && v <= 14.6) { box.textContent = 'დინამო იდეალურად ტენის (' + v.toFixed(2) + 'V)'; box.className = 'bench-box badge-ok'; }
+      else if (v < 13.7) { box.textContent = 'დაბალი დატენვა (' + v.toFixed(2) + 'V) — დინამო ან ღვედი შესამოწმებელია'; box.className = 'bench-box badge-red'; }
+      else { box.textContent = 'ზედმეტი ძაბვა (' + v.toFixed(2) + 'V) — რელე-რეგულატორი არეულია'; box.className = 'bench-box badge-red'; }
     }
   }
 
@@ -764,7 +916,7 @@ window.GP_APP = (function () {
     nEl.value = '';
     persist();
     renderObdTab();
-    U.showToast('ჩაინიშნა ✓');
+    U.showToast('ჩაინიშნა');
   }
 
   function toggleObdFixed(id) {
@@ -785,7 +937,7 @@ window.GP_APP = (function () {
     renderObdTab();
   }
 
-  /* ==================== TAB 4: LOG, SPECS EDIT & BACKUP ==================== */
+  /* ==================== TAB 4: LOG, SPECS & ANDROID-SAFE BACKUP ==================== */
   function addMaintLog() {
     const car = getActiveVehicle();
     if (!car) return;
@@ -814,7 +966,7 @@ window.GP_APP = (function () {
     tEl.value = ''; cEl.value = ''; pEl.value = ''; nEl.value = '';
     persist();
     renderAll();
-    U.showToast('ისტორიაში ჩაიწერა ✓');
+    U.showToast('ისტორიაში ჩაიწერა');
   }
 
   function deleteMaintLog(id) {
@@ -830,8 +982,8 @@ window.GP_APP = (function () {
     if (!car) return;
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">შპარგალკის რედაქტირება</h3>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">✕</button>
+        <h3 class="modal-title">${IC.edit(16)} შპარგალკის რედაქტირება</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
       <div class="grid-2">
         <div class="field">
@@ -881,18 +1033,80 @@ window.GP_APP = (function () {
     U.closeModal();
     persist();
     renderAll();
-    U.showToast('მონაცემები განახლდა ✓');
+    U.showToast('შპარგალკა განახლდა');
   }
 
-  function exportBackup() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'garage_pro_backup_' + U.todayIso() + '.json';
-    a.click();
-    URL.revokeObjectURL(url);
-    U.showToast('სარეზერვო ასლი ჩამოიტვირთა ✓');
+  /* Android WebView + PWA Safe Backup Export (Audit Bug #1 Fixed!) */
+  async function exportBackup() {
+    const jsonStr = JSON.stringify(state, null, 2);
+    const filename = 'garage_pro_backup_' + U.todayIso() + '.json';
+
+    // 1) Native Android bridge share if available
+    if (window.GarageProNative && typeof window.GarageProNative.shareTextFile === 'function') {
+      try {
+        window.GarageProNative.shareTextFile(filename, jsonStr, 'application/json');
+        U.showToast('გაზიარების ფანჯარა გაიხსნა');
+        return;
+      } catch (e) {}
+    }
+
+    // 2) Web Share API with File (works great on Android Chrome / iOS Safari / modern WebView)
+    try {
+      if (navigator.share) {
+        const file = new File([jsonStr], filename, { type: 'application/json' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ title: 'Garage PRO სარეზერვო ასლი', files: [file] });
+          U.showToast('ასლი გაზიარდა');
+          return;
+        }
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+
+    // 3) Standard browser download (Desktop / Mobile browser)
+    const isNative = !!(window.GP_PRICES_CONFIG && window.GP_PRICES_CONFIG.isNativeApk);
+    if (!isNative) {
+      try {
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        U.showToast('სარეზერვო ასლი ჩამოიტვირთა');
+        return;
+      } catch (e) {}
+    }
+
+    // 4) Guaranteed fallback modal (Copy JSON text on any Android WebView)
+    U.openModal(`
+      <div class="modal-head">
+        <h3 class="modal-title">${IC.download(17)} სარეზერვო ასლი (JSON)</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
+      </div>
+      <p class="modal-sub">დააკოპირე ტექსტი და შეინახე შენიშვნებში ან Telegram Saved Messages-ში.</p>
+      <textarea id="backupCopyArea" readonly style="width:100%;height:140px;background:var(--bg-input);color:var(--text-soft);border:none;border-radius:10px;padding:10px;font-family:monospace;font-size:11px;">${U.esc(jsonStr)}</textarea>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="window.GP_UTILS.closeModal()">დახურვა</button>
+        <button type="button" class="btn btn-cyan" onclick="window.GP_APP.copyBackupText()">${IC.copy(14)} ტექსტის კოპირება</button>
+      </div>
+    `);
+  }
+
+  function copyBackupText() {
+    const ta = document.getElementById('backupCopyArea');
+    if (!ta) return;
+    ta.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ta.value).then(() => U.showToast('ასლი დაკოპირდა'), () => { document.execCommand('copy'); U.showToast('ასლი დაკოპირდა'); });
+    } else {
+      document.execCommand('copy');
+      U.showToast('ასლი დაკოპირდა');
+    }
   }
 
   function importBackup(ev) {
@@ -907,10 +1121,11 @@ window.GP_APP = (function () {
         if (restored) {
           state = restored;
           window.GP_PRICES.clearCustomCons();
+          applyTheme();
           applyFontScale();
           persist();
           renderAll();
-          U.showToast('მონაცემები წარმატებით აღდგა ✓');
+          U.showToast('მონაცემები წარმატებით აღდგა');
         } else {
           U.showToast('არასწორი ბექაფის ფაილი');
         }
@@ -928,57 +1143,52 @@ window.GP_APP = (function () {
     const car = getActiveVehicle();
     const titleEl = document.getElementById('topBrandTitle');
     const subEl = document.getElementById('topBrandSub');
+    const badgeEl = document.getElementById('topBrandBadge');
     if (!car) {
       titleEl.textContent = 'Garage PRO';
       subEl.textContent = 'დაამატე პირველი მანქანა';
+      if (badgeEl) badgeEl.innerHTML = IC.gauge(21);
       return;
     }
     const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
     titleEl.textContent = car.brand + ' ' + car.model;
-    subEl.textContent = car.year + ' • ' + (car.engineVol ? car.engineVol + ' ' : '') + eng.short + ' • ' + car.transmission;
+    subEl.textContent = car.year + ' • ' + (car.engineVol ? car.engineVol + ' ' : '') + eng.short;
+    if (badgeEl) badgeEl.innerHTML = window.GP_LOGOS.getBrandLogo(car.brand, 23);
   }
 
+  /* Clean Minimal Onboarding (Zero Preset Cars!) */
   function renderOnboarding() {
     const el = document.getElementById('onboardingView');
     if (!el) return;
     el.innerHTML = `
       <div class="onboard-card">
-        <div style="font-size:44px;margin-bottom:8px;">🚗</div>
-        <h2 style="margin:0 0 6px;font-size:calc(21px * var(--fs));font-weight:900;">მოგესალმები Garage PRO-ში</h2>
-        <p style="margin:0 0 14px;font-size:calc(13.5px * var(--fs));color:var(--muted);line-height:1.5;">
-          აირჩიე შენი მანქანა საქართველოს ტოპ 30 მარკიდან (300 მოდელი) — აპი ავტომატურად გადაეწყობა ძრავის ტიპზე, სერვისებზე, ვადებზე და წვაზე.
+        <div class="onboard-emblem">${IC.car(32)}</div>
+        <h2 style="margin:0 0 8px;font-size:calc(21px * var(--fs));font-weight:800;letter-spacing:-0.3px;">მოგესალმები Garage PRO-ში</h2>
+        <p style="margin:0 0 22px;font-size:calc(13px * var(--fs));color:var(--muted);line-height:1.55;">
+          დაამატე შენი ავტომობილი — აპი ავტომატურად მოერგება შენს მარკას, ძრავის ტიპს, სერვისებს, ინსპექტირებას, საწვავის ფასებსა და OBD დიაგნოსტიკას.
         </p>
 
-        <button type="button" class="btn btn-cyan" style="width:100%;padding:13px;" onclick="window.GP_WIZARD.openAddWizard()">
-          + აირჩიე მანქანა (30 მარკა)
+        <button type="button" class="btn btn-cyan" style="width:100%;padding:14px;font-size:calc(14.5px * var(--fs));" onclick="window.GP_WIZARD.openAddWizard()">
+          ${IC.plus(18)} <span>მანქანის დამატება</span>
         </button>
 
-        <div style="font-size:12px;color:var(--muted);font-weight:700;margin-top:16px;">ან სწრაფი დაწყება პოპულარული მოდელით:</div>
-        <div class="quick-preset-grid">
-          <button type="button" class="quick-preset-btn" onclick="window.GP_WIZARD.openAddWizard('Alfa Romeo', 'Tonale')">
-            <div style="font-weight:800;font-size:13.5px;">🍃 Alfa Romeo Tonale</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:2px;">1.5T ჰიბრიდი • კმ</div>
-          </button>
-          <button type="button" class="quick-preset-btn" onclick="window.GP_WIZARD.openAddWizard('Volkswagen', 'Jetta')">
-            <div style="font-weight:800;font-size:13.5px;">🌀 VW Jetta 1.4T</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:2px;">ტურბო • მილი</div>
-          </button>
-          <button type="button" class="quick-preset-btn" onclick="window.GP_WIZARD.openAddWizard('Ford', 'Fusion')">
-            <div style="font-weight:800;font-size:13.5px;">🍃 Ford Fusion</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:2px;">2.0 ჰიბრიდი • მილი</div>
-          </button>
-          <button type="button" class="quick-preset-btn" onclick="window.GP_WIZARD.openAddWizard('Toyota', 'Prius')">
-            <div style="font-weight:800;font-size:13.5px;">🍃 Toyota Prius</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:2px;">1.8 ჰიბრიდი • მილი</div>
-          </button>
-        </div>
-
-        <label class="btn btn-ghost" style="width:100%;margin-top:4px;">
-          📂 ძველი სარეზერვო ასლის აღდგენა (.json)
+        <label class="btn btn-ghost" style="width:100%;margin-top:10px;padding:12px;">
+          ${IC.upload(15)} <span>სარეზერვო ასლის აღდგენა (.json)</span>
           <input type="file" accept=".json" style="display:none;" onchange="window.GP_APP.importBackup(event)" />
         </label>
       </div>
     `;
+  }
+
+  function findDeadlineMetric(deadlines, regex) {
+    const match = (deadlines || []).find(d => regex.test(String(d.name || '').toLowerCase()));
+    if (!match) return { text: 'დააყენე', color: 'var(--muted)' };
+    const days = U.daysUntil(match.date);
+    if (days === null) return { text: 'თარიღი', color: 'var(--muted)' };
+    if (days < 0) return { text: '−' + Math.abs(days) + ' დღე', color: 'var(--red-text)' };
+    if (days === 0) return { text: 'დღეს!', color: 'var(--red-text)' };
+    if (days <= 25) return { text: days + ' დღე', color: 'var(--amber-text)' };
+    return { text: days + ' დღე', color: 'var(--green-text)' };
   }
 
   function renderGarageTab() {
@@ -988,15 +1198,20 @@ window.GP_APP = (function () {
     const uShort = U.unitShort(car.unit);
     const uLong = U.unitLong(car.unit);
 
-    // Multi-car pill strip
-    document.getElementById('carStrip').innerHTML =
-      state.vehicles.map(v => {
-        const ve = D.ENGINE_TYPES[v.engineType] || D.ENGINE_TYPES.petrol_na;
-        return `<button type="button" class="car-pill ${v.id === car.id ? 'active' : ''}" onclick="window.GP_APP.selectVehicle('${U.esc(v.id)}')">${ve.icon} ${U.esc(v.brand)} ${U.esc(v.model)}</button>`;
-      }).join('') +
-      `<button type="button" class="car-pill manage" onclick="window.GP_WIZARD.openGarageManager()">⚙️ მართვა</button>`;
+    // Multi-car strip with crisp brand logos
+    const stripEl = document.getElementById('carStrip');
+    if (state.vehicles.length > 1) {
+      stripEl.style.display = 'flex';
+      stripEl.innerHTML =
+        state.vehicles.map(v =>
+          `<button type="button" class="car-pill ${v.id === car.id ? 'active' : ''}" onclick="window.GP_APP.selectVehicle('${U.esc(v.id)}')">${window.GP_LOGOS.getBrandLogo(v.brand, 15)} <span>${U.esc(v.brand)} ${U.esc(v.model)}</span></button>`
+        ).join('') +
+        `<button type="button" class="car-pill manage" onclick="window.GP_WIZARD.openGarageManager()">${IC.settings(13)} მართვა</button>`;
+    } else {
+      stripEl.style.display = 'none';
+    }
 
-    // Odometer Hero
+    // Editorial Odometer Hero
     const altVal = car.unit === 'mi' ? (car.odometer * D.MI_TO_KM) : (car.odometer / D.MI_TO_KM);
     const altLbl = car.unit === 'mi' ? 'კმ' : 'მილი';
     document.getElementById('heroOdoVal').textContent = U.fmtInt(car.odometer);
@@ -1005,21 +1220,37 @@ window.GP_APP = (function () {
     document.getElementById('heroOdoAltUnit').textContent = altLbl;
     document.getElementById('heroEngineBadge').textContent = (car.engineVol ? car.engineVol + ' ' : '') + eng.short;
     document.getElementById('odoInput').placeholder = 'ახალი გარბენი (' + uShort + ')';
+    document.getElementById('odoEditDrawer').style.display = odoDrawerOpen ? 'block' : 'none';
 
     const steps = car.unit === 'mi' ? [25, 50, 100] : [50, 100, 250];
     document.getElementById('odoBumpRow').innerHTML = steps.map(s =>
       `<button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_APP.bumpOdo(${s})">+${s} ${uShort}</button>`
     ).join('');
 
-    renderHeroVin(car);
-
-    // GPS Trip UI
-    window.GP_GPS.renderUi();
-
-    // Calendar Deadlines
+    // 3-Column Interactive Metric Bar (Insurance | Inspection | Avg Consumption)
     const dlList = car.deadlines || [];
+    const insM = findDeadlineMetric(dlList, /დაზღვ|insur/);
+    const inspM = findDeadlineMetric(dlList, /ინსპექტ|ტექდათვ|პტი|pti/);
+    const stats = window.GP_CHARTS.computeRealConsumption(car);
+    const avgVal = stats.avg
+      ? stats.avg.toFixed(1) + (eng.isEv ? ' კვტ' : ' ლ')
+      : ((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1) + (eng.isEv ? ' კვტ' : ' ლ');
+
+    const mIns = document.getElementById('metricInsVal');
+    const mInsp = document.getElementById('metricInspVal');
+    const mFuel = document.getElementById('metricFuelVal');
+    const mFuelLbl = document.getElementById('metricFuelLbl');
+    if (mIns) { mIns.textContent = insM.text; mIns.style.color = insM.color; }
+    if (mInsp) { mInsp.textContent = inspM.text; mInsp.style.color = inspM.color; }
+    if (mFuel) mFuel.textContent = avgVal;
+    if (mFuelLbl) mFuelLbl.textContent = stats.avg ? 'საშ. წვა' : 'ნორმა წვა';
+
+    const dlHint = document.getElementById('dlBarHint');
+    if (dlHint) dlHint.textContent = 'ვადების რედაქტირება (' + dlList.length + ')';
+
+    // Deadlines Drawer (Expands right under the 3-column Metric Bar!)
     document.getElementById('deadlineList').innerHTML = dlList.length === 0
-      ? '<div class="empty-msg">ვადები ჯერ არ არის — დაამატე ტექდათვალიერება ან დაზღვევა</div>'
+      ? '<div class="empty-msg">ვადები ჯერ არ არის — დაამატე ინსპექტირება ან დაზღვევა</div>'
       : dlList.map(d => {
           const days = U.daysUntil(d.date);
           let bCls = 'badge-ok', bTxt = days + ' დღე';
@@ -1035,13 +1266,16 @@ window.GP_APP = (function () {
               </div>
               <div class="dl-right">
                 <span class="badge ${bCls}">${bTxt}</span>
-                <button type="button" class="btn btn-ghost btn-sm" title="შეცვლა" onclick="window.GP_APP.openDeadlineModal('${U.esc(d.id)}')">✏️</button>
+                <button type="button" class="btn btn-ghost btn-sm" title="შეცვლა" onclick="window.GP_APP.openDeadlineModal('${U.esc(d.id)}')">${IC.edit(13)}</button>
               </div>
             </div>
           `;
         }).join('');
 
-    // Service Trackers (with Collapsible Summary + Full Expandable List)
+    // GPS Trip UI
+    window.GP_GPS.renderUi();
+
+    // Service Trackers (All Trackers + Hero Nearest Bar)
     const trackers = car.trackers || [];
     const srvCountEl = document.getElementById('srvCountNum');
     if (srvCountEl) srvCountEl.textContent = String(trackers.length);
@@ -1050,15 +1284,14 @@ window.GP_APP = (function () {
     const evNoteEl = document.getElementById('evServiceNotice');
     if (evNoteEl) evNoteEl.style.display = eng.isEv ? 'block' : 'none';
 
-    let cntRed = 0, cntWarn = 0, cntOk = 0, cntPlan = 0;
+    let cntRed = 0, cntWarn = 0;
     let nearestSrv = null;
 
     document.getElementById('serviceList').innerHTML = trackers.map(t => {
-      let badgeHtml = '', barPct = 0, barCol = '#10b981', metaLeft = '', metaRight = '';
+      let badgeHtml = '', barPct = 0, barCol = 'var(--green)', metaLeft = '', metaRight = '';
       if (t.lastOdo === null || t.lastOdo === undefined) {
-        cntPlan += 1;
         badgeHtml = '<span class="badge badge-info">დასაგეგმი</span>';
-        barPct = 0; barCol = '#5b8def';
+        barPct = 0; barCol = 'var(--accent)';
         metaLeft = 'ბოლო ცვლა: არ არის აღრიცხული';
         metaRight = 'ინტერვალი: ' + U.fmtInt(t.interval) + ' ' + uShort;
       } else {
@@ -1067,20 +1300,19 @@ window.GP_APP = (function () {
         const altRem = car.unit === 'mi' ? (Math.abs(rem) * D.MI_TO_KM) : (Math.abs(rem) / D.MI_TO_KM);
         barPct = Math.min(100, (driven / t.interval) * 100);
         if (!nearestSrv || rem < nearestSrv.rem) {
-          nearestSrv = { name: t.name, rem };
+          nearestSrv = { name: t.name, rem, pct: barPct, interval: t.interval };
         }
         if (rem <= 0) {
           cntRed += 1;
           badgeHtml = '<span class="badge badge-red">ვადაგასული +' + U.fmtInt(Math.abs(rem)) + ' ' + uShort + '</span>';
-          barCol = '#dc4c4c';
+          barCol = 'var(--red)';
         } else if (rem <= t.interval * 0.2) {
           cntWarn += 1;
           badgeHtml = '<span class="badge badge-warn">დარჩა ' + U.fmtInt(rem) + ' ' + uShort + '</span>';
-          barCol = '#d99116';
+          barCol = 'var(--amber)';
         } else {
-          cntOk += 1;
           badgeHtml = '<span class="badge badge-ok">დარჩა ' + U.fmtInt(rem) + ' ' + uShort + '</span>';
-          barCol = '#22a06b';
+          barCol = 'var(--green)';
         }
         metaLeft = 'გავლილი: ' + U.fmtInt(driven) + ' / ' + U.fmtInt(t.interval) + ' ' + uShort;
         metaRight = rem > 0 ? ('≈ ' + U.fmtInt(altRem) + ' ' + altLbl + ' დარჩა') : 'შესაცვლელია!';
@@ -1097,35 +1329,64 @@ window.GP_APP = (function () {
           <div class="pbar"><div class="pfill" style="width:${barPct.toFixed(1)}%; background:${barCol};"></div></div>
           <div class="srv-meta"><span>${metaLeft}</span><span>${metaRight}</span></div>
           <div class="srv-actions">
-            <button type="button" class="btn btn-green btn-sm" onclick="window.GP_APP.openDoneModal('${U.esc(t.id)}')">✓ შევცვალე ახლა</button>
+            <button type="button" class="btn btn-green btn-sm" onclick="window.GP_APP.openDoneModal('${U.esc(t.id)}')">${IC.check(13)} შევცვალე</button>
             <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.openEditTrackerModal('${U.esc(t.id)}')">რედაქტირება</button>
-            <button type="button" class="btn btn-danger btn-sm" onclick="window.GP_APP.openDeleteTrackerModal('${U.esc(t.id)}')">✕</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="window.GP_APP.openDeleteTrackerModal('${U.esc(t.id)}')" aria-label="წაშლა">${IC.x(13)}</button>
           </div>
         </div>
       `;
     }).join('');
 
-    const sumEl = document.getElementById('srvCollapsedSummary');
-    if (sumEl) {
-      const pills = [];
-      if (cntRed > 0) pills.push(`<span class="badge badge-red">🔴 ${cntRed} ვადაგასული</span>`);
-      if (cntWarn > 0) pills.push(`<span class="badge badge-warn">🟡 ${cntWarn} მალე</span>`);
-      if (cntOk > 0) pills.push(`<span class="badge badge-ok">🟢 ${cntOk} ნორმაში</span>`);
-      if (cntPlan > 0) pills.push(`<span class="badge badge-info">📋 ${cntPlan} დასაგეგმი</span>`);
-      const nextLine = nearestSrv
-        ? (nearestSrv.rem <= 0
-            ? `<span>უახლოესი: <strong style="color:#f87171;">${U.esc(nearestSrv.name)}</strong></span><strong style="color:#f87171;">ვადაგასული +${U.fmtInt(Math.abs(nearestSrv.rem))} ${uShort}</strong>`
-            : `<span>უახლოესი: <strong style="color:#f8fafc;">${U.esc(nearestSrv.name)}</strong></span><strong style="color:var(--cyan);">დარჩა ${U.fmtInt(nearestSrv.rem)} ${uShort}</strong>`)
-        : `<span>სულ ${trackers.length} სერვისი</span><span style="color:var(--cyan);">დააჭირე სანახავად</span>`;
+    // Hero nearest service bar + Services card summary
+    const hName = document.getElementById('heroNearestName');
+    const hRem = document.getElementById('heroNearestRem');
+    const hBar = document.getElementById('heroNearestBar');
+    const srvSub = document.getElementById('srvSummarySub');
+    const srvBadge = document.getElementById('srvBadgePill');
 
-      sumEl.innerHTML = `
-        <div class="srv-summary-badges">${pills.join('')}</div>
-        <div class="srv-summary-next">${nextLine}</div>
+    if (nearestSrv) {
+      if (hName) hName.textContent = nearestSrv.name;
+      if (hRem) {
+        hRem.textContent = nearestSrv.rem <= 0
+          ? ('ვადაგასული +' + U.fmtInt(Math.abs(nearestSrv.rem)) + ' ' + uShort)
+          : (U.fmtInt(nearestSrv.rem) + ' ' + uShort);
+        hRem.style.color = nearestSrv.rem <= 0 ? 'var(--red-text)' : (nearestSrv.rem <= nearestSrv.interval * 0.2 ? 'var(--amber-text)' : 'var(--accent-text)');
+      }
+      if (hBar) {
+        hBar.style.width = Math.max(4, nearestSrv.pct).toFixed(1) + '%';
+        hBar.style.background = nearestSrv.rem <= 0 ? 'var(--red)' : (nearestSrv.rem <= nearestSrv.interval * 0.2 ? 'var(--amber)' : 'var(--accent)');
+      }
+      if (srvSub) {
+        srvSub.textContent = 'უახლოესი: ' + nearestSrv.name + ' • ' + (nearestSrv.rem <= 0 ? 'ვადაგასულია' : (U.fmtInt(nearestSrv.rem) + ' ' + uShort));
+      }
+    } else {
+      if (hName) hName.textContent = 'სერვისების ათვლა';
+      if (hRem) hRem.textContent = trackers.length + ' ტრეკერი';
+      if (hBar) hBar.style.width = '0%';
+      if (srvSub) srvSub.textContent = 'სულ ' + trackers.length + ' სერვისი';
+    }
+
+    if (srvBadge) {
+      if (cntRed > 0) srvBadge.innerHTML = `<span class="badge badge-red">${cntRed} ვადაგასული</span>`;
+      else if (cntWarn > 0) srvBadge.innerHTML = `<span class="badge badge-warn">${cntWarn} მალე</span>`;
+      else srvBadge.innerHTML = `<span class="badge badge-ok">ნორმაში</span>`;
+    }
+
+    // VIN & Specs (შპარგალკა) Section
+    renderHeroVin(car);
+    const vinSub = document.getElementById('vinSummarySub');
+    if (vinSub) {
+      vinSub.textContent = (car.vin ? car.vin.slice(0, 8) + '… • ' : '') + (car.specs.oilSpec || car.specs.tires || 'ტექნიკური მონაცემები');
+    }
+    const specsGrid = document.getElementById('garageSpecsGrid');
+    if (specsGrid) {
+      specsGrid.innerHTML = `
+        <div class="spec-tile"><div class="spec-tile-k">ძრავის ზეთი</div><div class="spec-tile-v">${U.esc(car.specs.oilSpec || '—')}</div></div>
+        <div class="spec-tile"><div class="spec-tile-k">საბურავები / წნევა</div><div class="spec-tile-v">${U.esc(car.specs.tires || '—')}</div></div>
+        <div class="spec-tile"><div class="spec-tile-k">ანტიფრიზი</div><div class="spec-tile-v">${U.esc(car.specs.coolant || '—')}</div></div>
+        <div class="spec-tile"><div class="spec-tile-k">კოლოფი / ნორმა</div><div class="spec-tile-v">${U.esc(car.transmission)} • ${eng.normKm[0]}–${eng.normKm[1]} ${U.esc(eng.unitLabel)}</div></div>
       `;
     }
-    applyServicesPanelVisibility();
-
-    // Dynamic Car Tip Strip
     const tipEl = document.getElementById('carTipStrip');
     if (tipEl) {
       tipEl.innerHTML = '<strong>' + U.esc(car.brand) + ' ' + U.esc(car.model) + ' რჩევა:</strong> ' + U.esc(car.specs.tip || 'დროულად აკონტროლე სერვისები და ვადები.');
@@ -1141,13 +1402,27 @@ window.GP_APP = (function () {
     const pData = window.GP_PRICES.getPriceData();
     const activeCons = window.GP_PRICES.getActiveConsumption(car, stats.avg);
 
-    // Top 7 Stations / EV Chargers Calculator Card
+    // Top 7 Fuel Stations / EV Chargers Card
     document.getElementById('stationsCardTitle').textContent = eng.isEv
-      ? '⚡ თანხით მანძილი (EV დამტენები)'
-      : '⛽ თანხით მანძილი — ტოპ 7 კალონკა';
+      ? 'EV დამტენები — თანხით მანძილი'
+      : 'ტოპ 7 ბენზინის სადგური';
+    document.getElementById('stationsSummarySub').textContent = window.GP_PRICES.getBestStationSummary(car, stats.avg);
     document.getElementById('pricesMetaLine').innerHTML =
-      '<span>ფასები: <strong style="color:#7dd3fc;">' + U.esc(pData.updatedAt || '—') + '</strong></span>' +
-      '<span>' + U.esc(pData.source || 'ოფლაინ') + '</span>';
+      'განახლება: <strong style="color:var(--accent-text);">' + U.esc(pData.updatedAt || '—') + '</strong>';
+
+    const modeBar = document.getElementById('fuelModeBar');
+    const cardsBtn = document.getElementById('myCardsBtn');
+    if (modeBar) modeBar.style.display = eng.isEv ? 'none' : 'flex';
+    if (cardsBtn) {
+      cardsBtn.style.display = eng.isEv ? 'none' : 'inline-flex';
+      const cnt = window.GP_PRICES.countActiveCardDiscounts();
+      cardsBtn.innerHTML = IC.tag(13) + (cnt > 0 ? (' ბარათები (' + cnt + ')') : ' ჩემი ბარათები');
+    }
+    const isSelf = state.fuelCalc.mode === 'self';
+    const btnStd = document.getElementById('fuelModeStd');
+    const btnSelf = document.getElementById('fuelModeSelf');
+    if (btnStd) btnStd.classList.toggle('active', !isSelf);
+    if (btnSelf) btnSelf.classList.toggle('active', isSelf);
 
     const budgetInp = document.getElementById('calcBudgetGel');
     if (budgetInp && document.activeElement !== budgetInp) {
@@ -1162,10 +1437,7 @@ window.GP_APP = (function () {
     document.getElementById('budgetPresetsRow').innerHTML =
       [30, 55, 100, 150].map(amt =>
         `<button type="button" class="chip ${Number(state.fuelCalc.budgetGel) === amt ? 'active' : ''}" onclick="window.GP_APP.setBudgetGel(${amt}, true)">${amt} ₾</button>`
-      ).join('') +
-      (!eng.isEv
-        ? `<button type="button" class="chip ${state.fuelCalc.discount > 0 ? 'active' : ''}" onclick="window.GP_APP.toggleDiscountCard()">${state.fuelCalc.discount > 0 ? '🏷️ -0.15₾ ბარათი ✓' : '🏷️ -0.15₾ ბარათი'}</button>`
-        : '');
+      ).join('');
 
     const gradeRow = document.getElementById('fuelGradeRow');
     if (eng.isEv) {
@@ -1182,22 +1454,30 @@ window.GP_APP = (function () {
     // Offline Analytics Charts
     document.getElementById('consChartAvg').textContent = stats.avg
       ? ('საშუალო: ' + stats.avg.toFixed(1) + ' ' + eng.unitLabel)
-      : ('ნორმა: ' + eng.normKm[0] + '–' + eng.normKm[1]);
+      : ('ნორმა: ' + eng.normKm[0] + '–' + eng.normKm[1] + ' ' + eng.unitLabel);
     document.getElementById('consChartBox').innerHTML = window.GP_CHARTS.renderConsumptionSvg(stats.points, eng.unitLabel);
     document.getElementById('expenseChartBox').innerHTML = window.GP_CHARTS.renderMonthlyExpensesHtml(car);
 
-    // MPG Converter (hide for EV)
+    // MPG Converter (hidden for EV)
     const mpgCard = document.getElementById('mpgConverterCard');
     if (mpgCard) {
       mpgCard.style.display = eng.isEv ? 'none' : 'block';
-      document.getElementById('mpgCarBadge').textContent = eng.short;
+      document.getElementById('mpgCarBadge').textContent = eng.short + ' • ' + eng.normKm[0] + '–' + eng.normKm[1] + ' ლ/100კმ';
     }
 
-    // Trip calculator labels
+    // Trip calculator labels + Audit Bug #4 Fix (auto-set EV 0.55 vs ICE price on car switch!)
     document.getElementById('tripRateLbl').textContent = 'წვა (' + eng.unitLabel + ')';
     document.getElementById('tripPriceLbl').textContent = eng.isEv ? 'ფასი (₾/კვტ)' : 'ფასი (₾/ლ)';
     const tripRateInp = document.getElementById('tripL100');
-    if (tripRateInp && !tripRateInp.dataset.touched) {
+    const tripPriceInp = document.getElementById('tripPrice');
+    if (lastTripCarId !== car.id) {
+      lastTripCarId = car.id;
+      if (tripRateInp) { tripRateInp.value = activeCons; delete tripRateInp.dataset.touched; }
+      if (tripPriceInp) {
+        tripPriceInp.value = eng.isEv ? '0.55' : '4.02';
+        delete tripPriceInp.dataset.touched;
+      }
+    } else if (tripRateInp && !tripRateInp.dataset.touched) {
       tripRateInp.value = activeCons;
     }
     calcTrip();
@@ -1215,8 +1495,8 @@ window.GP_APP = (function () {
       .reduce((acc, f) => acc + Number(f.gel || 0), 0);
     document.getElementById('fuelMonthTotal').textContent = 'ამ თვეში: ' + U.fmtGel(monthFuelGel);
     document.getElementById('realAvgFuel').textContent = stats.avg
-      ? ('საშ: ' + stats.avg.toFixed(1) + ' ' + eng.unitLabel)
-      : '';
+      ? ((car.fuelLogs || []).length + ' ჩანაწერი • საშ: ' + stats.avg.toFixed(1) + ' ' + eng.unitLabel)
+      : ((car.fuelLogs || []).length + ' ჩანაწერი');
 
     const listEl = document.getElementById('fillLogList');
     if (!car.fuelLogs || car.fuelLogs.length === 0) {
@@ -1227,7 +1507,7 @@ window.GP_APP = (function () {
         const rr = stats.rates[f.id];
         const qtyUnit = eng.isEv ? 'კვტ·სთ' : 'ლ';
         const rrTxt = rr
-          ? (' • <strong style="color:#34d399;">' + rr.per100.toFixed(1) + ' ' + eng.unitLabel + (car.unit === 'mi' && !eng.isEv ? ' (' + rr.mpg.toFixed(1) + ' MPG)' : '') + '</strong>')
+          ? (' • <strong style="color:var(--green-text);">' + rr.per100.toFixed(1) + ' ' + eng.unitLabel + (car.unit === 'mi' && !eng.isEv ? ' (' + rr.mpg.toFixed(1) + ' MPG)' : '') + '</strong>')
           : '';
         return `
           <div class="list-item">
@@ -1236,8 +1516,8 @@ window.GP_APP = (function () {
               <div class="list-sub">${U.esc(f.date)} • ${U.fmtInt(f.odo)} ${uShort}${rrTxt}</div>
             </div>
             <div class="list-right">
-              <span style="color:#f87171;">${U.fmtGel(f.gel)}</span>
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.GP_APP.deleteFillUp('${U.esc(f.id)}')">✕</button>
+              <span style="color:var(--red-text);">${U.fmtGel(f.gel)}</span>
+              <button type="button" class="btn btn-danger btn-sm" onclick="window.GP_APP.deleteFillUp('${U.esc(f.id)}')" aria-label="წაშლა">${IC.x(13)}</button>
             </div>
           </div>
         `;
@@ -1248,12 +1528,12 @@ window.GP_APP = (function () {
   function renderDashIcons() {
     const car = getActiveVehicle();
     const keys = D.getDashIconsForVehicle(car);
-    if (!selectedDashIcon || !keys.includes(selectedDashIcon)) {
-      selectedDashIcon = keys[0] || 'cel';
+    if (selectedDashIcon && !keys.includes(selectedDashIcon)) {
+      selectedDashIcon = null;
     }
     const grid = document.getElementById('dashIconGrid');
     if (!grid) return;
-    document.getElementById('dashCarLabel').textContent = car ? (car.brand + ' ' + car.model) : 'უნივერსალური';
+    document.getElementById('dashCarLabel').textContent = selectedDashIcon ? 'დააჭირე დასაკეცად' : 'დააჭირე განმარტებისთვის';
 
     grid.innerHTML = keys.map(k => {
       const it = D.WARN_ICONS[k];
@@ -1265,19 +1545,29 @@ window.GP_APP = (function () {
       `;
     }).join('');
 
-    const cur = D.WARN_ICONS[selectedDashIcon];
     const det = document.getElementById('dashIconDetail');
-    if (!cur || !det) return;
+    if (!det) return;
+    if (!selectedDashIcon) {
+      det.classList.remove('show');
+      det.innerHTML = '';
+      return;
+    }
+    const cur = D.WARN_ICONS[selectedDashIcon];
     const bCls = cur.urgency === 'red' ? 'badge-red' : (cur.urgency === 'warn' ? 'badge-warn' : 'badge-ok');
+    const borderCol = cur.urgency === 'red' ? 'var(--red)' : (cur.urgency === 'warn' ? 'var(--amber)' : 'var(--green)');
+    det.style.borderLeftColor = borderCol;
     det.innerHTML = `
       <div class="dash-detail-head">
-        <div class="dash-detail-icon">${cur.svg}</div>
-        <div>
-          <div style="font-size:calc(14px * var(--fs));font-weight:800;margin-bottom:4px;">${U.esc(cur.title)}</div>
-          <span class="badge ${bCls}">${U.esc(cur.urgencyText)}</span>
+        <div class="row" style="gap:10px;min-width:0;">
+          <div class="dash-detail-icon">${cur.svg}</div>
+          <div style="min-width:0;">
+            <div style="font-size:calc(13.5px * var(--fs));font-weight:800;margin-bottom:4px;">${U.esc(cur.title)}</div>
+            <span class="badge ${bCls}">${U.esc(cur.urgencyText)}</span>
+          </div>
         </div>
+        <button type="button" class="btn btn-ghost btn-sm" style="padding:5px 7px;" onclick="window.GP_APP.selectDashIcon('${selectedDashIcon}')" aria-label="დაკეცვა">${IC.x(14)}</button>
       </div>
-      <div style="font-size:calc(13px * var(--fs));color:#cbd5e1;line-height:1.45;">${U.esc(cur.desc)}</div>
+      <div style="font-size:calc(12.5px * var(--fs));color:var(--text-soft);line-height:1.5;">${U.esc(cur.desc)}</div>
     `;
     det.classList.add('show');
   }
@@ -1289,61 +1579,120 @@ window.GP_APP = (function () {
       if (!q) return true;
       return (item.code + ' ' + item.cat + ' ' + item.title + ' ' + item.causes.join(' ') + ' ' + item.diy).toLowerCase().includes(q);
     });
+    const cntEl = document.getElementById('obdCountBadge');
+    if (cntEl) cntEl.textContent = list.length + ' / ' + D.OBD_DB.length;
+
     const container = document.getElementById('obdDbList');
     if (!container) return;
     if (list.length === 0) {
       container.innerHTML = '<div class="empty-msg">ეს კოდი ცნობარში ვერ მოიძებნა — ჩაინიშნე ქვემოთ „ჩემი OBD ჩანიშვნებში“</div>';
       return;
     }
-    container.innerHTML = list.map(item => {
+
+    // Show up to 35 matching collapsed rows (if unfiltered, show first 25 + hint to search/filter)
+    const shown = (!q && list.length > 25) ? list.slice(0, 25) : list;
+    container.innerHTML = shown.map(item => {
+      const opened = openObdCode === item.code;
       const bCls = item.urgency === 'red' ? 'badge-red' : (item.urgency === 'warn' ? 'badge-warn' : 'badge-ok');
-      const iconsHtml = (item.icons || ['cel']).map(ik => {
+      const iconsHtml = opened ? (item.icons || ['cel']).map(ik => {
         const ic = D.WARN_ICONS[ik];
         return ic ? `<div class="obd-icon-chip" title="${U.esc(ic.short)}">${ic.svg}</div>` : '';
-      }).join('');
+      }).join('') : '';
+
       return `
-        <div class="obd-card">
-          <div class="obd-top">
-            <div>
-              <div class="obd-code">${U.esc(item.code)} <span style="font-size:11.5px;color:var(--muted);font-weight:700;">• ${U.esc(item.cat)}</span></div>
+        <div class="obd-acc">
+          <button type="button" class="obd-acc-btn" onclick="window.GP_APP.toggleObdCode('${U.esc(item.code)}')">
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span class="obd-code">${U.esc(item.code)}</span>
+                <span style="font-size:11px;color:var(--muted);font-weight:600;">${U.esc(item.cat)}</span>
+                <span class="badge ${bCls}" style="padding:2px 7px;font-size:10.5px;">${U.esc(item.urgencyText)}</span>
+              </div>
               <div class="obd-title">${U.esc(item.title)}</div>
             </div>
-            <span class="badge ${bCls}">${U.esc(item.urgencyText)}</span>
-          </div>
-          <div class="obd-lights-bar">
-            <div class="obd-icons-group">${iconsHtml}</div>
-            <div class="obd-lights-txt">${item.lightsText}</div>
-          </div>
-          <ol class="obd-list">${item.causes.map(c => '<li>' + U.esc(c) + '</li>').join('')}</ol>
-          <div class="obd-diy"><strong>შემოწმება:</strong> ${U.esc(item.diy)}</div>
+            <span style="color:var(--muted);flex-shrink:0;">${opened ? IC.chevUp(16) : IC.chevDown(16)}</span>
+          </button>
+          ${opened ? `
+            <div class="obd-acc-body">
+              <div class="obd-lights-bar">
+                <div class="obd-icons-group">${iconsHtml}</div>
+                <div class="obd-lights-txt">${item.lightsText}</div>
+              </div>
+              <ol class="obd-list">${item.causes.map(c => '<li>' + U.esc(c) + '</li>').join('')}</ol>
+              <div class="obd-diy"><strong>შემოწმება:</strong> ${U.esc(item.diy)}</div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('') + (!q && list.length > 25 ? `<div class="empty-msg" style="padding:8px 0;">ნაჩვენებია პირველი 25 კოდი ${D.OBD_DB.length}-დან — გამოიყენე ძებნა ან კატეგორიის ფილტრი</div>` : '');
+  }
+
+  function renderDriverGuide() {
+    const car = getActiveVehicle();
+    const carName = car ? (car.brand + ' ' + car.model) : 'ავტომობილი';
+    const lbl = document.getElementById('guideCarLabel');
+    if (lbl) lbl.textContent = carName;
+
+    const listEl = document.getElementById('driverGuideList');
+    if (!listEl) return;
+    const guides = D.DRIVER_GUIDES || [];
+    listEl.innerHTML = guides.map(g => {
+      const opened = openGuideId === g.id;
+      const ytUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent((car ? (car.brand + ' ' + car.model + ' ') : '') + g.ytQuery);
+      return `
+        <div class="guide-item">
+          <button type="button" class="obd-acc-btn" onclick="window.GP_APP.toggleGuide('${U.esc(g.id)}')">
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="font-weight:700;font-size:calc(13.5px * var(--fs));">${U.esc(g.title)}</span>
+                <span class="badge badge-info" style="padding:2px 7px;font-size:10px;">${U.esc(g.badge)}</span>
+              </div>
+              <div style="font-size:calc(11.5px * var(--fs));color:var(--muted);margin-top:2px;">${U.esc(g.sub)}</div>
+            </div>
+            <span style="color:var(--muted);flex-shrink:0;">${opened ? IC.chevUp(16) : IC.chevDown(16)}</span>
+          </button>
+          ${opened ? `
+            <div class="obd-acc-body">
+              <div class="guide-diagram">${g.svg}</div>
+              <ol class="guide-steps">${g.steps.map(s => '<li>' + U.esc(s) + '</li>').join('')}</ol>
+              <a href="${ytUrl}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" style="width:100%;">
+                ${IC.youtube(15)} <span>YouTube ვიდეო: ${U.esc(carName)}</span>
+              </a>
+            </div>
+          ` : ''}
         </div>
       `;
     }).join('');
   }
 
   function renderObdTab() {
+    setObdSubTab(obdSubTab);
     renderDashIcons();
     renderObdDb();
+    renderDriverGuide();
     checkBattery();
 
     const car = getActiveVehicle();
     if (!car) return;
     const uShort = U.unitShort(car.unit);
+    const sub = document.getElementById('myObdSub');
+    if (sub) sub.textContent = (car.obdLogs || []).length + ' ჩანაწერი';
+
     const listEl = document.getElementById('myObdList');
     if (!car.obdLogs || car.obdLogs.length === 0) {
-      listEl.innerHTML = '<div class="empty-msg">აქტიური OBD ჩანიშვნები არ არის — სუფთაა ✓</div>';
+      listEl.innerHTML = '<div class="empty-msg">აქტიური OBD ჩანიშვნები არ არის — სუფთაა</div>';
     } else {
       listEl.innerHTML = car.obdLogs.map(o => `
         <div class="list-item">
           <div>
             <div class="list-main" style="${o.fixed ? 'text-decoration:line-through;opacity:0.5;' : ''}">
-              <span style="color:var(--cyan);">${U.esc(o.code)}</span>${o.note ? ' — ' + U.esc(o.note) : ''}
+              <span style="color:var(--accent-text);font-family:monospace;">${U.esc(o.code)}</span>${o.note ? ' — ' + U.esc(o.note) : ''}
             </div>
             <div class="list-sub">${U.esc(o.date)} • ${U.fmtInt(o.odo)} ${uShort} • ${o.fixed ? 'გასწორებულია' : 'აქტიური'}</div>
           </div>
           <div class="list-right">
-            <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.toggleObdFixed('${U.esc(o.id)}')">${o.fixed ? '↺' : '✓'}</button>
-            <button type="button" class="btn btn-danger btn-sm" onclick="window.GP_APP.deleteMyObd('${U.esc(o.id)}')">✕</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.toggleObdFixed('${U.esc(o.id)}')">${o.fixed ? IC.rotateCcw(13) : IC.check(13)}</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="window.GP_APP.deleteMyObd('${U.esc(o.id)}')">${IC.x(13)}</button>
           </div>
         </div>
       `).join('');
@@ -1353,7 +1702,6 @@ window.GP_APP = (function () {
   function renderLogTab() {
     const car = getActiveVehicle();
     if (!car) return;
-    const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
     const uShort = U.unitShort(car.unit);
 
     document.getElementById('logOdoLbl').textContent = 'გარბენი (' + U.unitLong(car.unit) + ')';
@@ -1361,6 +1709,8 @@ window.GP_APP = (function () {
 
     const totMaint = (car.maintLogs || []).reduce((a, b) => a + Number(b.cost || 0), 0);
     document.getElementById('totalMaintSpend').textContent = 'სულ: ' + U.fmtGel(totMaint);
+    const cntSub = document.getElementById('maintCountSub');
+    if (cntSub) cntSub.textContent = (car.maintLogs || []).length + ' ჩანაწერი • ' + U.fmtGel(totMaint);
 
     const listEl = document.getElementById('maintLogList');
     if (!car.maintLogs || car.maintLogs.length === 0) {
@@ -1373,24 +1723,12 @@ window.GP_APP = (function () {
             <div class="list-sub">${U.esc(m.date)} • ${U.fmtInt(m.odo)} ${uShort} • ${U.esc(m.place)}${m.note ? ' • ' + U.esc(m.note) : ''}</div>
           </div>
           <div class="list-right">
-            <span style="color:#fbbf24;">${U.fmtGel(m.cost)}</span>
-            <button type="button" class="btn btn-danger btn-sm" onclick="window.GP_APP.deleteMaintLog('${U.esc(m.id)}')">✕</button>
+            <span style="color:var(--accent-text);">${U.fmtGel(m.cost)}</span>
+            <button type="button" class="btn btn-danger btn-sm" onclick="window.GP_APP.deleteMaintLog('${U.esc(m.id)}')" aria-label="წაშლა">${IC.x(13)}</button>
           </div>
         </div>
       `).join('');
     }
-
-    // Dynamic Car Specs Cheat Sheet
-    document.getElementById('specsCardTitle').textContent = car.brand + ' ' + car.model + ' — შპარგალკა';
-    document.getElementById('specsList').innerHTML = `
-      <div class="spec-row"><span class="spec-k">წელი / ძრავი</span><span class="spec-v">${car.year} • ${U.esc(car.engineVol || '')} ${U.esc(eng.label)}</span></div>
-      <div class="spec-row"><span class="spec-k">VIN კოდი</span><span class="spec-v" style="font-family:monospace;">${car.vin ? U.esc(car.vin) : 'არ არის შეყვანილი'}</span></div>
-      <div class="spec-row"><span class="spec-k">გადაცემათა კოლოფი</span><span class="spec-v">${U.esc(car.transmission)}</span></div>
-      <div class="spec-row"><span class="spec-k">ძრავის ზეთი</span><span class="spec-v">${U.esc(car.specs.oilSpec || '—')}</span></div>
-      <div class="spec-row"><span class="spec-k">ანტიფრიზი</span><span class="spec-v">${U.esc(car.specs.coolant || '—')}</span></div>
-      <div class="spec-row"><span class="spec-k">საბურავები / წნევა</span><span class="spec-v">${U.esc(car.specs.tires || '—')}</span></div>
-      <div class="spec-row"><span class="spec-k">ქალაქის ნორმა</span><span class="spec-v">${eng.normKm[0]} – ${eng.normKm[1]} ${U.esc(eng.unitLabel)}</span></div>
-    `;
   }
 
   function renderAll() {
@@ -1416,42 +1754,52 @@ window.GP_APP = (function () {
     renderFuelTab();
     renderObdTab();
     renderLogTab();
+    applyTheme();
     applyFontScale();
+    applyAllCollapsed();
   }
 
-  /* ==================== INIT & PWA HOOKS ==================== */
+  /* ==================== INIT & PWA / SHORTCUTS HOOKS ==================== */
   function init() {
+    injectStaticIcons();
+    applyTheme();
     applyFontScale();
     renderAll();
     fromMpg();
 
     if (loaded.migrated) {
-      setTimeout(() => U.showToast('ძველი Jetta-ს მონაცემები უსაფრთხოდ გადავიდა ✓'), 400);
+      setTimeout(() => U.showToast('ძველი Jetta-ს მონაცემები უსაფრთხოდ გადავიდა'), 400);
     }
 
-    // Silently fetch fresh daily prices.json & check for app updates if online
+    // Sync any trips recorded in background by Android Native Auto-GPS service
+    if (window.GP_GPS && typeof window.GP_GPS.syncNativeTrips === 'function') {
+      window.GP_GPS.syncNativeTrips();
+    }
+
     window.GP_PRICES.syncPrices(false);
     if (window.GP_UPDATER) {
       window.GP_UPDATER.renderVersionLabel();
       window.GP_UPDATER.check(false);
     }
 
-    // Check ?autotrip=1 shortcut
+    // Support URL Automation Shortcuts (?autotrip=start / ?autotrip=1 / ?autotrip=stop) for iOS CarPlay Shortcuts
     try {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('autotrip') === '1' && getActiveVehicle()) {
+      const autoParam = params.get('autotrip');
+      if ((autoParam === '1' || autoParam === 'start') && getActiveVehicle()) {
+        openSection('gps');
         window.GP_GPS.startTrip(!!state.activeTrip);
+      } else if (autoParam === 'stop' && state.activeTrip) {
+        window.GP_GPS.finishTrip();
       }
     } catch (e) {}
 
-    // Service Worker registration
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
     }
 
-    // Native PWA Install prompt
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredPrompt = e;
@@ -1482,10 +1830,13 @@ window.GP_APP = (function () {
     renderAll,
     renderFuelTab,
     renderObdDb,
+    toggleSection,
+    openSection,
+    toggleOdoDrawer,
+    setTheme,
     setFontScale,
     stepFontScale,
     openFontModal,
-    toggleServicesPanel,
     startHeroVinEdit,
     cancelHeroVinEdit,
     decodeHeroVin,
@@ -1504,16 +1855,19 @@ window.GP_APP = (function () {
     deleteDeadline,
     openAddDeadlineModal,
     confirmAddDeadline,
+    setFuelMode,
     setBudgetGel,
     setFuelGrade,
-    toggleDiscountCard,
     onConsInputChange,
     fromMpg,
     fromL100,
     calcTrip,
     addFillUp,
     deleteFillUp,
+    setObdSubTab,
     selectDashIcon,
+    toggleObdCode,
+    toggleGuide,
     quickObd,
     checkBattery,
     addMyObd,
@@ -1524,6 +1878,7 @@ window.GP_APP = (function () {
     openEditSpecsModal,
     saveSpecsModal,
     exportBackup,
+    copyBackupText,
     importBackup
   };
 })();

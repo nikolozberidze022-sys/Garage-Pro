@@ -1,21 +1,49 @@
 /* ==========================================================================
-   Garage PRO — Multi-Vehicle Storage, Safe Jetta Migration & Backup/Restore
-   Future-ready structure for Freemium/PRO flags & Cloud Sync (Supabase/IndexedDB)
+   Garage PRO — Multi-Vehicle Storage, Safe Migration & Backup/Restore (v1.0.4)
+   100% backward-compatible with garage_pro_v1 AND legacy nika_jetta_garage_v1!
    ========================================================================== */
 
 window.GP_STORAGE = (function () {
   const STORAGE_KEY = 'garage_pro_v1';
   const LEGACY_KEY = 'nika_jetta_garage_v1';
 
+  const DEFAULT_COLLAPSED = {
+    // Tab 1: Garage — uncluttered by default
+    dl: true,
+    gps: true,
+    srv: true,
+    vin: true,
+    // Tab 2: Fuel — Top 7 stations open, rest collapsible
+    st: false,
+    ch: true,
+    mpg: true,
+    trip: true,
+    fill: true,
+    flog: true,
+    // Tab 3: OBD — warning icons ALWAYS visible, battery & my-logs collapsible
+    bat: true,
+    myobd: true,
+    // Tab 4: Log
+    pdf: false,
+    mform: true,
+    mlog: false,
+    disp: true,
+    bkp: true
+  };
+
   function createEmptyRootState() {
     return {
-      schemaVersion: 2,
-      fontScale: 1.1,
+      schemaVersion: 3,
+      theme: 'emerald',
+      fontScale: 1.05,
       activeVehicleId: null,
       plan: 'free',
       cloudSync: null,
-      fuelCalc: { budgetGel: 55, grade: 'prem', discount: 0 },
+      fuelCalc: { budgetGel: 55, grade: 'prem', discount: 0, mode: 'std' },
+      stationDiscounts: {},
       customPrices: {},
+      autoGps: { enabled: false, androidAuto: true },
+      collapsed: Object.assign({}, DEFAULT_COLLAPSED),
       vehicles: [],
       activeTrip: null
     };
@@ -41,6 +69,8 @@ window.GP_STORAGE = (function () {
       unit: unit,
       odometer: Math.round(odoEx),
       odometerExact: odoEx,
+      btAddress: String(v.btAddress || ''),
+      btName: String(v.btName || ''),
       specs: {
         oilSpec: (v.specs && v.specs.oilSpec) || preset.oilSpec,
         coolant: (v.specs && v.specs.coolant) || preset.coolant,
@@ -92,6 +122,25 @@ window.GP_STORAGE = (function () {
     };
   }
 
+  function hydrateRoot(parsed) {
+    const root = createEmptyRootState();
+    root.theme = ['emerald', 'cockpit', 'swiss', 'silver'].includes(parsed.theme) ? parsed.theme : 'emerald';
+    root.fontScale = Number(parsed.fontScale || 1.05);
+    root.plan = parsed.plan || 'free';
+    root.cloudSync = parsed.cloudSync || null;
+    root.fuelCalc = Object.assign({ budgetGel: 55, grade: 'prem', discount: 0, mode: 'std' }, parsed.fuelCalc || {});
+    root.stationDiscounts = (parsed.stationDiscounts && typeof parsed.stationDiscounts === 'object') ? parsed.stationDiscounts : {};
+    root.customPrices = (parsed.customPrices && typeof parsed.customPrices === 'object') ? parsed.customPrices : {};
+    root.autoGps = Object.assign({ enabled: false, androidAuto: true }, parsed.autoGps || {});
+    root.collapsed = Object.assign({}, DEFAULT_COLLAPSED, (parsed.collapsed && typeof parsed.collapsed === 'object') ? parsed.collapsed : {});
+    root.vehicles = parsed.vehicles.map(normalizeVehicle);
+    root.activeVehicleId = root.vehicles.some(v => v.id === parsed.activeVehicleId)
+      ? parsed.activeVehicleId
+      : (root.vehicles[0] ? root.vehicles[0].id : null);
+    root.activeTrip = parsed.activeTrip || null;
+    return root;
+  }
+
   /* Safe migration from legacy single-car VW Jetta Garage (nika_jetta_garage_v1) */
   function migrateLegacyJetta(legacy) {
     const makeId = window.GP_UTILS.makeId;
@@ -126,7 +175,7 @@ window.GP_STORAGE = (function () {
     });
 
     const root = createEmptyRootState();
-    root.fontScale = Number(legacy.fontScale || 1.15);
+    root.fontScale = Number(legacy.fontScale || 1.1);
     root.vehicles = [migratedVehicle];
     root.activeVehicleId = vId;
     if (legacy.activeTrip && typeof legacy.activeTrip === 'object') {
@@ -141,22 +190,10 @@ window.GP_STORAGE = (function () {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.vehicles)) {
-          const root = createEmptyRootState();
-          root.fontScale = Number(parsed.fontScale || 1.1);
-          root.plan = parsed.plan || 'free';
-          root.cloudSync = parsed.cloudSync || null;
-          root.fuelCalc = Object.assign({ budgetGel: 55, grade: 'prem', discount: 0 }, parsed.fuelCalc || {});
-          root.customPrices = (parsed.customPrices && typeof parsed.customPrices === 'object') ? parsed.customPrices : {};
-          root.vehicles = parsed.vehicles.map(normalizeVehicle);
-          root.activeVehicleId = root.vehicles.some(v => v.id === parsed.activeVehicleId)
-            ? parsed.activeVehicleId
-            : (root.vehicles[0] ? root.vehicles[0].id : null);
-          root.activeTrip = parsed.activeTrip || null;
-          return { state: root, migrated: false };
+          return { state: hydrateRoot(parsed), migrated: false };
         }
       }
 
-      // Check for legacy Jetta Garage data and migrate safely without deleting legacy key
       const legacyRaw = localStorage.getItem(LEGACY_KEY);
       if (legacyRaw) {
         const legacyParsed = JSON.parse(legacyRaw);
@@ -182,20 +219,9 @@ window.GP_STORAGE = (function () {
 
   function parseImportedBackup(parsed) {
     if (!parsed || typeof parsed !== 'object') return null;
-    // New Garage PRO multi-vehicle format
     if (Array.isArray(parsed.vehicles)) {
-      const root = createEmptyRootState();
-      root.fontScale = Number(parsed.fontScale || 1.1);
-      root.fuelCalc = Object.assign({ budgetGel: 55, grade: 'prem', discount: 0 }, parsed.fuelCalc || {});
-      root.customPrices = (parsed.customPrices && typeof parsed.customPrices === 'object') ? parsed.customPrices : {};
-      root.vehicles = parsed.vehicles.map(normalizeVehicle);
-      root.activeVehicleId = root.vehicles.some(v => v.id === parsed.activeVehicleId)
-        ? parsed.activeVehicleId
-        : (root.vehicles[0] ? root.vehicles[0].id : null);
-      root.activeTrip = parsed.activeTrip || null;
-      return root;
+      return hydrateRoot(parsed);
     }
-    // Legacy Jetta Garage format (supports odometer === 0 too!)
     if (typeof parsed.odometer === 'number' || Array.isArray(parsed.trackers)) {
       return migrateLegacyJetta(parsed);
     }
@@ -205,6 +231,7 @@ window.GP_STORAGE = (function () {
   return {
     STORAGE_KEY,
     LEGACY_KEY,
+    DEFAULT_COLLAPSED,
     loadState,
     saveState,
     normalizeVehicle,

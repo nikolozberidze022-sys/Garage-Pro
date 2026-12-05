@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Garage PRO — Printable / Saveable Service History PDF Report (Resale Sheet)
-   Works offline on Web PWA (iOS/Android/Desktop) + HTML download fallback for WebView
+   Garage PRO — Printable / Shareable Service History PDF Report (v1.0.4)
+   Android APK WebView-safe (Native Share + Web Share + Copy Text + Print)
    ========================================================================== */
 
 window.GP_PDF = (function () {
@@ -30,9 +30,9 @@ window.GP_PDF = (function () {
 
     return `
       <div class="pdf-paper">
-        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0284c7;padding-bottom:10px;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f2e24;padding-bottom:10px;margin-bottom:12px;">
           <div>
-            <div style="font-size:18px;font-weight:900;color:#0284c7;letter-spacing:-0.3px;">GARAGE PRO</div>
+            <div style="font-size:18px;font-weight:900;color:#0f2e24;letter-spacing:-0.3px;">GARAGE PRO</div>
             <div style="font-size:12px;color:#475569;">ავტომობილის სერვის-ისტორიის ამონაწერი</div>
           </div>
           <div style="text-align:right;font-size:12px;color:#475569;">
@@ -63,7 +63,7 @@ window.GP_PDF = (function () {
         </table>
 
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;margin-top:8px;font-weight:800;">
-          <span>სულ სერვისებზე: <strong style="color:#0284c7;">${U.fmtGel(totalMaint)}</strong></span>
+          <span>სულ სერვისებზე: <strong style="color:#0f2e24;">${U.fmtGel(totalMaint)}</strong></span>
           <span>აღრიცხული საწვავი: <strong style="color:#0f172a;">${U.fmtGel(totalFuel)}</strong></span>
         </div>
 
@@ -81,20 +81,46 @@ window.GP_PDF = (function () {
     `;
   }
 
+  function buildPlainTextReport(car) {
+    const U = window.GP_UTILS;
+    const eng = window.GP_DATA.ENGINE_TYPES[car.engineType] || window.GP_DATA.ENGINE_TYPES.petrol_na;
+    const uShort = U.unitShort(car.unit);
+    const logs = car.maintLogs || [];
+    const totalMaint = logs.reduce((acc, m) => acc + Number(m.cost || 0), 0);
+    const lines = [
+      'GARAGE PRO — სერვის-ისტორიის ამონაწერი (' + U.todayIso() + ')',
+      car.brand + ' ' + car.model + ' (' + car.year + ') • ' + (car.engineVol || '') + ' ' + eng.short,
+      'გარბენი: ' + U.fmtInt(car.odometer) + ' ' + uShort + (car.vin ? (' • VIN: ' + car.vin) : ''),
+      '----------------------------------------'
+    ];
+    if (logs.length === 0) {
+      lines.push('ჩანაწერები ჯერ არ არის.');
+    } else {
+      logs.forEach(m => {
+        lines.push('• ' + m.date + ' | ' + m.title + ' | ' + U.fmtInt(m.odo) + ' ' + uShort + ' | ' + m.place + ' | ' + U.fmtGel(m.cost));
+      });
+    }
+    lines.push('----------------------------------------');
+    lines.push('სულ სერვისებზე: ' + U.fmtGel(totalMaint));
+    return lines.join('\n');
+  }
+
   function openPreview() {
     const car = window.GP_APP.getActiveVehicle();
     if (!car) return;
+    const IC = window.GP_ICONS;
     const reportHtml = buildReportInnerHtml(car);
     window.GP_UTILS.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">📄 სერვის-ისტორიის ამონაწერი</h3>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">✕</button>
+        <h3 class="modal-title">${IC.file(17)} სერვის-ისტორიის ამონაწერი</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
       <div style="margin-bottom:10px;">${reportHtml}</div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-cyan" onclick="window.GP_PDF.printReport()">🖨️ PDF / ბეჭდვა</button>
-        <button type="button" class="btn btn-ghost" onclick="window.GP_PDF.downloadHtmlReport()">⬇️ შენახვა (.html)</button>
+      <div class="modal-actions" style="flex-wrap:wrap;">
+        <button type="button" class="btn btn-cyan" onclick="window.GP_PDF.shareOrDownload()">${IC.share(14)} გაზიარება / ფაილი</button>
+        <button type="button" class="btn btn-ghost" onclick="window.GP_PDF.printReport()">${IC.printer(14)} ბეჭდვა / PDF</button>
       </div>
+      <button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:7px;" onclick="window.GP_PDF.copyTextReport()">${IC.copy(13)} ტექსტის კოპირება (WhatsApp / Messenger)</button>
     `);
   }
 
@@ -102,38 +128,103 @@ window.GP_PDF = (function () {
     const car = window.GP_APP.getActiveVehicle();
     if (!car) return;
     const root = document.getElementById('printRoot');
-    if (root) {
-      root.innerHTML = buildReportInnerHtml(car);
-    }
+    if (root) root.innerHTML = buildReportInnerHtml(car);
     window.GP_UTILS.closeModal();
     setTimeout(() => {
       try {
         window.print();
       } catch (e) {
-        downloadHtmlReport();
+        shareOrDownload();
       }
     }, 120);
   }
 
-  function downloadHtmlReport() {
+  async function shareOrDownload() {
     const car = window.GP_APP.getActiveVehicle();
     if (!car) return;
     const U = window.GP_UTILS;
-    const fullDoc = `<!DOCTYPE html><html lang="ka"><head><meta charset="UTF-8"><title>${U.esc(car.brand)} ${U.esc(car.model)} — სერვისის ისტორია</title><style>body{font-family:-apple-system,Segoe UI,Roboto,"Noto Sans Georgian",sans-serif;max-width:780px;margin:20px auto;padding:12px;background:#f8fafc;} .pdf-paper{background:#fff;padding:24px;border-radius:12px;border:1px solid #cbd5e1;} table{width:100%;border-collapse:collapse;margin:12px 0;} th,td{padding:8px 6px;border-bottom:1px solid #e2e8f0;text-align:left;}</style></head><body>${buildReportInnerHtml(car)}</body></html>`;
-    const blob = new Blob([fullDoc], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const fullDoc = `<!DOCTYPE html><html lang="ka"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${U.esc(car.brand)} ${U.esc(car.model)} — სერვისის ისტორია</title><style>body{font-family:-apple-system,Segoe UI,Roboto,"Noto Sans Georgian",sans-serif;max-width:780px;margin:20px auto;padding:12px;background:#f8fafc;} .pdf-paper{background:#fff;padding:24px;border-radius:12px;border:1px solid #cbd5e1;} table{width:100%;border-collapse:collapse;margin:12px 0;} th,td{padding:8px 6px;border-bottom:1px solid #e2e8f0;text-align:left;}</style></head><body>${buildReportInnerHtml(car)}</body></html>`;
     const safeName = (car.brand + '_' + car.model).replace(/[^a-zA-Z0-9_-]/g, '_');
-    a.href = url;
-    a.download = 'GaragePRO_' + safeName + '_' + U.todayIso() + '.html';
-    a.click();
-    URL.revokeObjectURL(url);
-    U.showToast('ამონაწერი ჩამოიტვირთა ✓');
+    const filename = 'GaragePRO_' + safeName + '_' + U.todayIso() + '.html';
+
+    // 1) Android Native Bridge File Share (works 100% inside Capacitor APK!)
+    if (window.GarageProNative && typeof window.GarageProNative.shareTextFile === 'function') {
+      try {
+        window.GarageProNative.shareTextFile(filename, fullDoc, 'text/html');
+        U.showToast('გაზიარების ფანჯარა გაიხსნა');
+        return;
+      } catch (e) {}
+    }
+
+    // 2) Web Share API (File or Text)
+    try {
+      if (navigator.share) {
+        const file = new File([fullDoc], filename, { type: 'text/html' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ title: car.brand + ' ' + car.model + ' — სერვის-ამონაწერი', files: [file] });
+          U.showToast('ამონაწერი გაზიარდა');
+          return;
+        }
+        await navigator.share({ title: car.brand + ' ' + car.model + ' — სერვის-ამონაწერი', text: buildPlainTextReport(car) });
+        U.showToast('ამონაწერი გაზიარდა');
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+
+    // 3) Standard Browser Download
+    try {
+      const blob = new Blob([fullDoc], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      U.showToast('ამონაწერი ჩამოიტვირთა');
+    } catch (e) {
+      copyTextReport();
+    }
+  }
+
+  function copyTextReport() {
+    const car = window.GP_APP.getActiveVehicle();
+    if (!car) return;
+    const txt = buildPlainTextReport(car);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(
+        () => window.GP_UTILS.showToast('ამონაწერის ტექსტი დაკოპირდა'),
+        () => fallbackCopy(txt)
+      );
+    } else {
+      fallbackCopy(txt);
+    }
+  }
+
+  function fallbackCopy(txt) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      window.GP_UTILS.showToast('ამონაწერის ტექსტი დაკოპირდა');
+    } catch (e) {
+      window.GP_UTILS.showToast('კოპირება ვერ მოხერხდა');
+    }
   }
 
   return {
     openPreview,
     printReport,
-    downloadHtmlReport
+    shareOrDownload,
+    downloadHtmlReport: shareOrDownload,
+    copyTextReport
   };
 })();
