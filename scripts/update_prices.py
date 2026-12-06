@@ -201,6 +201,54 @@ def parse_wissol_official(json_text: str) -> dict[str, float]:
     return out
 
 
+def parse_wissol_page(html: str) -> tuple[dict[str, float], dict[str, float]]:
+    std_out: dict[str, float] = {}
+    self_out: dict[str, float] = {}
+    btn_re = re.compile(
+        r"<p>\s*([^<]+?)\s*</p>\s*</span>\s*"
+        r"<p[^>]*class=\"prices_price\"[^>]*>\s*(\d\.\d{2})\s*₾?\s*</p>"
+        r"(?:\s*<p[^>]*class=\"prices_price\s+is-self-service\"[^>]*>\s*(\d\.\d{2})\s*₾?\s*</p>)?",
+        re.I,
+    )
+    for m in btn_re.finditer(html):
+        prod = m.group(1).strip()
+        if "გაზი" in prod:
+            continue
+        grade = detect_grade(prod)
+        if not grade:
+            continue
+        std_v = float(m.group(2))
+        put_grade(std_out, grade, std_v)
+        if m.group(3) and grade != "lpg":
+            self_v = float(m.group(3))
+            if 1.0 <= self_v < std_v:
+                put_grade(self_out, grade, self_v)
+    return std_out, self_out
+
+
+def parse_connect_official(html: str) -> tuple[dict[str, float], dict[str, float]]:
+    std_out: dict[str, float] = {}
+    self_out: dict[str, float] = {}
+    card_re = re.compile(
+        r'class="fpc-card-name">\s*([^<]+?)\s*</div>[\s\S]{0,450}?'
+        r'class="fpc-pstd">\s*(\d\.\d{2})\s*₾?\s*</span>'
+        r'(?:[\s\S]{0,260}?class="fpc-pself">\s*(\d\.\d{2})\s*₾?\s*</span>)?',
+        re.I,
+    )
+    for m in card_re.finditer(html):
+        prod = m.group(1).strip()
+        grade = detect_grade(prod)
+        if not grade:
+            continue
+        std_v = float(m.group(2))
+        put_grade(std_out, grade, std_v)
+        if m.group(3) and grade != "lpg":
+            self_v = float(m.group(3))
+            if 1.0 <= self_v < std_v:
+                put_grade(self_out, grade, self_v)
+    return std_out, self_out
+
+
 def parse_portal_official(html: str) -> dict[str, float]:
     out: dict[str, float] = {}
     lines = html_to_lines(html)
@@ -257,10 +305,22 @@ def main() -> None:
         print(f"  [WARN] Lukoil official failed: {exc}")
 
     try:
-        ws = parse_wissol_official(fetch_text("https://api.wissol.ge/fuelpricehistory/?take=1"))
-        apply_official_override(fresh_std, "wissol", ws, "Wissol Official API")
+        ws_std, ws_self = parse_wissol_page(fetch_text("https://wissol.ge/ka/fuel-prices", timeout=20))
+        apply_official_override(fresh_std, "wissol", ws_std, "Wissol Official (wissol.ge)")
+        if len(ws_self) >= 3:
+            fresh_self["wissol"] = ws_self
+            print(f"  [OK] Wissol Official Self-Service: {ws_self}")
     except Exception as exc:
-        print(f"  [WARN] Wissol official API failed: {exc}")
+        print(f"  [WARN] Wissol official page failed: {exc}")
+
+    try:
+        cn_std, cn_self = parse_connect_official(fetch_text("https://connect.com.ge/"))
+        apply_official_override(fresh_std, "connect", cn_std, "Connect Official (connect.com.ge)")
+        if len(cn_self) >= 2:
+            fresh_self.setdefault("connect", {}).update(cn_self)
+            print(f"  [OK] Connect Official Self-Service: {cn_self}")
+    except Exception as exc:
+        print(f"  [WARN] Connect official failed: {exc}")
 
     try:
         rp_std, rp_self = parse_rompetrol_official(fetch_text("https://www.rompetrol.ge/"))

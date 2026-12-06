@@ -28,5 +28,6 @@ jobs:
           else
             git add data/prices.json
             git commit -m "chore: ყოველდღიური საწვავის ფასების განახლება"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git push
           fi
