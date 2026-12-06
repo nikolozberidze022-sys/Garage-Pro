@@ -12,6 +12,7 @@ window.GP_GPS = (function () {
   let currentAccuracyM = null;
   let nativePollInterval = null;
   let openTripId = null;
+  let showAllTrips = false;
 
   /* ==================== SMART TRIP ANALYTICS ENGINE ==================== */
   function computeTripAnalytics(tr, car) {
@@ -287,7 +288,7 @@ window.GP_GPS = (function () {
     }
   }
 
-  function toggleAutoGpsEnabled() {
+  function toggleAutoGpsEnabled(reopenModal) {
     const app = window.GP_APP;
     app.state.autoGps = app.state.autoGps || { enabled: false, androidAuto: true };
     app.state.autoGps.enabled = !app.state.autoGps.enabled;
@@ -297,15 +298,66 @@ window.GP_GPS = (function () {
     app.persist();
     pushNativeAutoConfig();
     renderUi();
+    if (reopenModal) openAutoGpsModal();
     window.GP_UTILS.showToast(app.state.autoGps.enabled ? 'ავტო-GPS ჩაირთო' : 'ავტო-GPS გამოირთო');
   }
 
-  function toggleAndroidAutoTrigger() {
+  function toggleAndroidAutoTrigger(reopenModal) {
     const app = window.GP_APP;
     app.state.autoGps = app.state.autoGps || { enabled: false, androidAuto: true };
     app.state.autoGps.androidAuto = !app.state.autoGps.androidAuto;
     app.persist();
     pushNativeAutoConfig();
+    renderUi();
+    if (reopenModal) openAutoGpsModal();
+  }
+
+  function openAutoGpsModal() {
+    const U = window.GP_UTILS;
+    const IC = window.GP_ICONS;
+    const app = window.GP_APP;
+    const car = app.getActiveVehicle();
+    if (!car) return;
+    const autoCfg = app.state.autoGps || { enabled: false, androidAuto: true };
+
+    if (hasNativeBridge()) {
+      U.openModal(`
+        <div class="modal-head">
+          <h3 class="modal-title">${IC.bluetooth(17)} ავტო-გარბენის პარამეტრები</h3>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
+        </div>
+        <p class="modal-sub">მანქანასთან დაკავშირებისას აპი ფონურად დაიწყებს ათვლას და დასრულებისას ოდომეტრს ავტომატურად განაახლებს.</p>
+        <div class="toggle-row">
+          <div style="min-width:0;">
+            <div style="font-size:13px;font-weight:700;">ფონური ავტო-გარბენი</div>
+            <div style="font-size:11px;color:var(--muted);">${autoCfg.enabled ? 'აქტიურია • აპის გაუხსნელად იწერს' : 'გამორთულია • მხოლოდ ხელით'}</div>
+          </div>
+          <button type="button" class="toggle-switch ${autoCfg.enabled ? 'on' : ''}" onclick="window.GP_GPS.toggleAutoGpsEnabled(true)" aria-label="ავტო-გარბენი"></button>
+        </div>
+        ${autoCfg.enabled ? `
+          <div class="toggle-row">
+            <div style="min-width:0;">
+              <div style="font-size:12.5px;font-weight:700;">Android Auto / Car Mode</div>
+              <div style="font-size:11px;color:var(--muted);">ავტომატური ჩართვა მანქანის ეკრანზე მიერთებისას</div>
+            </div>
+            <button type="button" class="toggle-switch ${autoCfg.androidAuto !== false ? 'on' : ''}" onclick="window.GP_GPS.toggleAndroidAutoTrigger(true)" aria-label="Android Auto"></button>
+          </div>
+          <button type="button" class="btn btn-ghost" style="width:100%;margin-top:6px;justify-content:space-between;" onclick="window.GP_GPS.openBluetoothPicker()">
+            <span class="row" style="gap:7px;">${IC.bluetooth(15)} <span>${car.btName ? ('მიბმული: ' + U.esc(car.btName)) : 'მანქანის Bluetooth-ის არჩევა'}</span></span>
+            <span style="color:var(--accent-text);">${car.btName ? 'შეცვლა' : 'არჩევა'}</span>
+          </button>
+        ` : ''}
+        <div class="modal-actions">
+          <button type="button" class="btn btn-cyan" onclick="window.GP_UTILS.closeModal()">მზადაა</button>
+        </div>
+      `);
+    } else {
+      openIosShortcutsGuide();
+    }
+  }
+
+  function toggleShowAllTrips() {
+    showAllTrips = !showAllTrips;
     renderUi();
   }
 
@@ -732,17 +784,18 @@ window.GP_GPS = (function () {
     const car = app.getActiveVehicle();
     if (!car) return;
 
+    const U = window.GP_UTILS;
     const IC = window.GP_ICONS;
-    const uShort = window.GP_UTILS.unitShort(car.unit);
+    const uShort = U.unitShort(car.unit);
     const badge = document.getElementById('gpsStatusBadge');
     const summarySub = document.getElementById('gpsSummarySub');
-    const btnIdle = document.getElementById('gpsBtnIdle');
-    const btnActive = document.getElementById('gpsBtnActive');
     const accTxt = document.getElementById('gpsAccTxt');
     const nextOdoEl = document.getElementById('gpsNextOdo');
-    const notice = document.getElementById('gpsNotice');
-
-    renderAutoPanel(car);
+    const autoChip = document.getElementById('gpsAutoChip');
+    const deckAct = document.getElementById('gpsDeckActions');
+    const priEl = document.getElementById('gpsTripPrimary');
+    const secEl = document.getElementById('gpsTripSecondary');
+    const spdEl = document.getElementById('gpsSpeed');
 
     const liveNative = getNativeLiveTrip();
     const trip = liveNative || app.state.activeTrip;
@@ -758,59 +811,70 @@ window.GP_GPS = (function () {
     const liveAcc = liveNative ? Math.round(Number(liveNative.accuracyM || 0)) : currentAccuracyM;
 
     const targetCar = tripCar || car;
+    const targetUShort = U.unitShort(targetCar.unit);
     const deltaForTarget = targetCar.unit === 'mi' ? mi : km;
     const baseExact = (typeof targetCar.odometerExact === 'number' && !isNaN(targetCar.odometerExact))
       ? targetCar.odometerExact : targetCar.odometer;
     const projectedOdo = Math.round(baseExact + deltaForTarget);
 
-    document.getElementById('gpsTripMi').textContent = mi.toFixed(2) + ' mi';
-    document.getElementById('gpsTripKm').textContent = km.toFixed(2) + ' კმ';
-    document.getElementById('gpsSpeed').textContent = liveSpd + ' კმ/სთ';
-    nextOdoEl.innerHTML = 'ოდომეტრი გახდება: <strong>' + window.GP_UTILS.fmtInt(projectedOdo) + ' ' + window.GP_UTILS.unitShort(targetCar.unit) + '</strong>';
+    if (priEl) priEl.textContent = targetCar.unit === 'mi' ? (mi.toFixed(2) + ' mi') : (km.toFixed(2) + ' კმ');
+    if (secEl) secEl.textContent = targetCar.unit === 'mi' ? (km.toFixed(2) + ' კმ') : (mi.toFixed(2) + ' mi');
+    if (spdEl) spdEl.textContent = String(liveSpd);
 
     const autoOn = hasNativeBridge() && app.state.autoGps && app.state.autoGps.enabled;
+
+    if (autoChip) {
+      if (autoOn) {
+        const btLbl = car.btName ? (car.btName.length > 11 ? car.btName.slice(0, 10) + '…' : car.btName) : 'AUTO';
+        autoChip.className = 'gps-auto-chip on';
+        autoChip.innerHTML = `<span class="gps-auto-dot"></span><span>${U.esc(btLbl)}</span>${IC.settings(11)}`;
+      } else {
+        autoChip.className = 'gps-auto-chip';
+        autoChip.innerHTML = `${IC.bluetooth(12)}<span>ავტო-სტარტი</span>${IC.settings(11)}`;
+      }
+    }
 
     if (watching) {
       card.classList.add('recording');
       const mins = Math.floor((Date.now() - (Number(trip.startedAt) || Date.now())) / 60000);
-      badge.innerHTML = '<span class="rec-dot"></span>იწერს (' + mins + ' წთ)';
-      badge.className = 'badge badge-ok';
-      if (summarySub) summarySub.textContent = km.toFixed(2) + ' კმ • ' + liveSpd + ' კმ/სთ' + (liveNative ? ' • ფონური' : '');
-      btnIdle.style.display = 'none';
-      btnActive.style.display = 'flex';
-      btnActive.innerHTML = `<button type="button" class="btn btn-cyan" onclick="window.GP_GPS.finishTrip()">${IC.stop(13)} დასრულება და დამატება</button><button type="button" class="btn btn-danger" style="flex:0 0 auto;min-width:auto;" onclick="window.GP_GPS.cancelTrip()" aria-label="გაუქმება">${IC.x(14)}</button>`;
-      accTxt.textContent = liveAcc
-        ? ('GPS ±' + liveAcc + ' მ' + (liveNative ? ' • ფონური რეჟიმი' : (wakeLockSentinel ? ' • ეკრანი ღიაა' : '')))
-        : 'GPS სიგნალი იძებნება...';
-      notice.textContent = tripIsForOtherCar && tripCar
-        ? ('თრიპი იწერება მანქანაზე: ' + tripCar.brand + ' ' + tripCar.model + '.')
-        : (liveNative ? 'ფონური ჩაწერა აქტიურია — ეკრანის დაბლოკვაზეც გააგრძელებს ათვლას.' : 'დასრულებისას დააჭირე „დასრულება და დამატება“ — გარბენი აისახება ოდომეტრსა და სერვისებზე.');
+      if (badge) { badge.innerHTML = '<span class="rec-dot"></span>' + mins + ' წთ'; badge.className = 'badge badge-ok'; }
+      if (summarySub) summarySub.textContent = (targetCar.unit === 'mi' ? mi.toFixed(2) + ' mi' : km.toFixed(2) + ' კმ') + ' • ' + liveSpd + ' კმ/სთ' + (liveNative ? ' • ფონური' : '');
+      if (nextOdoEl) {
+        nextOdoEl.innerHTML = (tripIsForOtherCar && tripCar ? (U.esc(tripCar.model) + ': ') : 'ოდო: ') + U.fmtInt(Math.round(baseExact)) + ' → <strong style="color:var(--green-text);">' + U.fmtInt(projectedOdo) + ' ' + targetUShort + '</strong>';
+      }
+      if (accTxt) accTxt.textContent = liveAcc ? ('კმ/სთ • ±' + liveAcc + 'მ') : 'კმ/სთ • GPS…';
+      if (deckAct) {
+        deckAct.innerHTML = `
+          <button type="button" class="gps-act-stop" onclick="window.GP_GPS.finishTrip()">${IC.stop(11)} დასრულება</button>
+          <button type="button" class="gps-act-x" onclick="window.GP_GPS.cancelTrip()" aria-label="გაუქმება">${IC.x(13)}</button>
+        `;
+      }
     } else if (hasPending) {
       card.classList.remove('recording');
-      badge.textContent = 'დაპაუზებულია';
-      badge.className = 'badge badge-warn';
-      if (summarySub) summarySub.textContent = 'დაუსრულებელი თრიპი: ' + km.toFixed(2) + ' კმ';
-      btnIdle.innerHTML = `<button type="button" class="btn btn-green" onclick="window.GP_GPS.startTrip(true)">${IC.play(12)} გაგრძელება</button><button type="button" class="btn btn-cyan" onclick="window.GP_GPS.finishTrip()">${IC.check(14)} დამატება</button><button type="button" class="btn btn-danger" style="flex:0 0 auto;min-width:auto;" onclick="window.GP_GPS.cancelTrip()">${IC.x(14)}</button>`;
-      btnIdle.style.display = 'flex';
-      btnActive.style.display = 'none';
-      accTxt.textContent = 'აღდგენილი თრიპი (' + (targetCar.unit === 'mi' ? mi.toFixed(2) + ' mi' : km.toFixed(2) + ' კმ') + ')';
-      notice.textContent = 'დაუსრულებელი თრიპი შენახულია — შეგიძლია გააგრძელო ან ახლავე დაამატო ოდომეტრს.';
+      if (badge) { badge.textContent = 'პაუზა'; badge.className = 'badge badge-warn'; }
+      if (summarySub) summarySub.textContent = 'შეჩერებულია: ' + (targetCar.unit === 'mi' ? mi.toFixed(2) + ' mi' : km.toFixed(2) + ' კმ');
+      if (nextOdoEl) nextOdoEl.innerHTML = 'ოდო გახდება: <strong style="color:var(--amber-text);">' + U.fmtInt(projectedOdo) + ' ' + targetUShort + '</strong>';
+      if (accTxt) accTxt.textContent = 'კმ/სთ • პაუზა';
+      if (deckAct) {
+        deckAct.innerHTML = `
+          <button type="button" class="gps-act-primary" style="padding:8px 10px;" onclick="window.GP_GPS.startTrip(true)" title="გაგრძელება">${IC.play(12)}</button>
+          <button type="button" class="gps-act-save" onclick="window.GP_GPS.finishTrip()" title="დამატება">${IC.check(13)}</button>
+          <button type="button" class="gps-act-x" onclick="window.GP_GPS.cancelTrip()" title="გაუქმება">${IC.x(13)}</button>
+        `;
+      }
     } else {
       card.classList.remove('recording');
-      badge.textContent = autoOn ? 'AUTO' : 'მზადაა';
-      badge.className = autoOn ? 'badge badge-ok' : 'badge badge-info';
+      if (badge) { badge.textContent = autoOn ? 'AUTO' : 'მზადაა'; badge.className = autoOn ? 'badge badge-ok' : 'badge badge-info'; }
       if (summarySub) {
         summarySub.textContent = autoOn
-          ? (car.btName ? ('ავტო-სტარტი • ' + car.btName) : 'ავტო-სტარტი • Android Auto / Bluetooth')
-          : 'ზუსტი ოდომეტრი: ' + baseExact.toFixed(1) + ' ' + uShort;
+          ? (car.btName ? ('ავტო • ' + car.btName) : 'ავტო • Android Auto / BT')
+          : ('ოდომეტრი: ' + baseExact.toFixed(1) + ' ' + uShort);
       }
-      btnIdle.innerHTML = `<button type="button" class="btn btn-green" onclick="window.GP_GPS.startTrip(false)">${IC.play(12)} თრიპის დაწყება</button>`;
-      btnIdle.style.display = 'flex';
-      btnActive.style.display = 'none';
-      accTxt.textContent = 'ზუსტი ოდომეტრი: ' + baseExact.toFixed(1) + ' ' + uShort;
-      notice.textContent = autoOn
-        ? 'მანქანის Bluetooth-ზე ან Android Auto-ზე დაკავშირებისას ათვლა თავისით დაიწყება.'
-        : 'ჩართე დაძვრამდე — დასრულებისას გავლილი მანძილი ავტომატურად დაემატება ოდომეტრს.';
+      if (nextOdoEl) nextOdoEl.innerHTML = 'ოდომეტრი: <strong>' + baseExact.toFixed(1) + ' ' + targetUShort + '</strong>';
+      if (accTxt) accTxt.textContent = 'კმ/სთ';
+      if (deckAct) {
+        deckAct.innerHTML = `<button type="button" class="gps-act-primary" onclick="window.GP_GPS.startTrip(false)">${IC.play(11)} დაწყება</button>`;
+      }
     }
 
     const liveStrip = document.getElementById('gpsLiveAnalyticsBar');
@@ -825,7 +889,7 @@ window.GP_GPS = (function () {
             <span class="tnum" style="color:var(--accent-text);font-weight:800;">≈ ${liveAn.estRate} ${liveAn.rateUnit}</span>
           </div>
           ${liveAn.trafficPct !== null ? `
-            <div class="trip-ribbon-bar" style="margin-top:6px;height:6px;">
+            <div class="trip-ribbon-bar" style="margin-top:6px;margin-bottom:0;height:5px;">
               <div class="trip-ribbon-free" style="width:${liveAn.freePct}%;"></div>
               <div class="trip-ribbon-jam" style="width:${liveAn.trafficPct}%;"></div>
             </div>
@@ -863,27 +927,33 @@ window.GP_GPS = (function () {
     }
 
     const trips = car.tripLogs || [];
-    document.getElementById('tripCountLbl').textContent = trips.length + ' თრიპი';
+    const countLbl = document.getElementById('tripCountLbl');
+    if (countLbl) {
+      countLbl.innerHTML = trips.length > 4
+        ? `<button type="button" class="gps-more-btn" onclick="window.GP_GPS.toggleShowAllTrips()">${showAllTrips ? 'შეკეცვა' : ('ყველა (' + trips.length + ')')}</button>`
+        : (trips.length + ' თრიპი');
+    }
     const logEl = document.getElementById('tripLogList');
     if (trips.length === 0) {
-      logEl.innerHTML = '<div class="empty-msg" style="padding:6px 0;">GPS თრიპები ჯერ არ ჩაწერილა</div>';
+      logEl.innerHTML = '<div class="empty-msg" style="padding:8px 0 2px;">თრიპების ისტორია ცარიელია</div>';
     } else {
-      logEl.innerHTML = trips.slice(0, 10).map(tr => {
+      const visibleTrips = showAllTrips ? trips.slice(0, 15) : trips.slice(0, 4);
+      logEl.innerHTML = visibleTrips.map(tr => {
         const an = computeTripAnalytics(tr, car);
         const isOpen = openTripId === tr.id;
         const primary = car.unit === 'mi'
-          ? ('+' + Number(tr.mi).toFixed(2) + ' mi <span style="color:var(--muted);font-weight:600;font-size:11.5px;">(' + Number(tr.km).toFixed(1) + ' კმ)</span>')
+          ? ('+' + Number(tr.mi).toFixed(2) + ' mi <span style="color:var(--muted);font-weight:600;font-size:11px;">(' + Number(tr.km).toFixed(1) + ' კმ)</span>')
           : ('+' + Number(tr.km).toFixed(2) + ' კმ');
-        const autoTag = tr.auto ? ' <span class="badge badge-ok" style="padding:1px 5px;font-size:9.5px;">AUTO</span>' : '';
+        const autoTag = tr.auto ? ' <span class="badge badge-ok" style="padding:1px 5px;font-size:9px;">AUTO</span>' : '';
         const trafChip = an.trafficPct !== null ? (' • ' + an.trafficPct + '% საცობი') : '';
         const chev = isOpen ? IC.chevUp(14) : IC.chevDown(14);
 
         return `
           <div class="trip-acc ${isOpen ? 'open' : ''}">
-            <button type="button" class="trip-acc-head" onclick="window.GP_GPS.toggleTripDetail('${window.GP_UTILS.esc(tr.id)}')">
+            <button type="button" class="trip-acc-head" onclick="window.GP_GPS.toggleTripDetail('${U.esc(tr.id)}')">
               <div style="min-width:0; text-align:left;">
                 <div class="list-main">${primary}${autoTag}</div>
-                <div class="list-sub">${window.GP_UTILS.esc(tr.date)} ${window.GP_UTILS.esc(tr.time || '')} • ${an.durMin} წთ${trafChip}</div>
+                <div class="list-sub">${U.esc(tr.date)} ${U.esc(tr.time || '')} • ${an.durMin} წთ${trafChip}</div>
               </div>
               <div class="row" style="gap:6px; flex-shrink:0;">
                 <span class="badge ${an.styleBadge}" style="font-size:10px; padding:2px 7px;">${an.styleLabel}</span>
@@ -913,8 +983,8 @@ window.GP_GPS = (function () {
                 </div>
 
                 <div class="trip-style-row">
-                  <span style="font-size:11px; color:var(--muted);">მაქს: <strong style="color:var(--text-soft);">${an.maxSpeed > 0 ? an.maxSpeed + ' კმ/სთ' : '—'}</strong> • მკვ. აჩქ/მუხრ: <strong style="color:var(--text-soft);">${an.hardAccel}/${an.hardBrake}</strong> • ოდო: <strong style="color:var(--text-soft);">${window.GP_UTILS.fmtInt(tr.newOdo)}</strong></span>
-                  <button type="button" class="btn btn-danger btn-sm" style="padding:4px 8px;" onclick="window.GP_GPS.deleteTripLog('${window.GP_UTILS.esc(tr.id)}')" aria-label="წაშლა">${IC.trash(12)}</button>
+                  <span style="font-size:11px; color:var(--muted);">მაქს: <strong style="color:var(--text-soft);">${an.maxSpeed > 0 ? an.maxSpeed + ' კმ/სთ' : '—'}</strong> • მკვ. აჩქ/მუხრ: <strong style="color:var(--text-soft);">${an.hardAccel}/${an.hardBrake}</strong> • ოდო: <strong style="color:var(--text-soft);">${U.fmtInt(tr.newOdo)}</strong></span>
+                  <button type="button" class="btn btn-danger btn-sm" style="padding:4px 8px;" onclick="window.GP_GPS.deleteTripLog('${U.esc(tr.id)}')" aria-label="წაშლა">${IC.trash(12)}</button>
                 </div>
               </div>
             ` : ''}
@@ -937,6 +1007,8 @@ window.GP_GPS = (function () {
     pushNativeAutoConfig,
     toggleAutoGpsEnabled,
     toggleAndroidAutoTrigger,
+    openAutoGpsModal,
+    toggleShowAllTrips,
     openBluetoothPicker,
     bindBluetooth,
     openIosShortcutsGuide,

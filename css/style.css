@@ -1136,3 +1136,191 @@ input[type="date"] { color-scheme: dark; }
   margin-top: 5px;
   font-variant-numeric: tabular-nums;
 }
+
+/* HUD Add Service Micro-Pill */
+.hud-add-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--bg-elev);
+  color: var(--accent-text);
+  border: 1px solid rgba(201, 169, 110, 0.25);
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: calc(10.5px * min(var(--fs), 1.15));
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.hud-add-pill:active {
+  background: var(--accent-tint);
+}
+
+/* ==================== EXECUTIVE GPS TELEMETRY CONSOLE (v1.0.13) ==================== */
+.gps-console {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(0, 0, 0, 0.12) 100%), var(--bg-input);
+  border: 1px solid var(--hairline);
+  border-radius: 15px;
+  overflow: hidden;
+}
+.gps-card.recording .gps-console {
+  border-color: rgba(57, 165, 122, 0.35);
+}
+.gps-con-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--hairline);
+  background: rgba(255, 255, 255, 0.015);
+}
+.gps-con-odo {
+  font-size: calc(11px * var(--fs));
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gps-con-odo strong {
+  color: var(--text-soft);
+  font-weight: 700;
+}
+.gps-auto-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--bg-elev);
+  border: 1px solid var(--hairline);
+  color: var(--text-soft);
+  font-size: calc(10.5px * min(var(--fs), 1.15));
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.gps-auto-chip.on {
+  background: var(--green-tint);
+  border-color: rgba(57, 165, 122, 0.38);
+  color: var(--green-text);
+}
+.gps-auto-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green-text);
+  box-shadow: 0 0 6px var(--green);
+}
+.gps-deck {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 11px;
+}
+.gps-gauge {
+  min-width: 0;
+  flex: 1;
+}
+.gps-gauge-val {
+  font-size: calc(17px * min(var(--fs), 1.15));
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.gps-gauge-sub {
+  font-size: calc(10.5px * min(var(--fs), 1.15));
+  color: var(--muted);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+.gps-deck-div {
+  width: 1px;
+  height: 30px;
+  background: var(--hairline);
+  flex-shrink: 0;
+}
+.gps-deck-act {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.gps-act-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 14px;
+  border-radius: 11px;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-on);
+  font-size: calc(12px * min(var(--fs), 1.15));
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  letter-spacing: 0.15px;
+}
+.gps-act-primary:active {
+  filter: brightness(0.92);
+}
+.gps-act-stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: none;
+  background: var(--green);
+  color: #06140f;
+  font-size: calc(11.5px * min(var(--fs), 1.15));
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+}
+.gps-act-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: none;
+  background: var(--green);
+  color: #06140f;
+  cursor: pointer;
+}
+.gps-act-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(220, 82, 82, 0.28);
+  background: var(--red-tint);
+  color: var(--red-text);
+  cursor: pointer;
+}
+.gps-live-dock {
+  padding: 8px 11px 9px;
+  border-top: 1px solid var(--hairline);
+  background: rgba(57, 165, 122, 0.08);
+  font-size: calc(11px * var(--fs));
+  color: var(--text-soft);
+}
+.gps-more-btn {
+  border: none;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: calc(11px * var(--fs));
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  padding: 0;
+}

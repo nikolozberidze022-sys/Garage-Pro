@@ -90,7 +90,7 @@
           </div>
 
           <!-- Nearest Service Progress Bar -->
-          <div class="odo-oil-wrap" onclick="window.GP_APP.openSection('srv')" style="cursor:pointer;">
+          <div class="odo-oil-wrap" onclick="window.GP_APP.openSection('hud')" style="cursor:pointer;">
             <div class="odo-oil-head">
               <span id="heroNearestName">ძრავის ზეთამდე</span>
               <span class="odo-oil-val" id="heroNearestRem">—</span>
@@ -173,7 +173,7 @@
           </div>
         </div>
 
-        <!-- Collapsible Card: GPS Auto-Mileage (Manual + Bluetooth/Android Auto) -->
+        <!-- Collapsible Card: Executive GPS Auto-Mileage Console -->
         <div class="card gps-card" id="gpsCard">
           <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('gps')" id="secHead-gps">
             <div class="acc-head-left">
@@ -190,42 +190,28 @@
           </button>
 
           <div id="secBody-gps" class="acc-body" style="display:none;">
-            <!-- Android Auto / Bluetooth Background Auto-Trip Controls -->
-            <div id="autoGpsPanel"></div>
-
-            <div class="grid-3">
-              <div class="kpi-mini">
-                <div class="lbl">თრიპი (მილი)</div>
-                <div class="val" id="gpsTripMi" style="color:var(--text);">0.00 mi</div>
+            <div class="gps-console">
+              <div class="gps-con-top">
+                <span class="gps-con-odo tnum" id="gpsNextOdo">ოდომეტრი: <strong>0</strong></span>
+                <button type="button" class="gps-auto-chip" id="gpsAutoChip" onclick="window.GP_GPS.openAutoGpsModal()">ავტო-სტარტი</button>
               </div>
-              <div class="kpi-mini">
-                <div class="lbl">თრიპი (კმ)</div>
-                <div class="val" id="gpsTripKm" style="color:var(--green-text);">0.00 კმ</div>
+
+              <div class="gps-deck">
+                <div class="gps-gauge">
+                  <div class="gps-gauge-val tnum" id="gpsTripPrimary">0.00 კმ</div>
+                  <div class="gps-gauge-sub tnum" id="gpsTripSecondary">0.00 mi</div>
+                </div>
+                <div class="gps-deck-div"></div>
+                <div class="gps-gauge">
+                  <div class="gps-gauge-val tnum" id="gpsSpeed" style="color:var(--accent-text);">0</div>
+                  <div class="gps-gauge-sub" id="gpsAccTxt">კმ/სთ</div>
+                </div>
+                <div class="gps-deck-act" id="gpsDeckActions">
+                  <button type="button" class="gps-act-primary" onclick="window.GP_GPS.startTrip(false)">დაწყება</button>
+                </div>
               </div>
-              <div class="kpi-mini">
-                <div class="lbl">სიჩქარე</div>
-                <div class="val" id="gpsSpeed" style="color:var(--amber-text);">0 კმ/სთ</div>
-              </div>
-            </div>
 
-            <div class="gps-meta-bar">
-              <span id="gpsAccTxt">სიზუსტე: —</span>
-              <span id="gpsNextOdo">ოდომეტრი გახდება: <strong>0</strong></span>
-            </div>
-
-            <div id="gpsLiveAnalyticsBar" class="gps-live-strip" style="display:none;"></div>
-
-            <div class="gps-btns" id="gpsBtnIdle">
-              <button type="button" class="btn btn-green" onclick="window.GP_GPS.startTrip(false)">თრიპის დაწყება</button>
-            </div>
-
-            <div class="gps-btns" id="gpsBtnActive" style="display:none;">
-              <button type="button" class="btn btn-cyan" onclick="window.GP_GPS.finishTrip()">დასრულება და დამატება</button>
-              <button type="button" class="btn btn-danger" style="flex:0 0 auto; min-width:auto;" onclick="window.GP_GPS.cancelTrip()" aria-label="გაუქმება">✕</button>
-            </div>
-
-            <div id="gpsNotice" style="margin-top:8px; font-size:calc(11.5px * var(--fs)); color:var(--muted); line-height:1.45;">
-              დასრულებისას გავლილი მანძილი ავტომატურად დაემატება ოდომეტრს.
+              <div id="gpsLiveAnalyticsBar" class="gps-live-dock" style="display:none;"></div>
             </div>
 
             <div class="trip-log-wrap">
@@ -234,39 +220,6 @@
                 <span id="tripCountLbl">0 თრიპი</span>
               </div>
               <div id="tripLogList"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Collapsible Card: All Service Trackers -->
-        <div class="card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('srv')" id="secHead-srv">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoSrv"></div>
-              <div class="acc-titles">
-                <div class="acc-title">ყველა სერვისი (<span id="srvCountNum">0</span>)</div>
-                <div class="acc-sub" id="srvSummarySub">დააჭირე სრული სიის სანახავად</div>
-              </div>
-            </div>
-            <div class="acc-right">
-              <span id="srvBadgePill"></span>
-              <span id="secChev-srv"></span>
-            </div>
-          </button>
-
-          <div id="secBody-srv" class="acc-body" style="display:none;">
-            <div id="evServiceNotice" class="info-strip" style="display:none;">
-              ელექტრომობილის პროფილი: ძრავის ზეთი, სვეჩები და ღვედი ავტომატურად დამალულია.
-            </div>
-            <div id="serviceList"></div>
-
-            <div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--hairline);">
-              <div style="font-size:calc(12.5px * var(--fs)); font-weight:700; color:var(--muted); margin-bottom:8px;">ახალი სერვისის დამატება (<span id="srvUnitLabel">კმ</span>)</div>
-              <div class="grid-2">
-                <input type="text" id="newSrvName" placeholder="მაგ: კალოდკები / რაზვალი" />
-                <input type="number" id="newSrvInt" placeholder="ინტერვალი" inputmode="numeric" />
-              </div>
-              <button type="button" class="btn btn-ghost" style="width:100%;" onclick="window.GP_APP.addCustomTracker()">+ ტრეკერის დამატება</button>
             </div>
           </div>
         </div>
@@ -419,31 +372,6 @@
           </div>
         </div>
 
-        <!-- Collapsible: Offline Analytics Charts -->
-        <div class="card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('ch')" id="secHead-ch">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoCharts"></div>
-              <div class="acc-titles">
-                <div class="acc-title">წვისა და ხარჯების ანალიტიკა</div>
-                <div class="acc-sub" id="consChartAvg">საშუალო წვა და 5 თვის ხარჯი</div>
-              </div>
-            </div>
-            <div class="acc-right"><span id="secChev-ch"></span></div>
-          </button>
-
-          <div id="secBody-ch" class="acc-body" style="display:none;">
-            <div class="chart-wrap">
-              <div class="chart-sub"><span>რეალური წვის დინამიკა</span><span>ოფლაინ</span></div>
-              <div id="consChartBox"></div>
-            </div>
-            <div class="chart-wrap" style="margin-bottom:0;">
-              <div class="chart-sub"><span>ბოლო 5 თვის ხარჯები (₾)</span><span>საწვავი + სერვისი</span></div>
-              <div id="expenseChartBox"></div>
-            </div>
-          </div>
-        </div>
-
         <!-- Collapsible: US MPG Converter -->
         <div class="card" id="mpgConverterCard">
           <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('mpg')" id="secHead-mpg">
@@ -469,42 +397,6 @@
               </div>
             </div>
             <div id="fuelBenchmark" class="bench-box badge-ok"></div>
-          </div>
-        </div>
-
-        <!-- Collapsible: Trip Cost Calculator -->
-        <div class="card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('trip')" id="secHead-trip">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoTripCalc"></div>
-              <div class="acc-titles">
-                <div class="acc-title">მგზავრობის ხარჯის კალკულატორი</div>
-                <div class="acc-sub" id="tripCalcSub">100 კმ მგზავრობის გათვლა</div>
-              </div>
-            </div>
-            <div class="acc-right"><span id="secChev-trip"></span></div>
-          </button>
-
-          <div id="secBody-trip" class="acc-body" style="display:none;">
-            <div class="grid-3" style="margin-bottom:10px;">
-              <div class="field">
-                <label>მანძილი (კმ)</label>
-                <input type="number" id="tripKm" value="100" inputmode="decimal" oninput="window.GP_APP.calcTrip()" />
-              </div>
-              <div class="field">
-                <label id="tripRateLbl">წვა (ლ/100კმ)</label>
-                <input type="number" id="tripL100" value="8.5" step="0.1" inputmode="decimal" oninput="this.dataset.touched='1'; window.GP_APP.calcTrip()" />
-              </div>
-              <div class="field">
-                <label id="tripPriceLbl">ფასი (₾/ლ)</label>
-                <input type="number" id="tripPrice" value="4.02" step="0.01" inputmode="decimal" oninput="this.dataset.touched='1'; window.GP_APP.calcTrip()" />
-              </div>
-            </div>
-            <div class="grid-3">
-              <div class="kpi-mini"><div class="lbl">დაგჭირდება</div><div class="val" id="tripLiters" style="color:var(--text);">8.5 ლ</div></div>
-              <div class="kpi-mini"><div class="lbl">სულ ხარჯი</div><div class="val" id="tripCost" style="color:var(--green-text);">34.17 ₾</div></div>
-              <div class="kpi-mini"><div class="lbl">1 კმ-ის ფასი</div><div class="val" id="tripPerKm" style="color:var(--amber-text);">0.34 ₾</div></div>
-            </div>
           </div>
         </div>
 
@@ -814,27 +706,20 @@
           </div>
         </div>
 
-        <!-- Collapsible: Backup & App Updates -->
+        <!-- Collapsible: App Updates -->
         <div class="card">
           <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('bkp')" id="secHead-bkp">
             <div class="acc-head-left">
               <div class="acc-ico" id="icoBkp"></div>
               <div class="acc-titles">
-                <div class="acc-title">სარეზერვო ასლი და განახლება</div>
-                <div class="acc-sub" id="appVersionLabel">ვერსია v1.0.4</div>
+                <div class="acc-title">აპლიკაციის განახლება</div>
+                <div class="acc-sub" id="appVersionLabel">ვერსია v1.0.13</div>
               </div>
             </div>
             <div class="acc-right"><span id="secChev-bkp"></span></div>
           </button>
 
           <div id="secBody-bkp" class="acc-body" style="display:none;">
-            <div class="row" style="margin-bottom:8px;">
-              <button type="button" class="btn btn-cyan" style="flex:1;" onclick="window.GP_APP.exportBackup()">ასლის შენახვა / გაზიარება</button>
-              <label class="btn btn-ghost" style="flex:1; margin:0;">
-                ასლის აღდგენა
-                <input type="file" accept=".json" style="display:none;" onchange="window.GP_APP.importBackup(event)" />
-              </label>
-            </div>
             <button type="button" id="checkUpdateBtn" class="btn btn-ghost" style="width:100%;" onclick="window.GP_UPDATER.check(true)">განახლების შემოწმება</button>
           </div>
         </div>

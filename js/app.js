@@ -32,7 +32,7 @@ window.GP_APP = (function () {
     silver:  { label: 'Pure Silver',    dot: '#d4d8df', meta: '#0b0c0e' }
   };
 
-  const SECTION_IDS = ['dl', 'hud', 'gps', 'srv', 'vin', 'qr', 'st', 'ch', 'mpg', 'trip', 'fill', 'flog', 'obddb', 'bat', 'myobd', 'pdf', 'mform', 'mlog', 'disp', 'bkp'];
+  const SECTION_IDS = ['dl', 'hud', 'gps', 'vin', 'qr', 'st', 'mpg', 'fill', 'flog', 'obddb', 'bat', 'myobd', 'pdf', 'mform', 'mlog', 'disp', 'bkp'];
 
   function persist() {
     window.GP_STORAGE.saveState(state);
@@ -582,26 +582,58 @@ window.GP_APP = (function () {
     U.showToast('წაიშალა');
   }
 
-  function addCustomTracker() {
+  function openAddTrackerModal() {
     const car = getActiveVehicle();
     if (!car) return;
-    const nameEl = document.getElementById('newSrvName');
-    const intEl = document.getElementById('newSrvInt');
-    const name = nameEl.value.trim();
-    const interval = parseInt(intEl.value, 10);
+    const uLong = U.unitLong(car.unit);
+    U.openModal(`
+      <div class="modal-head">
+        <h3 class="modal-title">${IC.wrench(17)} ახალი სერვის-ტრეკერი</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
+      </div>
+      <div class="field" style="margin-bottom:8px;">
+        <label>სერვისის დასახელება</label>
+        <input type="text" id="mNewSrvName" placeholder="მაგ: სამუხრუჭე ხუნდები / საბურავების როტაცია" />
+      </div>
+      <div class="field" style="margin-bottom:8px;">
+        <label>ინტერვალი (${uLong})</label>
+        <input type="number" id="mNewSrvInt" placeholder="მაგ: 10000" inputmode="numeric" />
+      </div>
+      <div class="field">
+        <label>შენიშვნა (არასავალდებულო)</label>
+        <input type="text" id="mNewSrvNote" placeholder="მაგ: ბრენდი ან ზეთის ტიპი" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="window.GP_UTILS.closeModal()">გაუქმება</button>
+        <button type="button" class="btn btn-green" onclick="window.GP_APP.confirmAddTrackerModal()">დამატება</button>
+      </div>
+    `);
+  }
+
+  function confirmAddTrackerModal() {
+    const car = getActiveVehicle();
+    if (!car) return;
+    const nameEl = document.getElementById('mNewSrvName');
+    const intEl = document.getElementById('mNewSrvInt');
+    const noteEl = document.getElementById('mNewSrvNote');
+    const name = nameEl ? nameEl.value.trim() : '';
+    const interval = intEl ? parseInt(intEl.value, 10) : NaN;
+    const note = noteEl ? noteEl.value.trim() : '';
     if (!name || isNaN(interval) || interval <= 0) {
       U.showToast('შეავსე დასახელება და ინტერვალი');
       return;
     }
+    const newId = U.makeId('t');
     car.trackers.push({
-      id: U.makeId('t'),
+      id: newId,
       name,
       interval,
       lastOdo: car.odometer,
-      note: 'პირადი ტრეკერი'
+      note: note || 'პირადი ტრეკერი'
     });
-    nameEl.value = '';
-    intEl.value = '';
+    selectedHudTrackerId = newId;
+    selectedHudZone = null;
+    U.closeModal();
     persist();
     renderAll();
     U.showToast('ტრეკერი დაემატა');
@@ -1279,11 +1311,6 @@ window.GP_APP = (function () {
         <button type="button" class="btn btn-cyan" style="width:100%;padding:14px;font-size:calc(14.5px * var(--fs));" onclick="window.GP_WIZARD.openAddWizard()">
           ${IC.plus(18)} <span>მანქანის დამატება</span>
         </button>
-
-        <label class="btn btn-ghost" style="width:100%;margin-top:10px;padding:12px;">
-          ${IC.upload(15)} <span>სარეზერვო ასლის აღდგენა (.json)</span>
-          <input type="file" accept=".json" style="display:none;" onchange="window.GP_APP.importBackup(event)" />
-        </label>
       </div>
     `;
   }
@@ -1423,7 +1450,7 @@ window.GP_APP = (function () {
         ? `<circle cx="${z.cx + 9}" cy="${z.cy - 9}" r="6.2" fill="var(--bg-hero)" stroke="${m.stroke}" stroke-width="1.2"/><text x="${z.cx + 9}" y="${z.cy - 6.3}" text-anchor="middle" fill="var(--text)" font-size="8" font-weight="800">${z.items.length}</text>`
         : '';
       return `
-        <g class="hud-hotspot ${isSel ? 'selected' : ''} ${isEmpty ? 'empty' : ''}" onclick="${isEmpty ? "window.GP_APP.openSection('srv')" : "window.GP_APP.selectHudZone('" + z.key + "')"}" role="button" tabindex="0" aria-label="${U.esc(z.label)}">
+        <g class="hud-hotspot ${isSel ? 'selected' : ''} ${isEmpty ? 'empty' : ''}" onclick="${isEmpty ? "window.GP_APP.openAddTrackerModal()" : "window.GP_APP.selectHudZone('" + z.key + "')"}" role="button" tabindex="0" aria-label="${U.esc(z.label)}">
           ${m.pulse ? `<circle class="hud-pulse" cx="${z.cx}" cy="${z.cy}" r="8.5" fill="${m.fill}" opacity="0.42"/>` : ''}
           <circle class="hud-ring" cx="${z.cx}" cy="${z.cy}" r="10.5" fill="var(--bg-card)" stroke="${m.stroke}" stroke-width="${isSel ? '2.4' : '1.7'}"/>
           <circle cx="${z.cx}" cy="${z.cy}" r="${isEmpty ? '2.5' : '4.2'}" fill="${m.stroke}"/>
@@ -1468,8 +1495,9 @@ window.GP_APP = (function () {
           <div class="hud-track"><div class="hud-fill" style="width:${h.pct}%;background:${m.fill};"></div></div>
           <div class="hud-sheet-foot">
             <span class="hud-rem tnum">${remHtml}</span>
-            <div class="row" style="gap:6px;flex-shrink:0;">
-              <button type="button" class="btn btn-ghost btn-sm" style="padding:5px 9px;font-size:11px;" onclick="window.GP_APP.openSection('srv')">ყველა</button>
+            <div class="row" style="gap:5px;flex-shrink:0;">
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:5px 7px;" onclick="window.GP_APP.openEditTrackerModal('${U.esc(t.id)}')" title="რედაქტირება" aria-label="რედაქტირება">${IC.edit(13)}</button>
+              <button type="button" class="btn btn-danger btn-sm" style="padding:5px 7px;" onclick="window.GP_APP.openDeleteTrackerModal('${U.esc(t.id)}')" title="წაშლა" aria-label="წაშლა">${IC.trash(13)}</button>
               <button type="button" class="hud-action-btn" onclick="window.GP_APP.openDoneModal('${U.esc(t.id)}')">${IC.check(12)} ${h.rem === null ? 'ათვლა' : 'შევცვალე'}</button>
             </div>
           </div>
@@ -1479,7 +1507,7 @@ window.GP_APP = (function () {
       sheetHtml = `
         <div class="hud-sheet" style="text-align:center;">
           <div class="hud-sheet-spec" style="margin-bottom:8px;">დაამატე სერვის-ტრეკერები რუკაზე სანახავად</div>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.openSection('srv')">სერვისების გახსნა</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.openAddTrackerModal()">+ სერვისის დამატება</button>
         </div>
       `;
     }
@@ -1487,8 +1515,8 @@ window.GP_APP = (function () {
     wrap.innerHTML = `
       <div class="hud-stage">
         <div class="hud-stage-labels">
-          <span>${U.esc(car.brand)} ${U.esc(car.model)}</span>
-          <span class="tnum">${U.fmtInt(car.odometer)} ${uShort}</span>
+          <span>${U.esc(car.brand)} ${U.esc(car.model)} • ${(car.trackers || []).length} სერვისი</span>
+          <button type="button" class="hud-add-pill" onclick="window.GP_APP.openAddTrackerModal()">${IC.plus(11)} დამატება</button>
         </div>
         <svg class="hud-car-svg" viewBox="0 0 300 170" fill="none" aria-label="მანქანის სერვის-რუკა">
           <ellipse cx="150" cy="85" rx="116" ry="52" fill="var(--accent)" fill-opacity="0.045"/>
@@ -1513,7 +1541,7 @@ window.GP_APP = (function () {
             const isSel = activeZone && activeZone.key === z.key;
             const isEmpty = z.items.length === 0;
             const m = isEmpty ? { fill: 'var(--muted)' } : hudLevelMeta(z.level);
-            return `<button type="button" class="hud-zone-chip ${isSel ? 'active' : ''}" onclick="${isEmpty ? "window.GP_APP.openSection('srv')" : "window.GP_APP.selectHudZone('" + z.key + "')"}"><span class="hud-dot" style="background:${m.fill};"></span><span>${U.esc(z.label.split(' / ')[0])}</span></button>`;
+            return `<button type="button" class="hud-zone-chip ${isSel ? 'active' : ''}" onclick="${isEmpty ? "window.GP_APP.openAddTrackerModal()" : "window.GP_APP.selectHudZone('" + z.key + "')"}"><span class="hud-dot" style="background:${m.fill};"></span><span>${U.esc(z.label.split(' / ')[0])}</span></button>`;
           }).join('')}
         </div>
       </div>
@@ -1605,75 +1633,24 @@ window.GP_APP = (function () {
     // GPS Trip UI
     window.GP_GPS.renderUi();
 
-    // Service Trackers (All Trackers + Hero Nearest Bar + Interactive HUD Blueprint)
+    // Service Trackers (Interactive HUD Blueprint + Hero Nearest Bar)
     renderServiceHud(car);
     const trackers = car.trackers || [];
-    const srvCountEl = document.getElementById('srvCountNum');
-    if (srvCountEl) srvCountEl.textContent = String(trackers.length);
-    document.getElementById('srvUnitLabel').textContent = uLong;
-    document.getElementById('newSrvInt').placeholder = 'ინტერვალი (' + uShort + ')';
-    const evNoteEl = document.getElementById('evServiceNotice');
-    if (evNoteEl) evNoteEl.style.display = eng.isEv ? 'block' : 'none';
-
-    let cntRed = 0, cntWarn = 0;
     let nearestSrv = null;
-
-    document.getElementById('serviceList').innerHTML = trackers.map(t => {
-      let badgeHtml = '', barPct = 0, barCol = 'var(--green)', metaLeft = '', metaRight = '';
-      if (t.lastOdo === null || t.lastOdo === undefined) {
-        badgeHtml = '<span class="badge badge-info">დასაგეგმი</span>';
-        barPct = 0; barCol = 'var(--accent)';
-        metaLeft = 'ბოლო ცვლა: არ არის აღრიცხული';
-        metaRight = 'ინტერვალი: ' + U.fmtInt(t.interval) + ' ' + uShort;
-      } else {
-        const driven = Math.max(0, car.odometer - t.lastOdo);
-        const rem = t.interval - driven;
-        const altRem = car.unit === 'mi' ? (Math.abs(rem) * D.MI_TO_KM) : (Math.abs(rem) / D.MI_TO_KM);
-        barPct = Math.min(100, (driven / t.interval) * 100);
-        if (!nearestSrv || rem < nearestSrv.rem) {
-          nearestSrv = { name: t.name, rem, pct: barPct, interval: t.interval };
-        }
-        if (rem <= 0) {
-          cntRed += 1;
-          badgeHtml = '<span class="badge badge-red">ვადაგასული +' + U.fmtInt(Math.abs(rem)) + ' ' + uShort + '</span>';
-          barCol = 'var(--red)';
-        } else if (rem <= t.interval * 0.2) {
-          cntWarn += 1;
-          badgeHtml = '<span class="badge badge-warn">დარჩა ' + U.fmtInt(rem) + ' ' + uShort + '</span>';
-          barCol = 'var(--amber)';
-        } else {
-          badgeHtml = '<span class="badge badge-ok">დარჩა ' + U.fmtInt(rem) + ' ' + uShort + '</span>';
-          barCol = 'var(--green)';
-        }
-        metaLeft = 'გავლილი: ' + U.fmtInt(driven) + ' / ' + U.fmtInt(t.interval) + ' ' + uShort;
-        metaRight = rem > 0 ? ('≈ ' + U.fmtInt(altRem) + ' ' + altLbl + ' დარჩა') : 'შესაცვლელია!';
+    trackers.forEach(t => {
+      if (t.lastOdo === null || t.lastOdo === undefined) return;
+      const driven = Math.max(0, car.odometer - t.lastOdo);
+      const rem = t.interval - driven;
+      const barPct = Math.min(100, (driven / t.interval) * 100);
+      if (!nearestSrv || rem < nearestSrv.rem) {
+        nearestSrv = { name: t.name, rem, pct: barPct, interval: t.interval };
       }
-      return `
-        <div class="srv-item">
-          <div class="srv-head">
-            <div>
-              <div class="srv-name">${U.esc(t.name)}</div>
-              <div class="srv-note">${U.esc(t.note)}</div>
-            </div>
-            ${badgeHtml}
-          </div>
-          <div class="pbar"><div class="pfill" style="width:${barPct.toFixed(1)}%; background:${barCol};"></div></div>
-          <div class="srv-meta"><span>${metaLeft}</span><span>${metaRight}</span></div>
-          <div class="srv-actions">
-            <button type="button" class="btn btn-green btn-sm" onclick="window.GP_APP.openDoneModal('${U.esc(t.id)}')">${IC.check(13)} შევცვალე</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.openEditTrackerModal('${U.esc(t.id)}')">რედაქტირება</button>
-            <button type="button" class="btn btn-danger btn-sm" onclick="window.GP_APP.openDeleteTrackerModal('${U.esc(t.id)}')" aria-label="წაშლა">${IC.x(13)}</button>
-          </div>
-        </div>
-      `;
-    }).join('');
+    });
 
-    // Hero nearest service bar + Services card summary
+    // Hero nearest service bar
     const hName = document.getElementById('heroNearestName');
     const hRem = document.getElementById('heroNearestRem');
     const hBar = document.getElementById('heroNearestBar');
-    const srvSub = document.getElementById('srvSummarySub');
-    const srvBadge = document.getElementById('srvBadgePill');
 
     if (nearestSrv) {
       if (hName) hName.textContent = nearestSrv.name;
@@ -1687,20 +1664,10 @@ window.GP_APP = (function () {
         hBar.style.width = Math.max(4, nearestSrv.pct).toFixed(1) + '%';
         hBar.style.background = nearestSrv.rem <= 0 ? 'var(--red)' : (nearestSrv.rem <= nearestSrv.interval * 0.2 ? 'var(--amber)' : 'var(--accent)');
       }
-      if (srvSub) {
-        srvSub.textContent = 'უახლოესი: ' + nearestSrv.name + ' • ' + (nearestSrv.rem <= 0 ? 'ვადაგასულია' : (U.fmtInt(nearestSrv.rem) + ' ' + uShort));
-      }
     } else {
       if (hName) hName.textContent = 'სერვისების ათვლა';
-      if (hRem) hRem.textContent = trackers.length + ' ტრეკერი';
+      if (hRem) hRem.textContent = trackers.length + ' სერვისი';
       if (hBar) hBar.style.width = '0%';
-      if (srvSub) srvSub.textContent = 'სულ ' + trackers.length + ' სერვისი';
-    }
-
-    if (srvBadge) {
-      if (cntRed > 0) srvBadge.innerHTML = `<span class="badge badge-red">${cntRed} ვადაგასული</span>`;
-      else if (cntWarn > 0) srvBadge.innerHTML = `<span class="badge badge-warn">${cntWarn} მალე</span>`;
-      else srvBadge.innerHTML = `<span class="badge badge-ok">ნორმაში</span>`;
     }
 
     // VIN & Specs (შპარგალკა) Section
@@ -1783,36 +1750,12 @@ window.GP_APP = (function () {
 
     document.getElementById('stationsCompareBox').innerHTML = window.GP_PRICES.buildStationsListHtml(car, stats.avg);
 
-    // Offline Analytics Charts
-    document.getElementById('consChartAvg').textContent = stats.avg
-      ? ('საშუალო: ' + stats.avg.toFixed(1) + ' ' + eng.unitLabel)
-      : ('ნორმა: ' + eng.normKm[0] + '–' + eng.normKm[1] + ' ' + eng.unitLabel);
-    document.getElementById('consChartBox').innerHTML = window.GP_CHARTS.renderConsumptionSvg(stats.points, eng.unitLabel);
-    document.getElementById('expenseChartBox').innerHTML = window.GP_CHARTS.renderMonthlyExpensesHtml(car);
-
     // MPG Converter (hidden for EV)
     const mpgCard = document.getElementById('mpgConverterCard');
     if (mpgCard) {
       mpgCard.style.display = eng.isEv ? 'none' : 'block';
       document.getElementById('mpgCarBadge').textContent = eng.short + ' • ' + eng.normKm[0] + '–' + eng.normKm[1] + ' ლ/100კმ';
     }
-
-    // Trip calculator labels + Audit Bug #4 Fix (auto-set EV 0.55 vs ICE price on car switch!)
-    document.getElementById('tripRateLbl').textContent = 'წვა (' + eng.unitLabel + ')';
-    document.getElementById('tripPriceLbl').textContent = eng.isEv ? 'ფასი (₾/კვტ)' : 'ფასი (₾/ლ)';
-    const tripRateInp = document.getElementById('tripL100');
-    const tripPriceInp = document.getElementById('tripPrice');
-    if (lastTripCarId !== car.id) {
-      lastTripCarId = car.id;
-      if (tripRateInp) { tripRateInp.value = activeCons; delete tripRateInp.dataset.touched; }
-      if (tripPriceInp) {
-        tripPriceInp.value = eng.isEv ? '0.55' : '4.02';
-        delete tripPriceInp.dataset.touched;
-      }
-    } else if (tripRateInp && !tripRateInp.dataset.touched) {
-      tripRateInp.value = activeCons;
-    }
-    calcTrip();
 
     // Fill-up form labels
     document.getElementById('fillFormTitle').textContent = eng.isEv ? 'დატენვის ჩანიშვნა' : 'საწვავის ჩასხმის ჩანიშვნა';
@@ -2202,7 +2145,8 @@ window.GP_APP = (function () {
     confirmEditTracker,
     openDeleteTrackerModal,
     confirmDeleteTracker,
-    addCustomTracker,
+    openAddTrackerModal,
+    confirmAddTrackerModal,
     openDeadlineModal,
     saveDeadline,
     deleteDeadline,

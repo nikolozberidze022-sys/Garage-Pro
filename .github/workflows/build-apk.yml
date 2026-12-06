@@ -212,7 +212,7 @@ jobs:
           d["versionCode"] = int(os.environ["APP_VCODE"])
           d["version"] = os.environ["APP_VNAME"]
           d["apkUrl"] = "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk"
-          d["notes"] = "სერვის-რუკა (HUD), თრიპის წვის რკალი, საწვავის ცოცხალი სლაიდერი და ავტო-GPS"
+          d["notes"] = "განახლებული GPS კოკპიტი, სერვის-რუკა (HUD) და გამარტივებული მენიუ"
           with open(p, "w", encoding="utf-8") as f:
               json.dump(d, f, ensure_ascii=False, indent=2)
               f.write("\n")
