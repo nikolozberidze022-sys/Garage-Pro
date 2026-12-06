@@ -8,8 +8,9 @@ window.GP_STORAGE = (function () {
   const LEGACY_KEY = 'nika_jetta_garage_v1';
 
   const DEFAULT_COLLAPSED = {
-    // Tab 1: Garage — uncluttered by default
+    // Tab 1: Garage — Service HUD Map open, rest uncluttered by default
     dl: true,
+    hud: false,
     gps: true,
     srv: true,
     vin: true,

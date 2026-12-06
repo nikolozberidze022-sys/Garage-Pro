@@ -7,8 +7,8 @@
 window.GP_PRICES_CONFIG = {
   remoteUrl: 'https://raw.githubusercontent.com/nikolozberidze022-sys/Garage-Pro/main/data/prices.json',
   versionUrl: 'https://raw.githubusercontent.com/nikolozberidze022-sys/Garage-Pro/main/data/version.json',
-  appVersionCode: 105,
-  appVersionName: '1.0.5',
+  appVersionCode: 112,
+  appVersionName: '1.0.12',
   apkUrl: 'https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk',
   isNativeApk: false
 };

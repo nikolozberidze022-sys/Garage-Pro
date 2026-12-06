@@ -425,14 +425,17 @@ window.GP_PRICES = (function () {
         const mi = km / window.GP_DATA.MI_TO_KM;
         return { ...ch, qty: kwh, km, mi };
       }).sort((a, b) => b.km - a.km);
+      const bestKm = rows[0].km || 1;
       const worstKm = rows[rows.length - 1].km;
 
       return rows.map((r, idx) => {
         const isBest = idx === 0;
         const extraKm = Math.round(r.km - worstKm);
         const primary = car.unit === 'mi' ? (U.fmtInt(r.mi) + ' mi') : (U.fmtInt(r.km) + ' კმ');
+        const glowW = Math.max(18, Math.min(100, Math.round((r.km / bestKm) * 100)));
         return `
           <div class="station-row ${isBest ? 'best' : ''}">
+            <div class="station-glow ${isBest ? 'best' : ''}" style="width:${glowW}%;"></div>
             <div class="station-left">
               <span class="station-dot" style="background:${r.color};"></span>
               <div>
@@ -442,7 +445,7 @@ window.GP_PRICES = (function () {
             </div>
             <div class="station-right">
               <div class="station-dist">${primary}</div>
-              <div class="station-extra">${isBest && extraKm > 0 ? ('+' + extraKm + ' კმ მეტი') : ('≈ ' + U.fmtInt(r.km) + ' კმ')}</div>
+              <div class="station-extra">${extraKm > 0 ? ('+' + extraKm + ' კმ მეტი') : ('≈ ' + U.fmtInt(r.km) + ' კმ')}</div>
             </div>
           </div>
         `;
@@ -461,17 +464,28 @@ window.GP_PRICES = (function () {
       return { ...st, effP: pr.effP, tag: pr.tag, tagMuted: pr.tagMuted, isCustom: pr.isCustom, liters, km, mi };
     }).sort((a, b) => b.km - a.km);
 
+    const bestKm = rows[0].km || 1;
     const worstKm = rows[rows.length - 1].km;
+    const worstLiters = rows[rows.length - 1].liters;
+    const spanKm = Math.max(0.01, bestKm - worstKm);
+
     return rows.map((r, idx) => {
       const isBest = idx === 0;
       const extraKm = Math.round(r.km - worstKm);
       const extraMi = Math.round(extraKm / window.GP_DATA.MI_TO_KM);
+      const extraLiters = r.liters - worstLiters;
       const primaryDist = car.unit === 'mi' ? (U.fmtInt(r.mi) + ' mi') : (U.fmtInt(r.km) + ' კმ');
       const secDist = car.unit === 'mi' ? ('≈ ' + U.fmtInt(r.km) + ' კმ') : ('≈ ' + U.fmtInt(r.mi) + ' mi');
-      const extraTxt = car.unit === 'mi' ? ('+' + extraMi + ' mi მეტი') : ('+' + extraKm + ' კმ მეტი');
+      const extraTxt = car.unit === 'mi'
+        ? ('+' + extraMi + ' mi' + (extraLiters >= 0.1 ? (' • +' + extraLiters.toFixed(1) + ' ლ') : ''))
+        : ('+' + extraKm + ' კმ' + (extraLiters >= 0.1 ? (' • +' + extraLiters.toFixed(1) + ' ლ') : ''));
+      const glowW = spanKm > 0.5
+        ? Math.round(16 + ((r.km - worstKm) / spanKm) * 84)
+        : 100;
 
       return `
         <div class="station-row ${isBest ? 'best' : ''}" onclick="window.GP_PRICES.openEditStationPriceModal('${U.esc(r.id)}')" style="cursor:pointer;" title="დააჭირე ბარათის ფასდაკლების ან ფასის შესაცვლელად">
+          <div class="station-glow ${isBest ? 'best' : ''}" style="width:${glowW}%;"></div>
           <div class="station-left">
             <span class="station-dot" style="background:${r.color};"></span>
             <div style="min-width:0;">
@@ -485,7 +499,7 @@ window.GP_PRICES = (function () {
           </div>
           <div class="station-right">
             <div class="station-dist">${primaryDist}</div>
-            <div class="station-extra">${isBest && extraKm > 0 ? extraTxt : secDist}</div>
+            <div class="station-extra" style="${extraKm > 0 && !isBest ? 'color:var(--green-text);' : ''}">${extraKm > 0 ? extraTxt : secDist}</div>
           </div>
         </div>
       `;

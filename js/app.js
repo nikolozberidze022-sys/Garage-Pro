@@ -22,6 +22,8 @@ window.GP_APP = (function () {
   let editingHeroVin = false;
   let pendingVinDecoded = null;
   let lastTripCarId = null;
+  let selectedHudZone = null;
+  let selectedHudTrackerId = null;
 
   const THEMES = {
     emerald: { label: 'Racing Emerald', dot: '#c9a96e', meta: '#0a0e0d' },
@@ -30,7 +32,7 @@ window.GP_APP = (function () {
     silver:  { label: 'Pure Silver',    dot: '#d4d8df', meta: '#0b0c0e' }
   };
 
-  const SECTION_IDS = ['dl', 'gps', 'srv', 'vin', 'qr', 'st', 'ch', 'mpg', 'trip', 'fill', 'flog', 'obddb', 'bat', 'myobd', 'pdf', 'mform', 'mlog', 'disp', 'bkp'];
+  const SECTION_IDS = ['dl', 'hud', 'gps', 'srv', 'vin', 'qr', 'st', 'ch', 'mpg', 'trip', 'fill', 'flog', 'obddb', 'bat', 'myobd', 'pdf', 'mform', 'mlog', 'disp', 'bkp'];
 
   function persist() {
     window.GP_STORAGE.saveState(state);
@@ -44,6 +46,7 @@ window.GP_APP = (function () {
   /* ==================== MONOCHROME STATIC SECTION ICONS ==================== */
   function injectStaticIcons() {
     const map = {
+      icoHud: IC.car(15),
       icoGps: IC.nav(15),
       icoSrv: IC.wrench(15),
       icoVin: IC.shield(15),
@@ -257,6 +260,8 @@ window.GP_APP = (function () {
     odoDrawerOpen = false;
     consDrawerOpen = false;
     lastTripCarId = null;
+    selectedHudZone = null;
+    selectedHudTrackerId = null;
     persist();
     renderAll();
     U.showToast(car.brand + ' ' + car.model);
@@ -707,11 +712,37 @@ window.GP_APP = (function () {
     renderFuelTab();
   }
 
+  function syncBudgetSliderUi(val) {
+    const num = Math.max(0, Number(val || 0));
+    const sl = document.getElementById('calcBudgetSlider');
+    const lbl = document.getElementById('calcBudgetSliderLbl');
+    if (sl) sl.value = String(Math.min(250, Math.max(20, Math.round(num / 5) * 5)));
+    if (lbl) lbl.textContent = U.fmtInt(num) + ' ₾';
+    const row = document.getElementById('budgetPresetsRow');
+    if (row) {
+      row.querySelectorAll('.chip').forEach(ch => {
+        const amt = Number(ch.getAttribute('data-amt'));
+        ch.classList.toggle('active', amt === num);
+      });
+    }
+  }
+
   function setBudgetGel(val, rerenderFull) {
     state.fuelCalc.budgetGel = Math.max(0, Number(val || 0));
     persist();
+    syncBudgetSliderUi(state.fuelCalc.budgetGel);
     if (rerenderFull) renderFuelTab();
     else refreshStationsOnly();
+  }
+
+  function onBudgetSliderInput(val) {
+    const num = Math.max(20, Number(val || 20));
+    state.fuelCalc.budgetGel = num;
+    const inp = document.getElementById('calcBudgetGel');
+    if (inp) inp.value = String(num);
+    syncBudgetSliderUi(num);
+    persist();
+    refreshStationsOnly();
   }
 
   function setFuelGrade(grade) {
@@ -1268,6 +1299,228 @@ window.GP_APP = (function () {
     return { text: days + ' დღე', color: 'var(--green-text)' };
   }
 
+  /* ==================== INTERACTIVE CAR SERVICE HUD BLUEPRINT ==================== */
+  const HUD_ZONES = [
+    { key: 'hood',   label: 'ძრავი',   cx: 228, cy: 85,  rx: /ძრავის ზეთ|ზეთი და ფილტრ|ღვედ|ცეპ|სვეჩ|ანტიფრიზ|რედუქტორ|ბატარეის გაგრილ|ტურბო|oil|spark|belt|coolant/i },
+    { key: 'brakes', label: 'მუხრუჭი', cx: 212, cy: 44,  rx: /ხუნდ|კალოდკ|სამუხრუჭ|სუპორტ|დისკ|brake/i },
+    { key: 'cabin',  label: 'ფილტრი / კოლოფი', cx: 140, cy: 85, rx: /ფილტრ|სალონ|ჰაერ|კარობკ|კოლოფ|atf|cvt|dct|dsg|dpf|egr|ჰიბრიდ|გაზ|filter|trans/i },
+    { key: 'rear',   label: 'სავალი / საბურავი', cx: 90, cy: 126, rx: /საბურავ|როტაც|ბალანს|რაზვალ|ხიდ|ამორტიზ|სავალ|tire|wheel|susp/i }
+  ];
+
+  function evalTrackerHealth(t, odo) {
+    if (t.lastOdo === null || t.lastOdo === undefined) {
+      return { level: 'idle', priority: 1, pct: 0, rem: null, driven: 0 };
+    }
+    const driven = Math.max(0, odo - t.lastOdo);
+    const rem = t.interval - driven;
+    const pct = Math.min(100, Math.max(4, Math.round((driven / t.interval) * 100)));
+    if (rem <= 0) return { level: 'danger', priority: 4, pct: 100, rem, driven };
+    if (rem <= t.interval * 0.2) return { level: 'warn', priority: 3, pct, rem, driven };
+    return { level: 'ok', priority: 2, pct, rem, driven };
+  }
+
+  function hudLevelMeta(level) {
+    if (level === 'danger') return { stroke: 'var(--red-text)', fill: 'var(--red)', bg: 'var(--red-tint)', fg: 'var(--red-text)', badge: 'ვადაგასული', pulse: true };
+    if (level === 'warn') return { stroke: 'var(--amber-text)', fill: 'var(--amber)', bg: 'var(--amber-tint)', fg: 'var(--amber-text)', badge: 'მალე შესაცვლელი', pulse: true };
+    if (level === 'ok') return { stroke: 'var(--green-text)', fill: 'var(--green)', bg: 'var(--green-tint)', fg: 'var(--green-text)', badge: 'ნორმაშია', pulse: false };
+    return { stroke: 'var(--accent-text)', fill: 'var(--accent)', bg: 'var(--accent-tint)', fg: 'var(--accent-text)', badge: 'დასაგეგმი', pulse: false };
+  }
+
+  function mapTrackersToHudZones(car) {
+    const trackers = car.trackers || [];
+    const buckets = { hood: [], brakes: [], cabin: [], rear: [] };
+
+    trackers.forEach(t => {
+      const name = String(t.name || '');
+      let placed = false;
+      for (let i = 0; i < HUD_ZONES.length; i++) {
+        if (HUD_ZONES[i].rx.test(name)) {
+          buckets[HUD_ZONES[i].key].push(t);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) buckets.rear.push(t);
+    });
+
+    const zones = HUD_ZONES.map(z => {
+      const items = buckets[z.key].map(t => ({
+        tracker: t,
+        health: evalTrackerHealth(t, car.odometer)
+      })).sort((a, b) => {
+        if (b.health.priority !== a.health.priority) return b.health.priority - a.health.priority;
+        const ar = a.health.rem === null ? Infinity : a.health.rem;
+        const br = b.health.rem === null ? Infinity : b.health.rem;
+        return ar - br;
+      });
+      const worst = items.length > 0 ? items[0].health.level : 'empty';
+      const maxPrio = items.length > 0 ? items[0].health.priority : 0;
+      return { ...z, items, level: worst, priority: maxPrio };
+    });
+
+    return zones;
+  }
+
+  function selectHudZone(zoneKey) {
+    selectedHudZone = zoneKey;
+    selectedHudTrackerId = null;
+    const car = getActiveVehicle();
+    if (car) renderServiceHud(car);
+  }
+
+  function selectHudTracker(trackerId) {
+    selectedHudTrackerId = trackerId;
+    const car = getActiveVehicle();
+    if (car) renderServiceHud(car);
+  }
+
+  function renderServiceHud(car) {
+    const wrap = document.getElementById('serviceHudWrap');
+    if (!wrap || !car) return;
+    const uShort = U.unitShort(car.unit);
+    const zones = mapTrackersToHudZones(car);
+
+    const hasDanger = zones.some(z => z.level === 'danger');
+    const hasWarn = zones.some(z => z.level === 'warn');
+    const pillEl = document.getElementById('hudStatusPill');
+    const subEl = document.getElementById('hudSummarySub');
+
+    if (pillEl) {
+      if (hasDanger) pillEl.innerHTML = '<span class="badge badge-red">ყურადღება</span>';
+      else if (hasWarn) pillEl.innerHTML = '<span class="badge badge-warn">მალე სერვისი</span>';
+      else pillEl.innerHTML = '<span class="badge badge-ok">ნორმაშია</span>';
+    }
+
+    // Auto-select the most urgent non-empty zone if none is selected
+    const validZones = zones.filter(z => z.items.length > 0);
+    let activeZone = zones.find(z => z.key === selectedHudZone && z.items.length > 0);
+    if (!activeZone && validZones.length > 0) {
+      activeZone = validZones.slice().sort((a, b) => b.priority - a.priority)[0];
+      selectedHudZone = activeZone.key;
+    }
+
+    if (subEl) {
+      if (activeZone && activeZone.items.length > 0) {
+        const topItem = activeZone.items[0];
+        const remTxt = topItem.health.rem === null
+          ? 'ათვლა დასაწყებია'
+          : (topItem.health.rem <= 0
+              ? ('ვადაგასული +' + U.fmtInt(Math.abs(topItem.health.rem)) + ' ' + uShort)
+              : ('დარჩა ' + U.fmtInt(topItem.health.rem) + ' ' + uShort));
+        subEl.textContent = topItem.tracker.name + ' • ' + remTxt;
+      } else {
+        subEl.textContent = 'დააკლიკე წერტილებს სტატუსის სანახავად';
+      }
+    }
+
+    const hotspotsSvg = zones.map(z => {
+      const isEmpty = z.items.length === 0;
+      const m = isEmpty
+        ? { stroke: 'var(--muted)', fill: 'var(--muted)', pulse: false }
+        : hudLevelMeta(z.level);
+      const isSel = activeZone && activeZone.key === z.key;
+      const countTag = z.items.length > 1
+        ? `<circle cx="${z.cx + 9}" cy="${z.cy - 9}" r="6.2" fill="var(--bg-hero)" stroke="${m.stroke}" stroke-width="1.2"/><text x="${z.cx + 9}" y="${z.cy - 6.3}" text-anchor="middle" fill="var(--text)" font-size="8" font-weight="800">${z.items.length}</text>`
+        : '';
+      return `
+        <g class="hud-hotspot ${isSel ? 'selected' : ''} ${isEmpty ? 'empty' : ''}" onclick="${isEmpty ? "window.GP_APP.openSection('srv')" : "window.GP_APP.selectHudZone('" + z.key + "')"}" role="button" tabindex="0" aria-label="${U.esc(z.label)}">
+          ${m.pulse ? `<circle class="hud-pulse" cx="${z.cx}" cy="${z.cy}" r="8.5" fill="${m.fill}" opacity="0.42"/>` : ''}
+          <circle class="hud-ring" cx="${z.cx}" cy="${z.cy}" r="10.5" fill="var(--bg-card)" stroke="${m.stroke}" stroke-width="${isSel ? '2.4' : '1.7'}"/>
+          <circle cx="${z.cx}" cy="${z.cy}" r="${isEmpty ? '2.5' : '4.2'}" fill="${m.stroke}"/>
+          ${countTag}
+        </g>
+      `;
+    }).join('');
+
+    let sheetHtml = '';
+    if (activeZone && activeZone.items.length > 0) {
+      let activeItem = activeZone.items.find(it => it.tracker.id === selectedHudTrackerId) || activeZone.items[0];
+      selectedHudTrackerId = activeItem.tracker.id;
+      const t = activeItem.tracker;
+      const h = activeItem.health;
+      const m = hudLevelMeta(h.level);
+
+      const remHtml = h.rem === null
+        ? 'ბოლო ცვლა არ არის მითითებული'
+        : (h.rem <= 0
+            ? ('გადაცილება: <strong style="color:var(--red-text);">+' + U.fmtInt(Math.abs(h.rem)) + ' ' + uShort + '</strong>')
+            : ('დარჩენილია <strong>' + U.fmtInt(h.rem) + ' ' + uShort + '</strong>'));
+
+      const subPills = activeZone.items.length > 1
+        ? `<div class="hud-sub-pills">${activeZone.items.map(it => {
+            const im = hudLevelMeta(it.health.level);
+            const activeCls = it.tracker.id === t.id ? 'active' : '';
+            const shortName = it.tracker.name.length > 22 ? (it.tracker.name.slice(0, 20) + '…') : it.tracker.name;
+            return `<button type="button" class="hud-sub-pill ${activeCls}" onclick="window.GP_APP.selectHudTracker('${U.esc(it.tracker.id)}')"><span class="hud-dot" style="background:${im.fill};"></span><span>${U.esc(shortName)}</span></button>`;
+          }).join('')}</div>`
+        : '';
+
+      sheetHtml = `
+        <div class="hud-sheet">
+          ${subPills}
+          <div class="hud-sheet-top">
+            <div style="min-width:0;">
+              <div class="hud-sheet-name">${U.esc(t.name)}</div>
+              <div class="hud-sheet-spec">${U.esc(t.note || ('ინტერვალი: ' + U.fmtInt(t.interval) + ' ' + uShort))}</div>
+            </div>
+            <span class="badge" style="background:${m.bg};color:${m.fg};flex-shrink:0;">${m.badge}</span>
+          </div>
+          <div class="hud-track"><div class="hud-fill" style="width:${h.pct}%;background:${m.fill};"></div></div>
+          <div class="hud-sheet-foot">
+            <span class="hud-rem tnum">${remHtml}</span>
+            <div class="row" style="gap:6px;flex-shrink:0;">
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:5px 9px;font-size:11px;" onclick="window.GP_APP.openSection('srv')">ყველა</button>
+              <button type="button" class="hud-action-btn" onclick="window.GP_APP.openDoneModal('${U.esc(t.id)}')">${IC.check(12)} ${h.rem === null ? 'ათვლა' : 'შევცვალე'}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      sheetHtml = `
+        <div class="hud-sheet" style="text-align:center;">
+          <div class="hud-sheet-spec" style="margin-bottom:8px;">დაამატე სერვის-ტრეკერები რუკაზე სანახავად</div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.openSection('srv')">სერვისების გახსნა</button>
+        </div>
+      `;
+    }
+
+    wrap.innerHTML = `
+      <div class="hud-stage">
+        <div class="hud-stage-labels">
+          <span>${U.esc(car.brand)} ${U.esc(car.model)}</span>
+          <span class="tnum">${U.fmtInt(car.odometer)} ${uShort}</span>
+        </div>
+        <svg class="hud-car-svg" viewBox="0 0 300 170" fill="none" aria-label="მანქანის სერვის-რუკა">
+          <ellipse cx="150" cy="85" rx="116" ry="52" fill="var(--accent)" fill-opacity="0.045"/>
+          <g stroke="var(--accent)" stroke-opacity="0.48" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M 52 54 C 44 62, 42 74, 42 85 C 42 96, 44 108, 52 116 L 86 122 C 132 126, 178 126, 224 120 L 252 112 C 261 105, 264 96, 264 85 C 264 74, 261 65, 252 58 L 224 50 C 178 44, 132 44, 86 48 Z" fill="var(--bg-hero)" fill-opacity="0.92"/>
+            <path d="M 186 56 C 198 63, 202 74, 202 85 C 202 96, 198 107, 186 114 L 166 110 C 172 100, 174 92, 174 85 C 174 78, 172 70, 166 60 Z" fill="var(--accent)" fill-opacity="0.08" stroke-opacity="0.34"/>
+            <path d="M 96 60 C 86 67, 83 76, 83 85 C 83 94, 86 103, 96 110 L 114 107 C 109 98, 108 91, 108 85 C 108 79, 109 72, 114 63 Z" fill="var(--accent)" fill-opacity="0.06" stroke-opacity="0.28"/>
+            <rect x="115" y="63" width="50" height="44" rx="10" stroke-opacity="0.22" fill="none"/>
+            <path d="M 208 66 L 248 70" stroke-opacity="0.22"/>
+            <path d="M 208 104 L 248 100" stroke-opacity="0.22"/>
+            <rect x="74" y="40" width="32" height="8" rx="3" fill="var(--bg-input)" stroke-opacity="0.52"/>
+            <rect x="74" y="122" width="32" height="8" rx="3" fill="var(--bg-input)" stroke-opacity="0.52"/>
+            <rect x="198" y="40" width="32" height="8" rx="3" fill="var(--bg-input)" stroke-opacity="0.52"/>
+            <rect x="198" y="122" width="32" height="8" rx="3" fill="var(--bg-input)" stroke-opacity="0.52"/>
+            <path d="M 256 62 L 263 68" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.85"/>
+            <path d="M 256 108 L 263 102" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.85"/>
+          </g>
+          ${hotspotsSvg}
+        </svg>
+        <div class="hud-zone-bar">
+          ${zones.map(z => {
+            const isSel = activeZone && activeZone.key === z.key;
+            const isEmpty = z.items.length === 0;
+            const m = isEmpty ? { fill: 'var(--muted)' } : hudLevelMeta(z.level);
+            return `<button type="button" class="hud-zone-chip ${isSel ? 'active' : ''}" onclick="${isEmpty ? "window.GP_APP.openSection('srv')" : "window.GP_APP.selectHudZone('" + z.key + "')"}"><span class="hud-dot" style="background:${m.fill};"></span><span>${U.esc(z.label.split(' / ')[0])}</span></button>`;
+          }).join('')}
+        </div>
+      </div>
+      ${sheetHtml}
+    `;
+  }
+
   function renderGarageTab() {
     const car = getActiveVehicle();
     if (!car) return;
@@ -1352,7 +1605,8 @@ window.GP_APP = (function () {
     // GPS Trip UI
     window.GP_GPS.renderUi();
 
-    // Service Trackers (All Trackers + Hero Nearest Bar)
+    // Service Trackers (All Trackers + Hero Nearest Bar + Interactive HUD Blueprint)
+    renderServiceHud(car);
     const trackers = car.trackers || [];
     const srvCountEl = document.getElementById('srvCountNum');
     if (srvCountEl) srvCountEl.textContent = String(trackers.length);
@@ -1513,8 +1767,9 @@ window.GP_APP = (function () {
 
     document.getElementById('budgetPresetsRow').innerHTML =
       [30, 55, 100, 150].map(amt =>
-        `<button type="button" class="chip ${Number(state.fuelCalc.budgetGel) === amt ? 'active' : ''}" onclick="window.GP_APP.setBudgetGel(${amt}, true)">${amt} ₾</button>`
+        `<button type="button" class="chip ${Number(state.fuelCalc.budgetGel) === amt ? 'active' : ''}" data-amt="${amt}" onclick="window.GP_APP.setBudgetGel(${amt}, true)">${amt} ₾</button>`
       ).join('');
+    syncBudgetSliderUi(state.fuelCalc.budgetGel);
 
     const gradeRow = document.getElementById('fuelGradeRow');
     if (eng.isEv) {
@@ -1955,7 +2210,10 @@ window.GP_APP = (function () {
     confirmAddDeadline,
     setFuelMode,
     setBudgetGel,
+    onBudgetSliderInput,
     setFuelGrade,
+    selectHudZone,
+    selectHudTracker,
     onConsInputChange,
     getEffectiveBaseConsumption,
     toggleConsDrawer,

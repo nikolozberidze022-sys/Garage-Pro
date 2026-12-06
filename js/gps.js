@@ -817,15 +817,49 @@ window.GP_GPS = (function () {
     if (liveStrip) {
       if (watching && trip) {
         const liveAn = computeTripAnalytics(Object.assign({ km: km }, trip), targetCar);
-        const trTxt = liveAn.trafficPct !== null ? (liveAn.trafficPct + '% საცობი') : 'მოძრაობა დაიწყება დაძვრისას';
-        liveStrip.style.display = 'flex';
+        const trTxt = liveAn.trafficPct !== null ? ('საცობი ' + liveAn.trafficPct + '%') : 'ათვლა დაიწყება დაძვრისას';
+        liveStrip.style.display = 'block';
         liveStrip.innerHTML = `
-          <span>${liveAn.durMin} წთ • <strong>${trTxt}</strong></span>
-          <span style="color:var(--accent-text);font-weight:700;">≈ ${liveAn.estRate} ${liveAn.rateUnit}</span>
+          <div class="gps-live-top">
+            <span>${liveAn.durMin} წთ • <strong>${trTxt}</strong></span>
+            <span class="tnum" style="color:var(--accent-text);font-weight:800;">≈ ${liveAn.estRate} ${liveAn.rateUnit}</span>
+          </div>
+          ${liveAn.trafficPct !== null ? `
+            <div class="trip-ribbon-bar" style="margin-top:6px;height:6px;">
+              <div class="trip-ribbon-free" style="width:${liveAn.freePct}%;"></div>
+              <div class="trip-ribbon-jam" style="width:${liveAn.trafficPct}%;"></div>
+            </div>
+          ` : ''}
         `;
       } else {
         liveStrip.style.display = 'none';
       }
+    }
+
+    function buildTripCockpitArc(an, uid) {
+      const ratio = Math.min(1, Math.max(0.18, (an.estRate / Math.max(1, an.baseCons)) * 0.56));
+      const arcLen = 276.5;
+      const offset = (arcLen * (1 - ratio)).toFixed(1);
+      const gradId = 'gpArc_' + uid.replace(/[^a-zA-Z0-9_-]/g, '');
+      const styleCol = an.score >= 85 ? 'var(--green-text)' : (an.score >= 65 ? 'var(--accent-text)' : (an.score >= 45 ? 'var(--amber-text)' : 'var(--red-text)'));
+      return `
+        <div class="trip-arc-card">
+          <svg class="trip-arc-svg" viewBox="0 0 220 118" aria-label="თრიპის წვის რკალი">
+            <defs>
+              <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="var(--green)"/>
+                <stop offset="55%" stop-color="var(--accent)"/>
+                <stop offset="100%" stop-color="var(--red)"/>
+              </linearGradient>
+            </defs>
+            <path d="M 22 102 A 88 88 0 0 1 198 102" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="10" stroke-linecap="round"/>
+            <path d="M 22 102 A 88 88 0 0 1 198 102" fill="none" stroke="url(#${gradId})" stroke-width="10" stroke-linecap="round" stroke-dasharray="${arcLen}" stroke-dashoffset="${offset}"/>
+            <text x="110" y="70" text-anchor="middle" fill="var(--text)" font-size="25" font-weight="800" class="tnum">≈ ${an.estRate}</text>
+            <text x="110" y="87" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="600">${an.rateUnit} • ნორმა ${an.baseCons.toFixed(1)}</text>
+            <text x="110" y="109" text-anchor="middle" fill="${styleCol}" font-size="11.5" font-weight="700">${an.styleLabel} • ${an.score}/100</text>
+          </svg>
+        </div>
+      `;
     }
 
     const trips = car.tripLogs || [];
@@ -858,38 +892,28 @@ window.GP_GPS = (function () {
             </button>
             ${isOpen ? `
               <div class="trip-acc-body">
-                <div class="trip-grp">
-                  <div class="trip-grp-head">
-                    <span>მოძრაობა და საცობი (0–10 კმ/სთ)</span>
-                    <strong>${an.trafficPct !== null ? (an.trafficPct + '% (' + an.trafficMin + ' წთ)') : '—'}</strong>
-                  </div>
-                  ${an.trafficPct !== null ? `
-                    <div class="trip-traffic-bar" title="თავისუფალი ${an.freePct}% • საცობი ${an.trafficPct}%">
-                      <div class="trip-traffic-free" style="width:${an.freePct}%;"></div>
-                      <div class="trip-traffic-jam" style="width:${an.trafficPct}%;"></div>
-                    </div>
-                  ` : ''}
-                  <div class="trip-mini-grid">
-                    <div class="trip-mini-cell"><span>საშ. სიჩქარე</span><strong>${an.avgSpeed} კმ/სთ</strong></div>
-                    <div class="trip-mini-cell"><span>მაქს. სიჩქარე</span><strong>${an.maxSpeed > 0 ? an.maxSpeed + ' კმ/სთ' : '—'}</strong></div>
-                    <div class="trip-mini-cell"><span>ოდომეტრი</span><strong>${window.GP_UTILS.fmtInt(tr.newOdo)} ${uShort}</strong></div>
-                  </div>
-                </div>
+                ${buildTripCockpitArc(an, tr.id)}
 
                 <div class="trip-grp">
                   <div class="trip-grp-head">
-                    <span>სავარაუდო წვა (საბაზისო: ${an.baseCons.toFixed(1)})</span>
-                    <strong style="color:var(--green-text);">≈ ${an.estGel.toFixed(2)} ₾</strong>
+                    <span>მარშრუტის რიტმი (${an.durMin} წთ)</span>
+                    <strong style="color:${an.trafficPct >= 35 ? 'var(--amber-text)' : 'var(--green-text)'};">${an.trafficPct !== null ? ('საცობი ' + an.trafficPct + '% (' + an.trafficMin + ' წთ)') : '—'}</strong>
                   </div>
+                  ${an.trafficPct !== null ? `
+                    <div class="trip-ribbon-bar" title="თავისუფალი ${an.freePct}% • საცობი ${an.trafficPct}%">
+                      <div class="trip-ribbon-free" style="width:${an.freePct}%;"></div>
+                      <div class="trip-ribbon-jam" style="width:${an.trafficPct}%;"></div>
+                    </div>
+                  ` : ''}
                   <div class="trip-mini-grid">
-                    <div class="trip-mini-cell"><span>წვა</span><strong>≈ ${an.estRate} ${an.rateUnit}</strong></div>
                     <div class="trip-mini-cell"><span>დაიხარჯა</span><strong>≈ ${an.estQty.toFixed(2)} ${an.qtyUnit}</strong></div>
-                    <div class="trip-mini-cell"><span>სტილის ქულა</span><strong>${an.score} / 100</strong></div>
+                    <div class="trip-mini-cell"><span>ღირებულება</span><strong style="color:var(--accent-text);">≈ ${an.estGel.toFixed(2)} ₾</strong></div>
+                    <div class="trip-mini-cell"><span>საშ. სიჩქარე</span><strong>${an.avgSpeed} კმ/სთ</strong></div>
                   </div>
                 </div>
 
                 <div class="trip-style-row">
-                  <span style="font-size:11px; color:var(--muted);">მკვეთრი აჩქარება: <strong style="color:var(--text-soft);">${an.hardAccel}</strong> • მუხრუჭი: <strong style="color:var(--text-soft);">${an.hardBrake}</strong></span>
+                  <span style="font-size:11px; color:var(--muted);">მაქს: <strong style="color:var(--text-soft);">${an.maxSpeed > 0 ? an.maxSpeed + ' კმ/სთ' : '—'}</strong> • მკვ. აჩქ/მუხრ: <strong style="color:var(--text-soft);">${an.hardAccel}/${an.hardBrake}</strong> • ოდო: <strong style="color:var(--text-soft);">${window.GP_UTILS.fmtInt(tr.newOdo)}</strong></span>
                   <button type="button" class="btn btn-danger btn-sm" style="padding:4px 8px;" onclick="window.GP_GPS.deleteTripLog('${window.GP_UTILS.esc(tr.id)}')" aria-label="წაშლა">${IC.trash(12)}</button>
                 </div>
               </div>

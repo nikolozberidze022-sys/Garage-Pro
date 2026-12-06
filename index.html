@@ -152,6 +152,27 @@
           </div>
         </div>
 
+        <!-- Collapsible Card: Interactive Car Service HUD Map -->
+        <div class="card hud-card" id="hudCard">
+          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('hud')" id="secHead-hud">
+            <div class="acc-head-left">
+              <div class="acc-ico" id="icoHud"></div>
+              <div class="acc-titles">
+                <div class="acc-title">სერვის-რუკა</div>
+                <div class="acc-sub" id="hudSummarySub">დააკლიკე წერტილებს სტატუსის სანახავად</div>
+              </div>
+            </div>
+            <div class="acc-right">
+              <span id="hudStatusPill"></span>
+              <span id="secChev-hud"></span>
+            </div>
+          </button>
+
+          <div id="secBody-hud" class="acc-body">
+            <div id="serviceHudWrap"></div>
+          </div>
+        </div>
+
         <!-- Collapsible Card: GPS Auto-Mileage (Manual + Bluetooth/Android Auto) -->
         <div class="card gps-card" id="gpsCard">
           <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('gps')" id="secHead-gps">
@@ -373,6 +394,19 @@
                     style="font-size:calc(17px * var(--fs)); font-weight:800; color:var(--green-text); min-width:0;" />
                   <button type="button" class="btn btn-ghost btn-sm" style="padding:10px 9px; white-space:nowrap; font-size:11.5px;" onclick="window.GP_APP.saveBaseConsumption(true)" title="შენახვა მანქანის პროფილში">შენახვა</button>
                 </div>
+              </div>
+            </div>
+
+            <!-- Interactive Cockpit Fuel Budget Slider -->
+            <div class="fuel-slider-box">
+              <div class="fuel-slider-top">
+                <span class="fuel-slider-lbl">სწრაფი ბიუჯეტი</span>
+                <span class="fuel-slider-val tnum" id="calcBudgetSliderLbl">55 ₾</span>
+              </div>
+              <input type="range" id="calcBudgetSlider" class="gp-range" min="20" max="250" step="5" value="55"
+                oninput="window.GP_APP.onBudgetSliderInput(this.value)" aria-label="საწვავის თანხის სლაიდერი" />
+              <div class="fuel-slider-ticks">
+                <span>20 ₾</span><span>80 ₾</span><span>150 ₾</span><span>250 ₾</span>
               </div>
             </div>
 
