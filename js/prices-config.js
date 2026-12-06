@@ -1,15 +1,14 @@
 /* ==========================================================================
    Garage PRO — Runtime Config (Daily Fuel Prices & In-App Update Checker)
-   For Web PWA, relative ./data/*.json is used automatically.
-   For Android APK builds, GitHub Actions injects the exact repository URLs
-   and built appVersionCode here automatically!
+   Both Web PWA (iPhone/Browser) and Android APK fetch live prices directly
+   from main/data/prices.json with instant offline fallback!
    ========================================================================== */
 
 window.GP_PRICES_CONFIG = {
-  remoteUrl: '',
-  versionUrl: '',
-  appVersionCode: 104,
-  appVersionName: '1.0.4',
+  remoteUrl: 'https://raw.githubusercontent.com/nikolozberidze022-sys/Garage-Pro/main/data/prices.json',
+  versionUrl: 'https://raw.githubusercontent.com/nikolozberidze022-sys/Garage-Pro/main/data/version.json',
+  appVersionCode: 105,
+  appVersionName: '1.0.5',
   apkUrl: 'https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk',
   isNativeApk: false
 };

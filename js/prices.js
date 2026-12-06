@@ -5,7 +5,7 @@
    ========================================================================== */
 
 window.GP_PRICES = (function () {
-  const CACHE_KEY = 'garage_pro_prices_cache_v2';
+  const CACHE_KEY = 'garage_pro_prices_cache_v3';
 
   const FUEL_GRADES = {
     reg: { label: 'რეგულარი 92', short: '92' },
@@ -24,16 +24,16 @@ window.GP_PRICES = (function () {
 
   // Offline bundled snapshot (synced with data/prices.json — includes real selfPrices!)
   const FALLBACK_DATA = {
-    updatedAt: '2026-12-05',
-    source: 'ჩაშენებული ოფლაინ ფასები',
+    updatedAt: '2026-12-06',
+    source: 'ოფიციალური ლაივ ტარიფები (სტანდარტული + თვითმომსახურება)',
     stations: [
-      { id: 'connect', name: 'Connect', color: '#a855f7', prices: { reg: 3.70, prem: 3.90, sup: 4.10, diesel: 4.55, lpg: 1.85 }, selfPrices: { reg: 3.50, prem: 3.70, sup: 3.90, diesel: 4.35 } },
-      { id: 'portal', name: 'Portal', color: '#38bdf8', prices: { reg: 3.74, prem: 3.94, sup: 4.04, diesel: 4.64, lpg: 1.85 }, selfPrices: { reg: 3.54, prem: 3.74, sup: 3.84, diesel: 4.44 } },
-      { id: 'rompetrol', name: 'Rompetrol', color: '#f59e0b', prices: { reg: 3.81, prem: 4.02, sup: 4.42, diesel: 4.79, lpg: 1.90 }, selfPrices: null },
+      { id: 'connect', name: 'Connect', color: '#a855f7', prices: { reg: 3.70, prem: 3.90, sup: 4.10, diesel: 4.55, lpg: 1.85 }, selfPrices: { reg: 3.50, prem: 3.70, sup: 4.00, diesel: 4.40 } },
+      { id: 'portal', name: 'Portal', color: '#38bdf8', prices: { reg: 3.74, prem: 3.94, sup: 4.04, diesel: 4.64, lpg: 1.85 }, selfPrices: { reg: 3.44, prem: 3.64, sup: 3.74, diesel: 4.34 } },
+      { id: 'rompetrol', name: 'Rompetrol', color: '#f59e0b', prices: { reg: 3.91, prem: 4.12, sup: 4.52, diesel: 4.89, lpg: 1.90 }, selfPrices: { reg: 3.81, prem: 4.02, sup: 4.42, diesel: 4.79 } },
       { id: 'gulf', name: 'Gulf', color: '#f97316', prices: { reg: 3.89, prem: 4.09, sup: 4.49, diesel: 4.69, lpg: 1.90 }, selfPrices: { reg: 3.79, prem: 3.99, sup: 4.39, diesel: 4.59 } },
-      { id: 'socar', name: 'Socar', color: '#10b981', prices: { reg: 3.88, prem: 4.20, sup: 4.50, diesel: 4.85, lpg: 1.75 }, selfPrices: null },
-      { id: 'wissol', name: 'Wissol', color: '#3b82f6', prices: { reg: 3.96, prem: 4.22, sup: 4.56, diesel: 4.84, lpg: 1.90 }, selfPrices: { reg: 3.81, prem: 4.12, sup: 4.46, diesel: 4.69 } },
-      { id: 'lukoil', name: 'Lukoil', color: '#ef4444', prices: { reg: 3.97, prem: 4.27, sup: 4.58, diesel: 4.85, lpg: 1.90 }, selfPrices: null }
+      { id: 'socar', name: 'Socar', color: '#10b981', prices: { reg: 3.88, prem: 4.17, sup: 4.50, diesel: 4.80, lpg: 2.09 }, selfPrices: null },
+      { id: 'wissol', name: 'Wissol', color: '#3b82f6', prices: { reg: 3.93, prem: 4.19, sup: 4.53, diesel: 4.82, lpg: 1.90 }, selfPrices: { reg: 3.78, prem: 4.09, sup: 4.43, diesel: 4.62 } },
+      { id: 'lukoil', name: 'Lukoil', color: '#ef4444', prices: { reg: 3.87, prem: 4.12, sup: 4.48, diesel: 4.80, lpg: 1.90 }, selfPrices: null }
     ]
   };
 
