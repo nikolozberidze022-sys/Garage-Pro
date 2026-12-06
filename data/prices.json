@@ -1,23 +1,23 @@
 {
-  "updatedAt": "2026-12-05 17:05",
-  "source": "საქართველოს ყოველდღიური ფასები (სტანდარტული + თვითმომსახურება)",
+  "updatedAt": "2026-12-06 10:19",
+  "source": "ავტომატური ყოველდღიური განახლება (სტანდარტული + თვითმომსახურება)",
   "stations": [
     {
       "id": "connect",
       "name": "Connect",
       "color": "#a855f7",
       "prices": {
-        "reg": 3.70,
-        "prem": 3.90,
-        "sup": 4.10,
+        "reg": 3.7,
+        "prem": 3.9,
+        "sup": 4.1,
         "diesel": 4.55,
         "lpg": 1.85
       },
       "selfPrices": {
-        "reg": 3.50,
-        "prem": 3.70,
-        "sup": 3.90,
-        "diesel": 4.35
+        "reg": 3.5,
+        "prem": 3.7,
+        "sup": 4.0,
+        "diesel": 4.4
       }
     },
     {
@@ -47,7 +47,7 @@
         "prem": 4.02,
         "sup": 4.42,
         "diesel": 4.79,
-        "lpg": 1.90
+        "lpg": 1.9
       },
       "selfPrices": null
     },
@@ -60,7 +60,7 @@
         "prem": 4.09,
         "sup": 4.49,
         "diesel": 4.69,
-        "lpg": 1.90
+        "lpg": 1.9
       },
       "selfPrices": {
         "reg": 3.79,
@@ -75,8 +75,8 @@
       "color": "#10b981",
       "prices": {
         "reg": 3.88,
-        "prem": 4.20,
-        "sup": 4.50,
+        "prem": 4.2,
+        "sup": 4.5,
         "diesel": 4.85,
         "lpg": 1.75
       },
@@ -90,14 +90,14 @@
         "reg": 3.96,
         "prem": 4.22,
         "sup": 4.56,
-        "diesel": 4.84,
-        "lpg": 1.90
+        "diesel": 4.82,
+        "lpg": 1.9
       },
       "selfPrices": {
         "reg": 3.81,
         "prem": 4.12,
         "sup": 4.46,
-        "diesel": 4.69
+        "diesel": 4.62
       }
     },
     {
@@ -109,7 +109,7 @@
         "prem": 4.27,
         "sup": 4.58,
         "diesel": 4.85,
-        "lpg": 1.90
+        "lpg": 1.9
       },
       "selfPrices": null
     }
