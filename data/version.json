@@ -1,6 +1,6 @@
 {
-  "version": "1.0.12",
-  "versionCode": 112,
+  "version": "1.0.13",
+  "versionCode": 113,
   "apkUrl": "https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk",
-  "notes": "სერვის-რუკა (HUD), თრიპის წვის რკალი, საწვავის ცოცხალი სლაიდერი და ავტო-GPS"
+  "notes": "განახლებული GPS კოკპიტი, სერვის-რუკა (HUD) და გამარტივებული მენიუ"
 }
