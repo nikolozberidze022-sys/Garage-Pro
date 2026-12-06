@@ -275,3 +275,101 @@ window.GP_DATA.buildDefaultDeadlines = function (makeId) {
     { id: makeId('dl'), name: 'სეზონური საბურავები', date: addDays(60), note: 'ზამთარი / ზაფხული' }
   ];
 };
+
+/* -------------------- LAYER 4: ENGINE-TAILORED REPLACEABLE PARTS CATALOG -------------------- */
+/* Zones map 1-to-1 to Car Service HUD Blueprint: rear (სავალი), brakes (მუხრუჭი), hood (ძრავი), cabin (ფილტრი/კოლოფი) */
+window.GP_DATA.PARTS_CATALOG = [
+  // === 1. სავალი ნაწილი და საბურავები (rear) ===
+  { id: 'tires_set',     zone: 'rear',   engines: ['all'], name: 'საბურავების შეცვლა (კომპლექტი)', km: 40000, note: 'პროტექტორის სიღრმე და სეზონური კომპლექტი' },
+  { id: 'tires_rot',     zone: 'rear',   engines: ['all'], name: 'საბურავების როტაცია / ბალანსი', km: 10000, note: 'თანაბარი ცვეთა და ვიბრაციის თავიდან აცილება' },
+  { id: 'alignment',     zone: 'rear',   engines: ['all'], name: 'თვლების გათანაბრება (რაზვალი)', km: 20000, note: 'ორმოებში ჩარტყმის ან სავალის რემონტის შემდეგ' },
+  { id: 'shocks_f',      zone: 'rear',   engines: ['all'], name: 'წინა ამორტიზატორები', km: 80000, note: 'სტაბილურობა და სამუხრუჭე მანძილის კონტროლი' },
+  { id: 'shocks_r',      zone: 'rear',   engines: ['all'], name: 'უკანა ამორტიზატორები', km: 80000, note: 'უკანა ღერძის სირბილე და მდგრადობა' },
+  { id: 'sway_links',    zone: 'rear',   engines: ['all'], name: 'სტაბილიზატორის სტოიკები (ლინკები)', km: 40000, note: 'ქალაქის გზებზე ყველაზე ხშირად ცვეთადი დეტალი' },
+  { id: 'sway_bush',     zone: 'rear',   engines: ['all'], name: 'სტაბილიზატორის რეზინები (ვტულკები)', km: 45000, note: 'კაკუნის და ჭრაჭუნის აღმოფხვრა უსწორმასწორო გზაზე' },
+  { id: 'ball_joints',   zone: 'rear',   engines: ['all'], name: 'შარავოი (ბურთულა საყრდენი)', km: 60000, note: 'უსაფრთხოების კრიტიკული კვანძი წინა სავალში' },
+  { id: 'control_arms',  zone: 'rear',   engines: ['all'], name: 'საილენტბლოკები / ბერკეტები (რიჩაგები)', km: 70000, note: 'სავალი ნაწილის სიზუსტე და რბილი სვლა' },
+  { id: 'tie_rods',      zone: 'rear',   engines: ['all'], name: 'რულავოი ნაკანეჩნიკი / ტიაგა', km: 60000, note: 'საჭის ზუსტი რეაქცია და ლუფტის არარსებობა' },
+  { id: 'wheel_bear',    zone: 'rear',   engines: ['all'], name: 'სტუპიცის პადშიპნიკი (საკისარი)', km: 90000, note: 'თუ მოძრაობაში ზუზუნი ისმის — დაუყოვნებლივ შეამოწმე' },
+  { id: 'cv_joint',      zone: 'rear',   engines: ['all'], name: 'ყუმბარა / შრუსის პილნიკი', km: 60000, note: 'გახეული პილნიკი სწრაფად აზიანებს ყუმბარას' },
+  { id: 'diff_oil',      zone: 'rear',   engines: ['all'], name: 'ხიდის / დიფერენციალის ზეთი (AWD/RWD)', km: 60000, note: 'სრულამძრავიანი და უკანა წამყვანი მანქანებისთვის' },
+  { id: 'springs_top',   zone: 'rear',   engines: ['all'], name: 'ზამბარები და საყრდენი პადშიპნიკები', km: 100000, note: 'საჭის მოხვევისას ტკაცუნისა და კლირენსის კონტროლი' },
+
+  // === 2. მუხრუჭის სისტემა (brakes) ===
+  { id: 'pads_f',        zone: 'brakes', engines: ['all'], name: 'წინა სამუხრუჭე ხუნდები (კალოდკები)', km: 35000, kmByEngine: { ev: 60000, hybrid: 50000, phev: 50000 }, note: 'მთავარი დატვირთვა — აკონტროლე სისქე' },
+  { id: 'pads_r',        zone: 'brakes', engines: ['all'], name: 'უკანა სამუხრუჭე ხუნდები', km: 55000, kmByEngine: { ev: 80000, hybrid: 70000, phev: 70000 }, note: 'უკანა ღერძის და ელექტრო რუჩნიკის ხუნდები' },
+  { id: 'rotors_f',      zone: 'brakes', engines: ['all'], name: 'წინა სამუხრუჭე დისკები (აპორნები)', km: 70000, kmByEngine: { ev: 100000 }, note: 'დამუხრუჭებისას საჭის ცახცახი დისკის დეფორმაციის ნიშანია' },
+  { id: 'rotors_r',      zone: 'brakes', engines: ['all'], name: 'უკანა სამუხრუჭე დისკები', km: 90000, kmByEngine: { ev: 120000 }, note: 'დისკების სისქის და კიდის ცვეთის კონტროლი' },
+  { id: 'brake_fluid',   zone: 'brakes', engines: ['all'], name: 'სამუხრუჭე სითხე (DOT4)', km: 40000, note: 'ყოველ 2 წელიწადში ტენიანობის დაგროვების გამო' },
+  { id: 'calipers',      zone: 'brakes', engines: ['all'], name: 'სუპორტების გაწმენდა და შეზეთვა', km: 30000, note: 'განსაკუთრებით მნიშვნელოვანია ჰიბრიდსა და EV-ზე' },
+  { id: 'handbrake',     zone: 'brakes', engines: ['all'], name: 'ხელის მუხრუჭის რეგულირება / ხუნდები', km: 60000, note: 'აღმართზე საიმედო ფიქსაციისთვის' },
+
+  // === 3. ძრავი, აალება, გაგრილება და ბატარეა (hood) ===
+  { id: 'eng_oil',       zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'diesel', 'hybrid', 'phev', 'lpg'], name: 'ძრავის ზეთი და ზეთის ფილტრი', km: 8000, kmByEngine: { petrol_turbo: 6500, lpg: 7000 }, note: 'სრული სინთეტიკა მწარმოებლის დაშვებით' },
+  { id: 'spark_plugs',   zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'hybrid', 'phev', 'lpg'], name: 'სვეჩები (Iridium / Platinum)', km: 50000, kmByEngine: { petrol_turbo: 40000, lpg: 25000, hybrid: 60000 }, note: 'სტაბილური აალება და ოპტიმალური წვა' },
+  { id: 'ign_coils',     zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'hybrid', 'phev', 'lpg'], name: 'აალების ბაბინები (კოჭები)', km: 100000, note: 'ძრავის პერებოისა და misfire-ის თავიდან ასაცილებლად' },
+  { id: 'timing_belt',   zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'diesel', 'hybrid', 'phev', 'lpg'], name: 'ძრავის ღვედი / ცეპი (ГРМ)', km: 100000, kmByEngine: { petrol_turbo: 90000, diesel: 90000 }, note: 'კრიტიკული კვანძი — დროული შემოწმება / შეცვლა' },
+  { id: 'serp_belt',     zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'diesel', 'hybrid', 'phev', 'lpg'], name: 'გენერატორის ღვედი და როლიკები', km: 60000, note: 'დინამოს, კონდიციონერის და პომპის ამძრავი ღვედი' },
+  { id: 'coolant',       zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'diesel', 'hybrid', 'phev', 'lpg'], name: 'ანტიფრიზი (გაგრილების სითხე)', km: 60000, note: 'მხოლოდ მწარმოებლის დაშვების ფერისა და სპეციფიკაციის' },
+  { id: 'water_pump',    zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'diesel', 'hybrid', 'phev', 'lpg'], name: 'წყლის პომპა და თერმოსტატი', km: 90000, note: 'ძრავის გადახურებისგან დასაცავად' },
+  { id: 'throttle',      zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'hybrid', 'phev', 'lpg'], name: 'დროსელის და ფარსუნკების წმენდა', km: 40000, note: 'სუფთა უქმ სვლა და სწრაფი რეაგირება გაზზე' },
+  { id: 'fuel_pump',     zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'hybrid', 'phev', 'lpg'], name: 'საწვავის ფილტრი / ბაკის ბადე', km: 60000, note: 'საწვავის სტაბილური წნევისა და ნასოსის რესურსისთვის' },
+  { id: 'eng_mounts',    zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'diesel', 'hybrid', 'phev', 'lpg'], name: 'ძრავის და კოლოფის პადუშკები', km: 100000, note: 'სალონში ვიბრაციის და დარტყმების მოსახსნელად' },
+  { id: 'battery_12v',   zone: 'hood',   engines: ['all'], name: '12V აკუმულატორი', km: 60000, kmByEngine: { ev: 50000, hybrid: 60000 }, note: 'ძაბვის კონტროლი ყოველ 3–4 წელიწადში' },
+
+  // Turbo-specific
+  { id: 'turbo_check',   zone: 'hood',   engines: ['petrol_turbo', 'diesel'], name: 'ტურბინის პატრუბკები და ინტერქულერი', km: 40000, note: 'ჰერმეტულობის და ზეთის კვალის შემოწმება' },
+  { id: 'pcv_valve',     zone: 'hood',   engines: ['petrol_turbo', 'petrol_na'], name: 'PCV / კარტერის ვენტილაციის კლაპანი', km: 60000, note: 'ზეთის ზედმეტი ხარჯისა და წნევის პრევენცია' },
+
+  // Diesel-specific
+  { id: 'diesel_filter', zone: 'hood',   engines: ['diesel'], name: 'საწვავის ფილტრი (დიზელი)', km: 20000, note: 'მაღალი წნევის ნასოსის და ფარსუნკების დასაცავად' },
+  { id: 'glow_plugs',    zone: 'hood',   engines: ['diesel'], name: 'ვარვარის სანთლები (სვეჩი ნაკალა)', km: 80000, note: 'ზამთარში დიზელის მარტივად დაქოქვისთვის' },
+  { id: 'dpf_egr',       zone: 'hood',   engines: ['diesel'], name: 'DPF (საჟევოი) და EGR წმენდა', km: 50000, note: 'ქალაქის რეჟიმში ნამწვის გაჭედვის თავიდან აცილება' },
+  { id: 'diesel_inj',    zone: 'hood',   engines: ['diesel'], name: 'დიზელის ფარსუნკები და შაიბები', km: 80000, note: 'წვის ეკონომიურობა და შავი კვამლის არარსებობა' },
+  { id: 'adblue_sys',    zone: 'hood',   engines: ['diesel'], name: 'AdBlue ფარსუნკა და სისტემის შემოწმება', km: 40000, note: 'კრისტალიზაციის თავიდან აცილება SCR სისტემაში' },
+
+  // Hybrid / PHEV-specific
+  { id: 'inv_coolant',   zone: 'hood',   engines: ['hybrid', 'phev'], name: 'ინვერტორის გაგრილების სითხე', km: 80000, note: 'ჰიბრიდული ინვერტორის ცალკე გაგრილების კონტური' },
+  { id: 'hv_fan_flt',    zone: 'cabin',  engines: ['hybrid', 'phev'], name: 'ჰიბრიდის ბატარეის ვენტილატორის ფილტრი', km: 20000, note: 'ბატარეის გაგრილება რომ არ დაიბლოკოს მტვრით' },
+  { id: 'hv_diag',       zone: 'hood',   engines: ['hybrid', 'phev'], name: 'ჰიბრიდის ბატარეის უჯრედების დიაგნოსტიკა', km: 60000, note: 'უჯრედების ბალანსისა და ტემპერატურის კონტროლი' },
+  { id: 'hyb_egr',       zone: 'hood',   engines: ['hybrid', 'phev'], name: 'EGR კლაპნის და კოლექტორის წმენდა', km: 80000, note: 'ჰიბრიდებზე (Prius/Camry/Fusion) ძრავის რესურსისთვის' },
+
+  // LPG-specific
+  { id: 'lpg_filters',   zone: 'cabin',  engines: ['lpg'], name: 'გაზის ფილტრები (თხევადი / აირადი)', km: 10000, note: 'გაზის ინჟექტორების და რედუქტორის დასაცავად' },
+  { id: 'lpg_reducer',   zone: 'hood',   engines: ['lpg'], name: 'LPG რედუქტორის მემბრანა / რემკომპლექტი', km: 50000, note: 'გაზის სტაბილური წნევისა და უსაფრთხოებისთვის' },
+  { id: 'lpg_inj',       zone: 'hood',   engines: ['lpg'], name: 'LPG ინჟექტორების კალიბრაცია / წმენდა', km: 35000, note: 'გაზზე რბილი მუშაობა და დაბალი წვა' },
+
+  // EV-specific
+  { id: 'ev_reducer',    zone: 'hood',   engines: ['ev'], name: 'რედუქტორის ზეთი (EV)', km: 80000, note: 'ელექტროძრავის გადაცემათა კვანძის სითხე' },
+  { id: 'ev_coolant',    zone: 'hood',   engines: ['ev'], name: 'ბატარეის გაგრილების სითხე (EV)', km: 100000, note: 'მაღალი ძაბვის ბატარეის თერმორეგულაცია' },
+  { id: 'ev_soh',        zone: 'hood',   engines: ['ev'], name: 'მაღალი ძაბვის ბატარეის SOH დიაგნოსტიკა', km: 40000, note: 'ბატარეის რესურსისა და უჯრედების ბალანსის შემოწმება' },
+  { id: 'ev_chargeport', zone: 'hood',   engines: ['ev'], name: 'დამტენი პორტის და კონტაქტების შემოწმება', km: 30000, note: 'სწრაფი დატენვის კონტაქტების და საკეტის პროფილაქტიკა' },
+
+  // === 4. ფილტრები, კოლოფი და სალონი (cabin) ===
+  { id: 'cabin_filter',  zone: 'cabin',  engines: ['all'], name: 'სალონის ფილტრი (ნახშირის / HEPA)', km: 15000, note: 'თბილისის მტვერზე წელიწადში 1–2-ჯერ' },
+  { id: 'air_filter',    zone: 'cabin',  engines: ['petrol_na', 'petrol_turbo', 'diesel', 'hybrid', 'phev', 'lpg'], name: 'ჰაერის ფილტრი (ძრავის)', km: 15000, note: 'ძრავის სუნთქვა და საწვავის ეკონომია' },
+  { id: 'trans_oil',     zone: 'cabin',  engines: ['petrol_na', 'petrol_turbo', 'diesel', 'hybrid', 'phev', 'lpg'], name: 'კარობკის ზეთი და ფილტრი (ATF / CVT / DSG)', km: 55000, note: 'რბილი გადართვა და კოლოფის ხანგრძლივი რესურსი' },
+  { id: 'clutch_kit',    zone: 'cabin',  engines: ['petrol_na', 'petrol_turbo', 'diesel', 'lpg'], name: 'გადაბმულობა / სცეპლენია (კომპლექტი)', km: 100000, note: 'მექანიკური და რობოტი კოლოფებისთვის' },
+  { id: 'ac_service',    zone: 'cabin',  engines: ['all'], name: 'კონდიციონერის ფრეონი და ანტიბაქტ. წმენდა', km: 40000, note: 'სუფთა ჰაერი და კომპრესორის დაცვა' },
+  { id: 'wipers',        zone: 'cabin',  engines: ['all'], name: 'საქარე მინის საწმენდები (დვორნიკები)', km: 15000, note: 'წვიმასა და ღამით სუფთა ხილვადობისთვის' },
+  { id: 'ps_fluid',      zone: 'cabin',  engines: ['petrol_na', 'petrol_turbo', 'diesel', 'lpg'], name: 'ჰიდრავლიკის (საჭის) სითხე', km: 60000, note: 'ჰიდროგამაძლიერებლიანი საჭის სისტემისთვის' },
+  { id: 'headlights',    zone: 'cabin',  engines: ['all'], name: 'ფარების ნათურები / შუშის პოლირება', km: 60000, note: 'ღამის მოძრაობის უსაფრთხოება' }
+];
+
+window.GP_DATA.getPartsCatalogForEngine = function (engineType, unit) {
+  const et = window.GP_DATA.ENGINE_TYPES[engineType] ? engineType : 'petrol_na';
+  const k = unit === 'mi' ? (1 / window.GP_DATA.MI_TO_KM) : 1;
+  const rnd = (km) => Math.max(500, Math.round((km * k) / 500) * 500);
+  return window.GP_DATA.PARTS_CATALOG
+    .filter(p => p.engines.includes('all') || p.engines.includes(et))
+    .map(p => {
+      const baseKm = (p.kmByEngine && p.kmByEngine[et]) ? p.kmByEngine[et] : p.km;
+      return {
+        id: p.id,
+        zone: p.zone,
+        name: p.name,
+        interval: rnd(baseKm),
+        note: p.note
+      };
+    });
+};

@@ -90,7 +90,8 @@ window.GP_STORAGE = (function () {
         lastOdo: (t.lastOdo === null || t.lastOdo === undefined)
           ? (t.lastMi === null || t.lastMi === undefined ? null : Number(t.lastMi))
           : Number(t.lastOdo),
-        note: String(t.note || '')
+        note: String(t.note || ''),
+        zone: t.zone ? String(t.zone) : ''
       })) : window.GP_DATA.buildTrackersForVehicle(engineType, unit, odoInt, makeId),
       deadlines: Array.isArray(v.deadlines) ? v.deadlines.map(d => ({
         id: d.id || makeId('dl'),

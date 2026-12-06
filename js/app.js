@@ -24,6 +24,9 @@ window.GP_APP = (function () {
   let lastTripCarId = null;
   let selectedHudZone = null;
   let selectedHudTrackerId = null;
+  let pickerZone = 'all';
+  let pickerSelectedPart = null;
+  let pickerCustomOpen = false;
 
   const THEMES = {
     emerald: { label: 'Racing Emerald', dot: '#c9a96e', meta: '#0a0e0d' },
@@ -582,32 +585,182 @@ window.GP_APP = (function () {
     U.showToast('წაიშალა');
   }
 
-  function openAddTrackerModal() {
+  function normalizePartNameForMatch(str) {
+    return String(str || '').toLowerCase().replace(/[^ა-ჰa-z0-9]/g, '');
+  }
+
+  function isPartAlreadyTracked(car, partName) {
+    if (!car || !Array.isArray(car.trackers)) return false;
+    const target = normalizePartNameForMatch(partName);
+    if (!target) return false;
+    return car.trackers.some(t => {
+      const cur = normalizePartNameForMatch(t.name);
+      return cur === target || (cur.length >= 8 && target.includes(cur)) || (target.length >= 8 && cur.includes(target));
+    });
+  }
+
+  function openAddTrackerModal(defaultZone) {
     const car = getActiveVehicle();
     if (!car) return;
+    const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
     const uLong = U.unitLong(car.unit);
+    pickerZone = (defaultZone && ['rear', 'hood', 'brakes', 'cabin'].includes(defaultZone)) ? defaultZone : 'all';
+    pickerSelectedPart = null;
+    pickerCustomOpen = false;
+
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">${IC.wrench(17)} ახალი სერვის-ტრეკერი</h3>
+        <div>
+          <h3 class="modal-title">${IC.wrench(16)} დეტალის დამატება</h3>
+          <div style="font-size:11px;color:var(--accent-text);font-weight:700;margin-top:2px;">${U.esc(car.brand)} ${U.esc(car.model)} • ${U.esc(eng.label)}</div>
+        </div>
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
-      <div class="field" style="margin-bottom:8px;">
-        <label>სერვისის დასახელება</label>
-        <input type="text" id="mNewSrvName" placeholder="მაგ: სამუხრუჭე ხუნდები / საბურავების როტაცია" />
+
+      <input type="text" id="partsPickerSearch" placeholder="მოძებნე (მაგ: საბურავი, სვეჩები, ამორტიზატორი)..." oninput="window.GP_APP.renderPartsPickerList()" style="margin-bottom:8px;padding:9px 11px;font-size:13px;" />
+
+      <div class="pill-scroll" id="partsPickerTabs" style="margin-bottom:8px;">
+        <button type="button" class="chip ${pickerZone === 'all' ? 'active' : ''}" data-pz="all" onclick="window.GP_APP.setPartsPickerZone('all')">ყველა</button>
+        <button type="button" class="chip ${pickerZone === 'rear' ? 'active' : ''}" data-pz="rear" onclick="window.GP_APP.setPartsPickerZone('rear')">სავალი / საბურავი</button>
+        <button type="button" class="chip ${pickerZone === 'hood' ? 'active' : ''}" data-pz="hood" onclick="window.GP_APP.setPartsPickerZone('hood')">${eng.isEv ? 'ბატარეა / ძრავი' : 'ძრავი'}</button>
+        <button type="button" class="chip ${pickerZone === 'brakes' ? 'active' : ''}" data-pz="brakes" onclick="window.GP_APP.setPartsPickerZone('brakes')">მუხრუჭი</button>
+        <button type="button" class="chip ${pickerZone === 'cabin' ? 'active' : ''}" data-pz="cabin" onclick="window.GP_APP.setPartsPickerZone('cabin')">ფილტრი / კოლოფი</button>
       </div>
-      <div class="field" style="margin-bottom:8px;">
-        <label>ინტერვალი (${uLong})</label>
-        <input type="number" id="mNewSrvInt" placeholder="მაგ: 10000" inputmode="numeric" />
-      </div>
-      <div class="field">
-        <label>შენიშვნა (არასავალდებულო)</label>
-        <input type="text" id="mNewSrvNote" placeholder="მაგ: ბრენდი ან ზეთის ტიპი" />
-      </div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" onclick="window.GP_UTILS.closeModal()">გაუქმება</button>
-        <button type="button" class="btn btn-green" onclick="window.GP_APP.confirmAddTrackerModal()">დამატება</button>
+
+      <div id="partsPickerList" class="parts-picker-list"></div>
+
+      <div id="partsPickerConfirmBar" class="parts-confirm-bar" style="display:none;"></div>
+
+      <div style="margin-top:8px;border-top:1px solid var(--hairline);padding-top:8px;">
+        <button type="button" class="parts-custom-toggle" onclick="window.GP_APP.togglePartsCustomForm()">
+          <span>ვერ იპოვე სიაში? ჩაწერე ხელით</span>
+          <span id="partsCustomChev">${IC.chevDown(13)}</span>
+        </button>
+        <div id="partsCustomForm" style="display:none;margin-top:8px;">
+          <div class="grid-2" style="margin-bottom:7px;">
+            <input type="text" id="mNewSrvName" placeholder="დეტალის დასახელება" />
+            <input type="number" id="mNewSrvInt" placeholder="ინტერვალი (${uLong})" inputmode="numeric" />
+          </div>
+          <div class="row" style="gap:6px;">
+            <select id="mNewSrvZone" style="flex:1;">
+              <option value="rear" ${pickerZone === 'rear' ? 'selected' : ''}>სავალი / საბურავი</option>
+              <option value="hood" ${pickerZone === 'hood' ? 'selected' : ''}>ძრავი / გაგრილება</option>
+              <option value="brakes" ${pickerZone === 'brakes' ? 'selected' : ''}>მუხრუჭი</option>
+              <option value="cabin" ${pickerZone === 'cabin' ? 'selected' : ''}>ფილტრი / კოლოფი</option>
+            </select>
+            <button type="button" class="btn btn-green btn-sm" style="padding:10px 14px;" onclick="window.GP_APP.confirmAddTrackerModal()">დამატება</button>
+          </div>
+        </div>
       </div>
     `);
+    renderPartsPickerList();
+  }
+
+  function setPartsPickerZone(z) {
+    pickerZone = z;
+    document.querySelectorAll('#partsPickerTabs .chip').forEach(c => {
+      c.classList.toggle('active', c.getAttribute('data-pz') === z);
+    });
+    renderPartsPickerList();
+  }
+
+  function togglePartsCustomForm() {
+    pickerCustomOpen = !pickerCustomOpen;
+    const f = document.getElementById('partsCustomForm');
+    const c = document.getElementById('partsCustomChev');
+    if (f) f.style.display = pickerCustomOpen ? 'block' : 'none';
+    if (c) c.innerHTML = pickerCustomOpen ? IC.chevUp(13) : IC.chevDown(13);
+  }
+
+  function renderPartsPickerList() {
+    const car = getActiveVehicle();
+    const listEl = document.getElementById('partsPickerList');
+    if (!car || !listEl) return;
+    const uShort = U.unitShort(car.unit);
+    const q = (document.getElementById('partsPickerSearch') ? document.getElementById('partsPickerSearch').value : '').trim().toLowerCase();
+    const catalog = D.getPartsCatalogForEngine(car.engineType, car.unit);
+
+    const filtered = catalog.filter(p => {
+      if (pickerZone !== 'all' && p.zone !== pickerZone) return false;
+      if (q && !(p.name.toLowerCase().includes(q) || p.note.toLowerCase().includes(q))) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="empty-msg" style="padding:14px 4px;">დეტალი ვერ მოიძებნა — გამოიყენე ქვედა „ჩაწერე ხელით“</div>';
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(p => {
+      const exists = isPartAlreadyTracked(car, p.name);
+      const isSel = pickerSelectedPart && pickerSelectedPart.id === p.id;
+      return `
+        <button type="button" class="part-pick-row ${isSel ? 'selected' : ''} ${exists ? 'added' : ''}" ${exists ? 'disabled' : `onclick="window.GP_APP.selectCatalogPart('${U.esc(p.id)}')"`}>
+          <div style="min-width:0;text-align:left;">
+            <div class="part-pick-name">${U.esc(p.name)}</div>
+            <div class="part-pick-note">${U.esc(p.note)}</div>
+          </div>
+          <div class="part-pick-right">
+            ${exists
+              ? '<span class="badge badge-ok" style="font-size:9.5px;padding:2px 6px;">არის</span>'
+              : `<span class="part-pick-int tnum">${U.fmtInt(p.interval)} ${uShort}</span>`
+            }
+          </div>
+        </button>
+      `;
+    }).join('');
+  }
+
+  function selectCatalogPart(partId) {
+    const car = getActiveVehicle();
+    if (!car) return;
+    const catalog = D.getPartsCatalogForEngine(car.engineType, car.unit);
+    const part = catalog.find(p => p.id === partId);
+    if (!part) return;
+    pickerSelectedPart = part;
+    renderPartsPickerList();
+
+    const bar = document.getElementById('partsPickerConfirmBar');
+    if (!bar) return;
+    const uShort = U.unitShort(car.unit);
+    bar.style.display = 'block';
+    bar.innerHTML = `
+      <div class="parts-confirm-title">${U.esc(part.name)}</div>
+      <div class="row" style="gap:7px;margin-top:6px;">
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:10px;color:var(--muted);margin-bottom:2px;">ინტერვალი (${uShort})</div>
+          <input type="number" id="pickerPartInt" value="${part.interval}" min="500" step="500" inputmode="numeric" style="padding:7px 9px;font-size:13.5px;font-weight:800;" />
+        </div>
+        <button type="button" class="btn btn-green" style="align-self:flex-end;padding:9px 16px;" onclick="window.GP_APP.confirmCatalogPart()">${IC.plus(14)} დამატება</button>
+      </div>
+    `;
+  }
+
+  function confirmCatalogPart() {
+    const car = getActiveVehicle();
+    if (!car || !pickerSelectedPart) return;
+    const intEl = document.getElementById('pickerPartInt');
+    const interval = intEl ? parseInt(intEl.value, 10) : pickerSelectedPart.interval;
+    if (isNaN(interval) || interval < 100) {
+      U.showToast('ჩაწერე სწორი ინტერვალი');
+      return;
+    }
+    const newId = U.makeId('t');
+    car.trackers.push({
+      id: newId,
+      name: pickerSelectedPart.name,
+      interval,
+      lastOdo: car.odometer,
+      note: pickerSelectedPart.note,
+      zone: pickerSelectedPart.zone
+    });
+    selectedHudZone = pickerSelectedPart.zone;
+    selectedHudTrackerId = newId;
+    pickerSelectedPart = null;
+    U.closeModal();
+    persist();
+    renderAll();
+    U.showToast('დაემატა სერვის-რუკაში');
   }
 
   function confirmAddTrackerModal() {
@@ -615,10 +768,10 @@ window.GP_APP = (function () {
     if (!car) return;
     const nameEl = document.getElementById('mNewSrvName');
     const intEl = document.getElementById('mNewSrvInt');
-    const noteEl = document.getElementById('mNewSrvNote');
+    const zoneEl = document.getElementById('mNewSrvZone');
     const name = nameEl ? nameEl.value.trim() : '';
     const interval = intEl ? parseInt(intEl.value, 10) : NaN;
-    const note = noteEl ? noteEl.value.trim() : '';
+    const zone = zoneEl ? zoneEl.value : 'rear';
     if (!name || isNaN(interval) || interval <= 0) {
       U.showToast('შეავსე დასახელება და ინტერვალი');
       return;
@@ -629,10 +782,11 @@ window.GP_APP = (function () {
       name,
       interval,
       lastOdo: car.odometer,
-      note: note || 'პირადი ტრეკერი'
+      note: 'პირადი სერვისი',
+      zone
     });
+    selectedHudZone = zone;
     selectedHudTrackerId = newId;
-    selectedHudZone = null;
     U.closeModal();
     persist();
     renderAll();
@@ -1328,10 +1482,10 @@ window.GP_APP = (function () {
 
   /* ==================== INTERACTIVE CAR SERVICE HUD BLUEPRINT ==================== */
   const HUD_ZONES = [
-    { key: 'hood',   label: 'ძრავი',   cx: 228, cy: 85,  rx: /ძრავის ზეთ|ზეთი და ფილტრ|ღვედ|ცეპ|სვეჩ|ანტიფრიზ|რედუქტორ|ბატარეის გაგრილ|ტურბო|oil|spark|belt|coolant/i },
-    { key: 'brakes', label: 'მუხრუჭი', cx: 212, cy: 44,  rx: /ხუნდ|კალოდკ|სამუხრუჭ|სუპორტ|დისკ|brake/i },
-    { key: 'cabin',  label: 'ფილტრი / კოლოფი', cx: 140, cy: 85, rx: /ფილტრ|სალონ|ჰაერ|კარობკ|კოლოფ|atf|cvt|dct|dsg|dpf|egr|ჰიბრიდ|გაზ|filter|trans/i },
-    { key: 'rear',   label: 'სავალი / საბურავი', cx: 90, cy: 126, rx: /საბურავ|როტაც|ბალანს|რაზვალ|ხიდ|ამორტიზ|სავალ|tire|wheel|susp/i }
+    { key: 'hood',   label: 'ძრავი',   cx: 228, cy: 85,  rx: /ძრავ|ზეთი და|ღვედ|ცეპ|სვეჩ|ბაბინ|ანტიფრიზ|პომპ|თერმოსტატ|რედუქტორ|ბატარე|ტურბო|დროსელ|ფარსუნკ|აკუმულატორ|პადუშკ|ინვერტორ|ვარვარ|dpf|egr|adblue|pcv|soh|დამტენ|oil|spark|belt|coolant/i },
+    { key: 'brakes', label: 'მუხრუჭი', cx: 212, cy: 44,  rx: /ხუნდ|კალოდკ|სამუხრუჭ|სუპორტ|დისკ|აპორნ|რუჩნიკ|brake/i },
+    { key: 'cabin',  label: 'ფილტრი / კოლოფი', cx: 140, cy: 85, rx: /ფილტრ|სალონ|ჰაერ|კარობკ|კოლოფ|გადაბმულ|სცეპლენ|კონდიციონ|ფრეონ|დვორნიკ|საწმენდ|ჰიდრავლიკ|ფარებ|atf|cvt|dct|dsg|გაზის|filter|trans/i },
+    { key: 'rear',   label: 'სავალი / საბურავი', cx: 90, cy: 126, rx: /საბურავ|როტაც|ბალანს|რაზვალ|გათანაბრ|ხიდ|დიფერენციალ|ამორტიზ|სტაბილიზ|სტოიკ|ლინკ|ვტულკ|შარავო|საილენტ|ბერკეტ|რიჩაგ|რულავო|ნაკანეჩ|ტიაგა|სტუპიც|პადშიპ|ყუმბარ|შრუს|პილნიკ|ზამბარ|სავალ|tire|wheel|susp/i }
   ];
 
   function evalTrackerHealth(t, odo) {
@@ -1358,6 +1512,10 @@ window.GP_APP = (function () {
     const buckets = { hood: [], brakes: [], cabin: [], rear: [] };
 
     trackers.forEach(t => {
+      if (t.zone && buckets[t.zone]) {
+        buckets[t.zone].push(t);
+        return;
+      }
       const name = String(t.name || '');
       let placed = false;
       for (let i = 0; i < HUD_ZONES.length; i++) {
@@ -1450,7 +1608,7 @@ window.GP_APP = (function () {
         ? `<circle cx="${z.cx + 9}" cy="${z.cy - 9}" r="6.2" fill="var(--bg-hero)" stroke="${m.stroke}" stroke-width="1.2"/><text x="${z.cx + 9}" y="${z.cy - 6.3}" text-anchor="middle" fill="var(--text)" font-size="8" font-weight="800">${z.items.length}</text>`
         : '';
       return `
-        <g class="hud-hotspot ${isSel ? 'selected' : ''} ${isEmpty ? 'empty' : ''}" onclick="${isEmpty ? "window.GP_APP.openAddTrackerModal()" : "window.GP_APP.selectHudZone('" + z.key + "')"}" role="button" tabindex="0" aria-label="${U.esc(z.label)}">
+        <g class="hud-hotspot ${isSel ? 'selected' : ''} ${isEmpty ? 'empty' : ''}" onclick="${isEmpty ? "window.GP_APP.openAddTrackerModal('" + z.key + "')" : "window.GP_APP.selectHudZone('" + z.key + "')"}" role="button" tabindex="0" aria-label="${U.esc(z.label)}">
           ${m.pulse ? `<circle class="hud-pulse" cx="${z.cx}" cy="${z.cy}" r="8.5" fill="${m.fill}" opacity="0.42"/>` : ''}
           <circle class="hud-ring" cx="${z.cx}" cy="${z.cy}" r="10.5" fill="var(--bg-card)" stroke="${m.stroke}" stroke-width="${isSel ? '2.4' : '1.7'}"/>
           <circle cx="${z.cx}" cy="${z.cy}" r="${isEmpty ? '2.5' : '4.2'}" fill="${m.stroke}"/>
@@ -1541,7 +1699,7 @@ window.GP_APP = (function () {
             const isSel = activeZone && activeZone.key === z.key;
             const isEmpty = z.items.length === 0;
             const m = isEmpty ? { fill: 'var(--muted)' } : hudLevelMeta(z.level);
-            return `<button type="button" class="hud-zone-chip ${isSel ? 'active' : ''}" onclick="${isEmpty ? "window.GP_APP.openAddTrackerModal()" : "window.GP_APP.selectHudZone('" + z.key + "')"}"><span class="hud-dot" style="background:${m.fill};"></span><span>${U.esc(z.label.split(' / ')[0])}</span></button>`;
+            return `<button type="button" class="hud-zone-chip ${isSel ? 'active' : ''}" onclick="${isEmpty ? "window.GP_APP.openAddTrackerModal('" + z.key + "')" : "window.GP_APP.selectHudZone('" + z.key + "')"}"><span class="hud-dot" style="background:${m.fill};"></span><span>${U.esc(z.label.split(' / ')[0])}</span></button>`;
           }).join('')}
         </div>
       </div>
@@ -2147,6 +2305,11 @@ window.GP_APP = (function () {
     confirmDeleteTracker,
     openAddTrackerModal,
     confirmAddTrackerModal,
+    setPartsPickerZone,
+    togglePartsCustomForm,
+    renderPartsPickerList,
+    selectCatalogPart,
+    confirmCatalogPart,
     openDeadlineModal,
     saveDeadline,
     deleteDeadline,
