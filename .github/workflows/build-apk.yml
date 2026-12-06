@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - 'data/prices.json'
       - 'data/version.json'
+      - 'card.html'
       - 'README.md'
   workflow_dispatch:
 

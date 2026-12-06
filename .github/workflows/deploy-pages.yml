@@ -27,7 +27,7 @@ jobs:
       - name: Pages პაპკის გამზადება
         run: |
           mkdir -p _site
-          cp index.html manifest.json sw.js icon-192.png icon-512.png _site/
+          cp index.html card.html manifest.json sw.js icon-192.png icon-512.png _site/
           cp -r css js data _site/
 
       - name: GitHub Pages კონფიგურაცია

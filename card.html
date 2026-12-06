@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090f0d" />
+  <title>Garage PRO — მძღოლთან კავშირი</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <style>
+    :root {
+      --bg: #080e0c;
+      --surface: #101b17;
+      --surface-2: #15241f;
+      --border: rgba(201, 169, 110, 0.24);
+      --hairline: rgba(255, 255, 255, 0.08);
+      --text: #f3f7f5;
+      --soft: #b2c2bb;
+      --muted: #7b8f87;
+      --gold: #c9a96e;
+      --gold-light: #e7cb95;
+      --green: #39a57a;
+      --green-light: #5cd6a0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      min-height: 100%;
+      background: radial-gradient(circle at 50% 0%, #152c24 0%, #09110e 52%, #050807 100%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Georgian", Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 410px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .brand-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 2px;
+    }
+    .brand-bar img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      box-shadow: 0 4px 16px rgba(201, 169, 110, 0.25);
+    }
+    .brand-name {
+      font-weight: 900;
+      font-size: 16px;
+      letter-spacing: 1.2px;
+      color: var(--gold-light);
+    }
+    .card {
+      background: linear-gradient(165deg, rgba(18, 31, 26, 0.96), rgba(10, 17, 15, 0.98));
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 24px 20px 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      text-align: center;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(201, 169, 110, 0.14);
+      border: 1px solid rgba(201, 169, 110, 0.34);
+      color: var(--gold-light);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green-light);
+      box-shadow: 0 0 10px var(--green-light);
+    }
+
+    /* Authentic Georgian License Plate Badge */
+    .plate-wrap {
+      display: inline-flex;
+      align-items: stretch;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 2.5px solid #161a19;
+      box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.22), 0 10px 26px rgba(0, 0, 0, 0.45);
+      background: #f8faf9;
+      margin: 2px auto 16px;
+      min-width: 240px;
+    }
+    .plate-blue {
+      background: #1a4bb8;
+      color: #ffffff;
+      width: 34px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 3px;
+      font-weight: 900;
+      font-size: 10px;
+      letter-spacing: 0.5px;
+    }
+    .plate-flag {
+      width: 20px;
+      height: 13px;
+      background: #ffffff;
+      border-radius: 1.5px;
+      position: relative;
+      overflow: hidden;
+    }
+    .plate-flag::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(#d81e2a, #d81e2a) center/3px 100% no-repeat,
+        linear-gradient(#d81e2a, #d81e2a) center/100% 3px no-repeat;
+    }
+    .plate-num {
+      flex: 1;
+      color: #0e1312;
+      font-weight: 900;
+      font-size: 28px;
+      letter-spacing: 2.2px;
+      padding: 9px 18px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .headline {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.35;
+      margin-bottom: 6px;
+    }
+    .subtext {
+      font-size: 13.5px;
+      color: var(--soft);
+      line-height: 1.5;
+      margin-bottom: 18px;
+    }
+    .phone-display {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hairline);
+      border-radius: 14px;
+      padding: 9px 16px;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: var(--gold-light);
+      margin-bottom: 20px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 15px 18px;
+      border-radius: 16px;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 15px;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-call {
+      background: linear-gradient(135deg, #c9a96e 0%, #e7cb95 55%, #c9a96e 100%);
+      color: #090e0c;
+      box-shadow: 0 10px 26px rgba(201, 169, 110, 0.28);
+    }
+    .btn-wa {
+      background: rgba(37, 211, 102, 0.15);
+      border: 1.5px solid rgba(37, 211, 102, 0.48);
+      color: #6df09f;
+    }
+    .btn-sms {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text);
+    }
+    .btn-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .quick-msg-note {
+      margin-top: 14px;
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .promo-footer {
+      background: rgba(16, 27, 23, 0.72);
+      border: 1px solid var(--hairline);
+      border-radius: 18px;
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .promo-footer-txt {
+      text-align: left;
+    }
+    .promo-footer-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--gold-light);
+    }
+    .promo-footer-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .promo-cta {
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(57, 165, 122, 0.18);
+      border: 1px solid rgba(92, 214, 160, 0.4);
+      color: var(--green-light);
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #172a23;
+      border: 1px solid var(--gold);
+      color: var(--text);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .err-box {
+      padding: 16px;
+      border-radius: 16px;
+      background: rgba(220, 82, 82, 0.12);
+      border: 1px solid rgba(220, 82, 82, 0.35);
+      color: #fca5a5;
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="brand-bar">
+      <img src="./icon-192.png" alt="Garage PRO" />
+      <span class="brand-name">GARAGE PRO</span>
+    </div>
+
+    <section class="card" id="cardMain">
+      <div class="status-pill">
+        <span class="status-dot"></span>
+        <span>სწრაფი კავშირი მძღოლთან</span>
+      </div>
+
+      <div id="plateWrap" class="plate-wrap" style="display:none;">
+        <div class="plate-blue">
+          <div class="plate-flag"></div>
+          <span>GE</span>
+        </div>
+        <div class="plate-num" id="plateNum">KR-110-KK</div>
+      </div>
+
+      <h1 class="headline" id="cardHeadline">თუ ჩემი მანქანა ხელს გიშლით</h1>
+      <p class="subtext" id="cardSub">დამირეკეთ ან მომწერეთ 1 დაჭერით — მაშინვე გამოვალ და გაგატარებთ.</p>
+
+      <div class="phone-display" id="phoneDisplay" style="display:none;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        <span id="phoneText"></span>
+      </div>
+
+      <div id="actionsBox" class="actions">
+        <a id="btnCall" class="btn btn-call" href="#">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>დარეკვა მძღოლთან</span>
+        </a>
+
+        <a id="btnWa" class="btn btn-wa" href="#" target="_blank" rel="noopener">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          <span>WhatsApp — მანქანა გამატარებინე</span>
+        </a>
+
+        <div class="btn-row-2">
+          <a id="btnSms" class="btn btn-sms" href="#">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>SMS</span>
+          </a>
+          <button type="button" id="btnCopy" class="btn btn-sms">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <span>კოპირება</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="errBox" class="err-box" style="display:none;">
+        ბარათის მონაცემი ვერ მოიძებნა. შექმენი შენი სამუდამო QR ბარათი Garage PRO აპლიკაციაში.
+      </div>
+
+      <p class="quick-msg-note">
+        მადლობა მოთმინებისთვის. ეს ბარათი მუშაობს უვადოდ — პირადი მონაცემები სერვერზე არ ინახება.
+      </p>
+    </section>
+
+    <a class="promo-footer" href="./index.html">
+      <div class="promo-footer-txt">
+        <div class="promo-footer-title">გინდა ასეთივე QR ბარათი?</div>
+        <div class="promo-footer-sub">უფასო ჭკვიანი ავტო-გარაჟი — Garage PRO</div>
+      </div>
+      <span class="promo-cta">გახსნა</span>
+    </a>
+  </main>
+
+  <div class="toast" id="toast">ნომერი დაკოპირდა</div>
+
+  <script>
+    (function () {
+      const rawHash = (location.hash || '').replace(/^#/, '');
+      const rawQuery = (location.search || '').replace(/^\?/, '');
+      const params = new URLSearchParams(rawHash || rawQuery);
+
+      const rawPhone = (params.get('p') || '').replace(/[^\d+]/g, '');
+      const rawPlate = (params.get('c') || '').trim().toUpperCase().slice(0, 16);
+      const rawNote = (params.get('n') || '').trim().slice(0, 120);
+
+      function normalizeGePhone(p) {
+        let d = p.replace(/\D/g, '');
+        if (d.length === 9 && d.startsWith('5')) d = '995' + d;
+        if (d.length === 10 && d.startsWith('05')) d = '995' + d.slice(1);
+        return d;
+      }
+
+      function formatPlate(c) {
+        const clean = c.replace(/[^A-Z0-9]/g, '');
+        if (/^[A-Z]{2}\d{3}[A-Z]{2}$/.test(clean)) {
+          return clean.slice(0, 2) + '-' + clean.slice(2, 5) + '-' + clean.slice(5);
+        }
+        return c;
+      }
+
+      function formatPhonePretty(d) {
+        if (d.length === 12 && d.startsWith('995')) {
+          return '+995 ' + d.slice(3, 6) + ' ' + d.slice(6, 8) + ' ' + d.slice(8, 10) + ' ' + d.slice(10, 12);
+        }
+        return '+' + d;
+      }
+
+      const digits = normalizeGePhone(rawPhone);
+      if (!digits || digits.length < 7) {
+        document.getElementById('actionsBox').style.display = 'none';
+        document.getElementById('errBox').style.display = 'block';
+        return;
+      }
+
+      const platePretty = rawPlate ? formatPlate(rawPlate) : '';
+      const phonePretty = formatPhonePretty(digits);
+
+      if (platePretty) {
+        document.getElementById('plateNum').textContent = platePretty;
+        document.getElementById('plateWrap').style.display = 'inline-flex';
+        document.title = platePretty + ' — Garage PRO კავშირი';
+      }
+
+      if (rawNote) {
+        document.getElementById('cardSub').textContent = rawNote;
+      }
+
+      document.getElementById('phoneText').textContent = phonePretty;
+      document.getElementById('phoneDisplay').style.display = 'inline-flex';
+
+      const msgText = platePretty
+        ? 'გამარჯობა! თქვენი მანქანა (' + platePretty + ') ხელს მიშლის, თუ შეიძლება გამოხვიდეთ.'
+        : 'გამარჯობა! თქვენი მანქანა ხელს მიშლის, თუ შეიძლება გამოხვიდეთ.';
+
+      document.getElementById('btnCall').href = 'tel:+' + digits;
+      document.getElementById('btnWa').href = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(msgText);
+      document.getElementById('btnSms').href = 'sms:+' + digits + '?body=' + encodeURIComponent(msgText);
+
+      document.getElementById('btnCopy').addEventListener('click', function () {
+        const toCopy = '+' + digits;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(toCopy).catch(function () {});
+        }
+        const t = document.getElementById('toast');
+        t.classList.add('show');
+        setTimeout(function () { t.classList.remove('show'); }, 2000);
+      });
+    })();
+  </script>
+</body>
+</html>
