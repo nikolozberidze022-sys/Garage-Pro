@@ -304,6 +304,53 @@ window.GP_QR_CARD = (function () {
     if (bDark) bDark.classList.toggle('active', currentStyle === 'dark');
     if (bLight) bLight.classList.toggle('active', currentStyle === 'light');
     updatePreview(true);
+    refreshModalPreviewIfOpen();
+  }
+
+  function refreshModalPreviewIfOpen() {
+    const img = document.getElementById('qrModalPreviewImg');
+    const canvas = document.getElementById('qrCardCanvas');
+    if (img && canvas) {
+      img.src = canvas.toDataURL('image/png');
+    }
+    const mDark = document.getElementById('qrModalStyleDark');
+    const mLight = document.getElementById('qrModalStyleLight');
+    if (mDark) mDark.classList.toggle('active', currentStyle === 'dark');
+    if (mLight) mLight.classList.toggle('active', currentStyle === 'light');
+  }
+
+  function openPrintPreview() {
+    const { digits, platePretty } = getInputs();
+    if (!digits || digits.length < 7) {
+      window.GP_UTILS.showToast('ჯერ შეიყვანე ტელეფონის ნომერი');
+      return;
+    }
+    updatePreview(true);
+    const canvas = document.getElementById('qrCardCanvas');
+    if (!canvas) return;
+    const dataUrl = canvas.toDataURL('image/png');
+    const titleSub = platePretty ? ('სერია: ' + platePretty + ' • ნომერი დაფარულია') : 'ნომერი დაფარულია • სამუდამო ბარათი';
+
+    const html = `
+      <div class="modal-head">
+        <div>
+          <div style="font-weight:800; font-size:calc(16px * var(--fs));">დასაბეჭდი QR ბარათი</div>
+          <div style="font-size:calc(12px * var(--fs)); color:var(--muted); margin-top:2px;">${window.GP_UTILS.esc(titleSub)}</div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()" aria-label="დახურვა">✕</button>
+      </div>
+      <div class="seg-bar" style="margin:10px 0;">
+        <button type="button" class="seg-btn ${currentStyle === 'dark' ? 'active' : ''}" id="qrModalStyleDark" onclick="window.GP_QR_CARD.setStyle('dark')">მუქი (პრემიუმ)</button>
+        <button type="button" class="seg-btn ${currentStyle === 'light' ? 'active' : ''}" id="qrModalStyleLight" onclick="window.GP_QR_CARD.setStyle('light')">თეთრი (საბეჭდი)</button>
+      </div>
+      <img id="qrModalPreviewImg" src="${dataUrl}" alt="Garage PRO QR Card" style="width:100%; height:auto; display:block; border-radius:14px; border:1px solid var(--hairline); margin-bottom:12px;" />
+      <button type="button" class="btn btn-cyan" style="width:100%; margin-bottom:8px;" onclick="window.GP_QR_CARD.shareOrSavePng()">ბარათის შენახვა / გაზიარება (PNG)</button>
+      <div class="row" style="gap:8px;">
+        <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.openMiniPage()">მინი-გვერდის ნახვა</button>
+        <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.copyMiniLink()">ბმულის კოპირება</button>
+      </div>
+    `;
+    window.GP_UTILS.openModal(html);
   }
 
   function syncForCar() {
@@ -402,6 +449,7 @@ window.GP_QR_CARD = (function () {
     syncForCar,
     updatePreview,
     setStyle,
+    openPrintPreview,
     shareOrSavePng,
     openMiniPage,
     copyMiniLink

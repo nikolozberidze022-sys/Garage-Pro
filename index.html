@@ -611,11 +611,11 @@
             <div class="grid-2" style="margin-bottom:8px;">
               <div class="field">
                 <label>შენი ნომერი</label>
-                <input type="tel" id="qrPhoneInput" placeholder="მაგ: 574007487" inputmode="tel" oninput="window.GP_QR_CARD.updatePreview(true)" />
+                <input type="tel" id="qrPhoneInput" placeholder="5XX-DD-SS-ZZ" inputmode="tel" oninput="window.GP_QR_CARD.updatePreview(true)" />
               </div>
               <div class="field">
                 <label>მანქანის ნომერი</label>
-                <input type="text" id="qrPlateInput" placeholder="მაგ: KR110KK" maxlength="14" oninput="window.GP_QR_CARD.updatePreview(true)" style="text-transform:uppercase;" />
+                <input type="text" id="qrPlateInput" placeholder="XX-100-DD" maxlength="14" oninput="window.GP_QR_CARD.updatePreview(true)" style="text-transform:uppercase;" />
               </div>
             </div>
 
@@ -624,16 +624,17 @@
               <button type="button" class="seg-btn" id="qrStyleLight" onclick="window.GP_QR_CARD.setStyle('light')">თეთრი (საბეჭდი)</button>
             </div>
 
-            <div id="qrEmptyHint" style="font-size:calc(12px * var(--fs)); color:var(--muted); text-align:center; padding:12px 8px; border:1px dashed var(--hairline); border-radius:12px;">
-              ჩაწერე ტელეფონის ნომერი და შენი სამუდამო QR ბარათი წამში დაიხატება.
+            <canvas id="qrCardCanvas" style="display:none;"></canvas>
+
+            <div id="qrEmptyHint" style="font-size:calc(12px * var(--fs)); color:var(--muted); text-align:center; padding:10px 8px; border:1px dashed var(--hairline); border-radius:12px;">
+              ჩაწერე ტელეფონის ნომერი და დააჭირე ქვედა ღილაკს დასაბეჭდი სურათის სანახავად.
             </div>
 
             <div id="qrPreviewWrap" style="display:none;">
-              <canvas id="qrCardCanvas" style="width:100%; height:auto; border-radius:14px; display:block; margin-bottom:10px; border:1px solid var(--hairline);"></canvas>
-              <button type="button" class="btn btn-cyan" style="width:100%; margin-bottom:8px;" onclick="window.GP_QR_CARD.shareOrSavePng()">ბარათის შენახვა / გაზიარება (PNG)</button>
+              <button type="button" class="btn btn-cyan" style="width:100%; margin-bottom:8px;" onclick="window.GP_QR_CARD.openPrintPreview()">დასაბეჭდი სურათის ნახვა</button>
               <div class="row" style="gap:8px;">
-                <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.openMiniPage()">მინი-გვერდის ნახვა</button>
-                <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.copyMiniLink()">ბმულის კოპირება</button>
+                <button type="button" class="btn btn-green btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.shareOrSavePng()">შენახვა / გაზიარება</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.openMiniPage()">მინი-გვერდი</button>
               </div>
             </div>
           </div>
