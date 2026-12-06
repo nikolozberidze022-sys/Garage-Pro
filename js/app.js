@@ -28,7 +28,7 @@ window.GP_APP = (function () {
     silver:  { label: 'Pure Silver',    dot: '#d4d8df', meta: '#0b0c0e' }
   };
 
-  const SECTION_IDS = ['dl', 'gps', 'srv', 'vin', 'st', 'ch', 'mpg', 'trip', 'fill', 'flog', 'bat', 'myobd', 'pdf', 'mform', 'mlog', 'disp', 'bkp'];
+  const SECTION_IDS = ['dl', 'gps', 'srv', 'vin', 'st', 'ch', 'mpg', 'trip', 'fill', 'flog', 'bat', 'myobd', 'qr', 'pdf', 'mform', 'mlog', 'disp', 'bkp'];
 
   function persist() {
     window.GP_STORAGE.saveState(state);
@@ -53,6 +53,7 @@ window.GP_APP = (function () {
       icoFlog: IC.file(15),
       icoBat: IC.battery(15),
       icoMyObd: IC.edit(15),
+      icoQr: IC.qr(15),
       icoPdf: IC.file(15),
       icoMform: IC.wrench(15),
       icoMlog: IC.calendar(15),
@@ -72,6 +73,9 @@ window.GP_APP = (function () {
   /* ==================== UNIVERSAL COLLAPSIBLE SECTIONS ==================== */
   function isCollapsed(secId) {
     if (!state.collapsed) state.collapsed = Object.assign({}, window.GP_STORAGE.DEFAULT_COLLAPSED);
+    if (state.collapsed[secId] === undefined) {
+      return window.GP_STORAGE.DEFAULT_COLLAPSED[secId] !== false;
+    }
     return state.collapsed[secId] !== false;
   }
 
@@ -1767,6 +1771,9 @@ window.GP_APP = (function () {
     renderLogTab();
     applyTheme();
     applyFontScale();
+    if (window.GP_QR_CARD && typeof window.GP_QR_CARD.syncForCar === 'function') {
+      window.GP_QR_CARD.syncForCar();
+    }
     applyAllCollapsed();
   }
 

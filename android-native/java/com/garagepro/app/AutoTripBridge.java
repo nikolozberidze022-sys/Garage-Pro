@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -181,6 +182,27 @@ public class AutoTripBridge {
                     activity.startActivity(Intent.createChooser(fallback, "გაზიარება — Garage PRO"));
                 } catch (Exception ignored) {}
             }
+        });
+    }
+
+    @JavascriptInterface
+    public void shareImageBase64(String filename, String base64Data) {
+        activity.runOnUiThread(() -> {
+            String safeName = (filename != null && !filename.isEmpty()) ? filename.replaceAll("[^a-zA-Z0-9._-]", "_") : "GaragePRO_QR.png";
+            try {
+                byte[] imgBytes = Base64.decode(base64Data != null ? base64Data : "", Base64.DEFAULT);
+                File outFile = new File(activity.getCacheDir(), safeName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(imgBytes);
+                }
+                Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", outFile);
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("image/png");
+                share.putExtra(Intent.EXTRA_STREAM, uri);
+                share.putExtra(Intent.EXTRA_SUBJECT, safeName);
+                share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                activity.startActivity(Intent.createChooser(share, "QR ბარათის გაზიარება — Garage PRO"));
+            } catch (Exception ignored) {}
         });
     }
 }

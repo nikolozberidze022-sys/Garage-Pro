@@ -586,10 +586,61 @@
         </div>
       </section>
 
-      <!-- ==================== TAB 4: ჟურნალი & პარამეტრები ==================== -->
+      <!-- ==================== TAB 4: პარამეტრები & ჟურნალი ==================== -->
       <section id="tab-log" class="tab-view">
-        <!-- Collapsible: PDF Resale Report -->
+        <!-- Collapsible: Permanent Privacy Windshield QR Card -->
         <div class="card hero-card">
+          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('qr')" id="secHead-qr">
+            <div class="acc-head-left">
+              <div class="acc-ico" id="icoQr"></div>
+              <div class="acc-titles">
+                <div class="acc-title">საქარე მინის QR ბარათი</div>
+                <div class="acc-sub" id="qrSummarySub">ნომერი დაფარულია • სამუდამო ბარათი</div>
+              </div>
+            </div>
+            <div class="acc-right">
+              <span class="badge badge-ok">სამუდამო</span>
+              <span id="secChev-qr"></span>
+            </div>
+          </button>
+
+          <div id="secBody-qr" class="acc-body">
+            <div style="font-size:calc(12px * var(--fs)); color:var(--text-soft); margin-bottom:10px; line-height:1.45;">
+              ტელეფონის ნომერი არც ბარათზე და არც მინი-გვერდზე არ გამოჩნდება — დასკანერებისას მძღოლთან პირდაპირ ირეკება ან იხსნება WhatsApp.
+            </div>
+            <div class="grid-2" style="margin-bottom:8px;">
+              <div class="field">
+                <label>შენი ნომერი</label>
+                <input type="tel" id="qrPhoneInput" placeholder="მაგ: 574007487" inputmode="tel" oninput="window.GP_QR_CARD.updatePreview(true)" />
+              </div>
+              <div class="field">
+                <label>მანქანის ნომერი</label>
+                <input type="text" id="qrPlateInput" placeholder="მაგ: KR110KK" maxlength="14" oninput="window.GP_QR_CARD.updatePreview(true)" style="text-transform:uppercase;" />
+              </div>
+            </div>
+
+            <div class="seg-bar" style="margin-bottom:10px;">
+              <button type="button" class="seg-btn active" id="qrStyleDark" onclick="window.GP_QR_CARD.setStyle('dark')">მუქი (პრემიუმ)</button>
+              <button type="button" class="seg-btn" id="qrStyleLight" onclick="window.GP_QR_CARD.setStyle('light')">თეთრი (საბეჭდი)</button>
+            </div>
+
+            <div id="qrEmptyHint" style="font-size:calc(12px * var(--fs)); color:var(--muted); text-align:center; padding:12px 8px; border:1px dashed var(--hairline); border-radius:12px;">
+              ჩაწერე ტელეფონის ნომერი და შენი სამუდამო QR ბარათი წამში დაიხატება.
+            </div>
+
+            <div id="qrPreviewWrap" style="display:none;">
+              <canvas id="qrCardCanvas" style="width:100%; height:auto; border-radius:14px; display:block; margin-bottom:10px; border:1px solid var(--hairline);"></canvas>
+              <button type="button" class="btn btn-cyan" style="width:100%; margin-bottom:8px;" onclick="window.GP_QR_CARD.shareOrSavePng()">ბარათის შენახვა / გაზიარება (PNG)</button>
+              <div class="row" style="gap:8px;">
+                <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.openMiniPage()">მინი-გვერდის ნახვა</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.copyMiniLink()">ბმულის კოპირება</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible: PDF Resale Report -->
+        <div class="card">
           <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('pdf')" id="secHead-pdf">
             <div class="acc-head-left">
               <div class="acc-ico" id="icoPdf"></div>
@@ -759,9 +810,9 @@
     </button>
     <button type="button" class="nav-btn" data-tab="log" onclick="window.GP_APP.switchTab('log')">
       <span class="ico">
-        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 13H8"/><path d="M16 17H8"/><path d="M16 13h-2"/></svg>
+        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </span>
-      <span>ჟურნალი</span>
+      <span>პარამეტრები</span>
     </button>
   </nav>
 
@@ -780,6 +831,8 @@
   <script src="./js/prices.js"></script>
   <script src="./js/updater.js"></script>
   <script src="./js/pdf.js"></script>
+  <script src="./js/qrcode.min.js"></script>
+  <script src="./js/qr-card.js"></script>
   <script src="./js/wizard.js"></script>
   <script src="./js/app.js"></script>
 </body>

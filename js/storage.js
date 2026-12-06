@@ -23,10 +23,11 @@ window.GP_STORAGE = (function () {
     // Tab 3: OBD — warning icons ALWAYS visible, battery & my-logs collapsible
     bat: true,
     myobd: true,
-    // Tab 4: Log
-    pdf: false,
+    // Tab 4: Settings & Log
+    qr: false,
+    pdf: true,
     mform: true,
-    mlog: false,
+    mlog: true,
     disp: true,
     bkp: true
   };

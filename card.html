@@ -9,16 +9,13 @@
   <style>
     :root {
       --bg: #080e0c;
-      --surface: #101b17;
-      --surface-2: #15241f;
-      --border: rgba(201, 169, 110, 0.24);
+      --border: rgba(201, 169, 110, 0.26);
       --hairline: rgba(255, 255, 255, 0.08);
       --text: #f3f7f5;
       --soft: #b2c2bb;
       --muted: #7b8f87;
       --gold: #c9a96e;
       --gold-light: #e7cb95;
-      --green: #39a57a;
       --green-light: #5cd6a0;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -34,7 +31,7 @@
     }
     .wrap {
       width: 100%;
-      max-width: 410px;
+      max-width: 400px;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -62,7 +59,7 @@
       background: linear-gradient(165deg, rgba(18, 31, 26, 0.96), rgba(10, 17, 15, 0.98));
       border: 1px solid var(--border);
       border-radius: 26px;
-      padding: 24px 20px 20px;
+      padding: 24px 18px 20px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
       text-align: center;
     }
@@ -86,8 +83,6 @@
       background: var(--green-light);
       box-shadow: 0 0 10px var(--green-light);
     }
-
-    /* Authentic Georgian License Plate Badge */
     .plate-wrap {
       display: inline-flex;
       align-items: stretch;
@@ -96,8 +91,8 @@
       border: 2.5px solid #161a19;
       box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.22), 0 10px 26px rgba(0, 0, 0, 0.45);
       background: #f8faf9;
-      margin: 2px auto 16px;
-      min-width: 240px;
+      margin: 2px auto 18px;
+      min-width: 230px;
     }
     .plate-blue {
       background: #1a4bb8;
@@ -132,42 +127,25 @@
       flex: 1;
       color: #0e1312;
       font-weight: 900;
-      font-size: 28px;
-      letter-spacing: 2.2px;
-      padding: 9px 18px;
+      font-size: 27px;
+      letter-spacing: 2px;
+      padding: 9px 16px;
       line-height: 1;
       font-variant-numeric: tabular-nums;
     }
-
     .headline {
-      font-size: 19px;
+      font-size: 18.5px;
       font-weight: 800;
       color: var(--text);
       line-height: 1.35;
       margin-bottom: 6px;
     }
     .subtext {
-      font-size: 13.5px;
+      font-size: 13px;
       color: var(--soft);
       line-height: 1.5;
-      margin-bottom: 18px;
-    }
-    .phone-display {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--hairline);
-      border-radius: 14px;
-      padding: 9px 16px;
-      font-size: 16px;
-      font-weight: 800;
-      letter-spacing: 0.8px;
-      color: var(--gold-light);
       margin-bottom: 20px;
-      font-variant-numeric: tabular-nums;
     }
-
     .actions {
       display: flex;
       flex-direction: column;
@@ -179,11 +157,11 @@
       justify-content: center;
       gap: 10px;
       width: 100%;
-      padding: 15px 18px;
+      padding: 15px 16px;
       border-radius: 16px;
       text-decoration: none;
       font-weight: 800;
-      font-size: 15px;
+      font-size: 14.5px;
       border: none;
       cursor: pointer;
       transition: transform 0.14s ease, opacity 0.14s ease;
@@ -204,19 +182,16 @@
       border: 1px solid rgba(255, 255, 255, 0.14);
       color: var(--text);
     }
-    .btn-row-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-
-    .quick-msg-note {
-      margin-top: 14px;
+    .privacy-note {
+      margin-top: 15px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
       font-size: 11.5px;
       color: var(--muted);
       line-height: 1.45;
     }
-
     .promo-footer {
       background: rgba(16, 27, 23, 0.72);
       border: 1px solid var(--hairline);
@@ -229,9 +204,7 @@
       text-decoration: none;
       color: var(--text);
     }
-    .promo-footer-txt {
-      text-align: left;
-    }
+    .promo-footer-txt { text-align: left; }
     .promo-footer-title {
       font-size: 13px;
       font-weight: 800;
@@ -252,23 +225,6 @@
       font-weight: 800;
       white-space: nowrap;
     }
-    .toast {
-      position: fixed;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%) translateY(20px);
-      background: #172a23;
-      border: 1px solid var(--gold);
-      color: var(--text);
-      padding: 10px 18px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      opacity: 0;
-      pointer-events: none;
-      transition: all 0.22s ease;
-    }
-    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     .err-box {
       padding: 16px;
       border-radius: 16px;
@@ -298,16 +254,11 @@
           <div class="plate-flag"></div>
           <span>GE</span>
         </div>
-        <div class="plate-num" id="plateNum">KR-110-KK</div>
+        <div class="plate-num" id="plateNum"></div>
       </div>
 
       <h1 class="headline" id="cardHeadline">თუ ჩემი მანქანა ხელს გიშლით</h1>
       <p class="subtext" id="cardSub">დამირეკეთ ან მომწერეთ 1 დაჭერით — მაშინვე გამოვალ და გაგატარებთ.</p>
-
-      <div class="phone-display" id="phoneDisplay" style="display:none;">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-        <span id="phoneText"></span>
-      </div>
 
       <div id="actionsBox" class="actions">
         <a id="btnCall" class="btn btn-call" href="#">
@@ -320,25 +271,20 @@
           <span>WhatsApp — მანქანა გამატარებინე</span>
         </a>
 
-        <div class="btn-row-2">
-          <a id="btnSms" class="btn btn-sms" href="#">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span>SMS</span>
-          </a>
-          <button type="button" id="btnCopy" class="btn btn-sms">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-            <span>კოპირება</span>
-          </button>
-        </div>
+        <a id="btnSms" class="btn btn-sms" href="#">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>SMS გაგზავნა</span>
+        </a>
       </div>
 
       <div id="errBox" class="err-box" style="display:none;">
         ბარათის მონაცემი ვერ მოიძებნა. შექმენი შენი სამუდამო QR ბარათი Garage PRO აპლიკაციაში.
       </div>
 
-      <p class="quick-msg-note">
-        მადლობა მოთმინებისთვის. ეს ბარათი მუშაობს უვადოდ — პირადი მონაცემები სერვერზე არ ინახება.
-      </p>
+      <div class="privacy-note">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>ნომერი დაფარულია — უვადო ბარათი სერვერის გარეშე</span>
+      </div>
     </section>
 
     <a class="promo-footer" href="./index.html">
@@ -350,17 +296,34 @@
     </a>
   </main>
 
-  <div class="toast" id="toast">ნომერი დაკოპირდა</div>
-
   <script>
     (function () {
       const rawHash = (location.hash || '').replace(/^#/, '');
       const rawQuery = (location.search || '').replace(/^\?/, '');
       const params = new URLSearchParams(rawHash || rawQuery);
 
-      const rawPhone = (params.get('p') || '').replace(/[^\d+]/g, '');
-      const rawPlate = (params.get('c') || '').trim().toUpperCase().slice(0, 16);
-      const rawNote = (params.get('n') || '').trim().slice(0, 120);
+      let rawPhone = '';
+      let rawPlate = '';
+      let rawNote = '';
+
+      // Support privacy-encoded Base64 payload (#d=...) as well as legacy (#p=...&c=...)
+      const encoded = params.get('d');
+      if (encoded) {
+        try {
+          const b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const decoded = JSON.parse(new TextDecoder().decode(bytes));
+          rawPhone = String(decoded.p || '').replace(/[^\d+]/g, '');
+          rawPlate = String(decoded.c || '').trim().toUpperCase().slice(0, 16);
+          rawNote = String(decoded.n || '').trim().slice(0, 120);
+        } catch (e) {}
+      } else {
+        rawPhone = (params.get('p') || '').replace(/[^\d+]/g, '');
+        rawPlate = (params.get('c') || '').trim().toUpperCase().slice(0, 16);
+        rawNote = (params.get('n') || '').trim().slice(0, 120);
+      }
 
       function normalizeGePhone(p) {
         let d = p.replace(/\D/g, '');
@@ -377,13 +340,6 @@
         return c;
       }
 
-      function formatPhonePretty(d) {
-        if (d.length === 12 && d.startsWith('995')) {
-          return '+995 ' + d.slice(3, 6) + ' ' + d.slice(6, 8) + ' ' + d.slice(8, 10) + ' ' + d.slice(10, 12);
-        }
-        return '+' + d;
-      }
-
       const digits = normalizeGePhone(rawPhone);
       if (!digits || digits.length < 7) {
         document.getElementById('actionsBox').style.display = 'none';
@@ -392,8 +348,6 @@
       }
 
       const platePretty = rawPlate ? formatPlate(rawPlate) : '';
-      const phonePretty = formatPhonePretty(digits);
-
       if (platePretty) {
         document.getElementById('plateNum').textContent = platePretty;
         document.getElementById('plateWrap').style.display = 'inline-flex';
@@ -404,9 +358,6 @@
         document.getElementById('cardSub').textContent = rawNote;
       }
 
-      document.getElementById('phoneText').textContent = phonePretty;
-      document.getElementById('phoneDisplay').style.display = 'inline-flex';
-
       const msgText = platePretty
         ? 'გამარჯობა! თქვენი მანქანა (' + platePretty + ') ხელს მიშლის, თუ შეიძლება გამოხვიდეთ.'
         : 'გამარჯობა! თქვენი მანქანა ხელს მიშლის, თუ შეიძლება გამოხვიდეთ.';
@@ -414,16 +365,6 @@
       document.getElementById('btnCall').href = 'tel:+' + digits;
       document.getElementById('btnWa').href = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(msgText);
       document.getElementById('btnSms').href = 'sms:+' + digits + '?body=' + encodeURIComponent(msgText);
-
-      document.getElementById('btnCopy').addEventListener('click', function () {
-        const toCopy = '+' + digits;
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(toCopy).catch(function () {});
-        }
-        const t = document.getElementById('toast');
-        t.classList.add('show');
-        setTimeout(function () { t.classList.remove('show'); }, 2000);
-      });
     })();
   </script>
 </body>
