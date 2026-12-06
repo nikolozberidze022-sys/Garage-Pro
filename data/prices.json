@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-06 18:54",
+  "updatedAt": "2026-12-06 18:53",
   "source": "ოფიციალური ლაივ ტარიფები (სტანდარტული + თვითმომსახურება)",
   "stations": [
     {
@@ -7,17 +7,17 @@
       "name": "Connect",
       "color": "#a855f7",
       "prices": {
-        "reg": 3.70,
-        "prem": 3.90,
-        "sup": 4.10,
+        "reg": 3.7,
+        "prem": 3.9,
+        "sup": 4.1,
         "diesel": 4.55,
         "lpg": 1.85
       },
       "selfPrices": {
-        "reg": 3.50,
-        "prem": 3.70,
-        "sup": 4.00,
-        "diesel": 4.40
+        "reg": 3.5,
+        "prem": 3.7,
+        "sup": 4.0,
+        "diesel": 4.4
       }
     },
     {
@@ -47,7 +47,7 @@
         "prem": 4.12,
         "sup": 4.52,
         "diesel": 4.89,
-        "lpg": 1.90
+        "lpg": 1.9
       },
       "selfPrices": {
         "reg": 3.81,
@@ -65,7 +65,7 @@
         "prem": 4.09,
         "sup": 4.49,
         "diesel": 4.69,
-        "lpg": 1.90
+        "lpg": 1.9
       },
       "selfPrices": {
         "reg": 3.79,
@@ -81,8 +81,8 @@
       "prices": {
         "reg": 3.88,
         "prem": 4.17,
-        "sup": 4.50,
-        "diesel": 4.80,
+        "sup": 4.5,
+        "diesel": 4.8,
         "lpg": 2.09
       },
       "selfPrices": null
@@ -96,7 +96,7 @@
         "prem": 4.19,
         "sup": 4.53,
         "diesel": 4.82,
-        "lpg": 1.90
+        "lpg": 1.9
       },
       "selfPrices": {
         "reg": 3.78,
@@ -113,8 +113,8 @@
         "reg": 3.87,
         "prem": 4.12,
         "sup": 4.48,
-        "diesel": 4.80,
-        "lpg": 1.90
+        "diesel": 4.8,
+        "lpg": 1.9
       },
       "selfPrices": null
     }
