@@ -13,6 +13,7 @@ window.GP_STORAGE = (function () {
     gps: true,
     srv: true,
     vin: true,
+    qr: true,
     // Tab 2: Fuel — Top 7 stations open, rest collapsible
     st: false,
     ch: true,
@@ -20,14 +21,14 @@ window.GP_STORAGE = (function () {
     trip: true,
     fill: true,
     flog: true,
-    // Tab 3: OBD — warning icons ALWAYS visible, battery & my-logs collapsible
+    // Tab 3: OBD — warning icons ALWAYS visible, catalog, battery & my-logs collapsible
+    obddb: true,
     bat: true,
     myobd: true,
     // Tab 4: Settings & Log
-    qr: false,
-    pdf: true,
+    pdf: false,
     mform: true,
-    mlog: true,
+    mlog: false,
     disp: true,
     bkp: true
   };

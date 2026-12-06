@@ -257,6 +257,58 @@
             <div class="warn-strip" id="carTipStrip"></div>
           </div>
         </div>
+
+        <!-- Collapsible Card: Permanent Privacy Windshield QR Card -->
+        <div class="card">
+          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('qr')" id="secHead-qr">
+            <div class="acc-head-left">
+              <div class="acc-ico" id="icoQr"></div>
+              <div class="acc-titles">
+                <div class="acc-title">საქარე მინის QR ბარათი</div>
+                <div class="acc-sub" id="qrSummarySub">ნომერი დაფარულია • სამუდამო ბარათი</div>
+              </div>
+            </div>
+            <div class="acc-right">
+              <span class="badge badge-ok">სამუდამო</span>
+              <span id="secChev-qr"></span>
+            </div>
+          </button>
+
+          <div id="secBody-qr" class="acc-body" style="display:none;">
+            <div style="font-size:calc(12px * var(--fs)); color:var(--text-soft); margin-bottom:10px; line-height:1.45;">
+              ტელეფონის ნომერი არც ბარათზე და არც მინი-გვერდზე არ გამოჩნდება — დასკანერებისას მძღოლთან პირდაპირ ირეკება ან იხსნება WhatsApp.
+            </div>
+            <div class="grid-2" style="margin-bottom:8px;">
+              <div class="field">
+                <label>შენი ნომერი</label>
+                <input type="tel" id="qrPhoneInput" placeholder="5XX-DD-SS-ZZ" inputmode="tel" oninput="window.GP_QR_CARD.updatePreview(true)" />
+              </div>
+              <div class="field">
+                <label>მანქანის ნომერი</label>
+                <input type="text" id="qrPlateInput" placeholder="XX-100-DD" maxlength="14" oninput="window.GP_QR_CARD.updatePreview(true)" style="text-transform:uppercase;" />
+              </div>
+            </div>
+
+            <div class="seg-bar" style="margin-bottom:10px;">
+              <button type="button" class="seg-btn active" id="qrStyleDark" onclick="window.GP_QR_CARD.setStyle('dark')">მუქი (პრემიუმ)</button>
+              <button type="button" class="seg-btn" id="qrStyleLight" onclick="window.GP_QR_CARD.setStyle('light')">თეთრი (საბეჭდი)</button>
+            </div>
+
+            <canvas id="qrCardCanvas" style="display:none;"></canvas>
+
+            <div id="qrEmptyHint" style="font-size:calc(12px * var(--fs)); color:var(--muted); text-align:center; padding:10px 8px; border:1px dashed var(--hairline); border-radius:12px;">
+              ჩაწერე ტელეფონის ნომერი და დააჭირე ქვედა ღილაკს დასაბეჭდი სურათის სანახავად.
+            </div>
+
+            <div id="qrPreviewWrap" style="display:none;">
+              <button type="button" class="btn btn-cyan" style="width:100%; margin-bottom:8px;" onclick="window.GP_QR_CARD.openPrintPreview()">დასაბეჭდი სურათის ნახვა</button>
+              <div class="row" style="gap:8px;">
+                <button type="button" class="btn btn-green btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.shareOrSavePng()">შენახვა / გაზიარება</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.openMiniPage()">მინი-გვერდი</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- ==================== TAB 2: წვა (FUEL & TOP 7 STATIONS) ==================== -->
@@ -495,25 +547,34 @@
             <div class="dash-detail" id="dashIconDetail"></div>
           </div>
 
-          <!-- 125+ OBD-II Collapsible Database -->
+          <!-- Collapsible: 199 OBD-II Codes Catalog -->
           <div class="card">
-            <div class="card-title" style="margin-bottom:9px;">
-              <span>OBD-II ცნობარი (<span id="obdCountBadge">125+</span>)</span>
-              <span style="color:var(--muted); font-size:calc(11px * var(--fs));">დააჭირე გასაშლელად</span>
+            <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('obddb')" id="secHead-obddb">
+              <div class="acc-head-left">
+                <div class="acc-ico" id="icoObdDb"></div>
+                <div class="acc-titles">
+                  <div class="acc-title">OBD-II ცნობარი (<span id="obdCountBadge">199</span>)</div>
+                  <div class="acc-sub">კოდის ძებნა და ქართული განმარტება</div>
+                </div>
+              </div>
+              <div class="acc-right"><span id="secChev-obddb"></span></div>
+            </button>
+
+            <div id="secBody-obddb" class="acc-body" style="display:none;">
+              <input type="text" id="obdSearch" placeholder="ჩაწერე კოდი (მაგ: P0420, P0300) ან EVAP, ტურბო, ჰიბრიდი..." oninput="window.GP_APP.renderObdDb()" style="margin-bottom:9px;" />
+              <div class="pill-scroll" id="obdFilterChips">
+                <button type="button" class="chip active" data-q="" onclick="window.GP_APP.quickObd('', this)">ყველა</button>
+                <button type="button" class="chip" data-q="აალება" onclick="window.GP_APP.quickObd('აალება', this)">აალება</button>
+                <button type="button" class="chip" data-q="EVAP" onclick="window.GP_APP.quickObd('EVAP', this)">EVAP</button>
+                <button type="button" class="chip" data-q="ტურბო" onclick="window.GP_APP.quickObd('ტურბო', this)">ტურბო</button>
+                <button type="button" class="chip" data-q="ჰიბრიდი" onclick="window.GP_APP.quickObd('ჰიბრიდი', this)">ჰიბრიდი</button>
+                <button type="button" class="chip" data-q="კოლოფი" onclick="window.GP_APP.quickObd('კოლოფი', this)">კოლოფი</button>
+                <button type="button" class="chip" data-q="დიზელი" onclick="window.GP_APP.quickObd('დიზელი', this)">დიზელი</button>
+                <button type="button" class="chip" data-q="ABS" onclick="window.GP_APP.quickObd('ABS', this)">ABS</button>
+                <button type="button" class="chip" data-q="მარკების" onclick="window.GP_APP.quickObd('მარკების', this)">მარკები</button>
+              </div>
+              <div id="obdDbList"></div>
             </div>
-            <input type="text" id="obdSearch" placeholder="ჩაწერე კოდი (მაგ: P0420, P0300) ან EVAP, ტურბო, ჰიბრიდი..." oninput="window.GP_APP.renderObdDb()" style="margin-bottom:9px;" />
-            <div class="pill-scroll" id="obdFilterChips">
-              <button type="button" class="chip active" data-q="" onclick="window.GP_APP.quickObd('', this)">ყველა</button>
-              <button type="button" class="chip" data-q="აალება" onclick="window.GP_APP.quickObd('აალება', this)">აალება</button>
-              <button type="button" class="chip" data-q="EVAP" onclick="window.GP_APP.quickObd('EVAP', this)">EVAP</button>
-              <button type="button" class="chip" data-q="ტურბო" onclick="window.GP_APP.quickObd('ტურბო', this)">ტურბო</button>
-              <button type="button" class="chip" data-q="ჰიბრიდი" onclick="window.GP_APP.quickObd('ჰიბრიდი', this)">ჰიბრიდი</button>
-              <button type="button" class="chip" data-q="კოლოფი" onclick="window.GP_APP.quickObd('კოლოფი', this)">კოლოფი</button>
-              <button type="button" class="chip" data-q="დიზელი" onclick="window.GP_APP.quickObd('დიზელი', this)">დიზელი</button>
-              <button type="button" class="chip" data-q="ABS" onclick="window.GP_APP.quickObd('ABS', this)">ABS</button>
-              <button type="button" class="chip" data-q="მარკების" onclick="window.GP_APP.quickObd('მარკების', this)">მარკები</button>
-            </div>
-            <div id="obdDbList"></div>
           </div>
 
           <!-- Collapsible: 12V Battery Check -->
@@ -588,60 +649,8 @@
 
       <!-- ==================== TAB 4: პარამეტრები & ჟურნალი ==================== -->
       <section id="tab-log" class="tab-view">
-        <!-- Collapsible: Permanent Privacy Windshield QR Card -->
-        <div class="card hero-card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('qr')" id="secHead-qr">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoQr"></div>
-              <div class="acc-titles">
-                <div class="acc-title">საქარე მინის QR ბარათი</div>
-                <div class="acc-sub" id="qrSummarySub">ნომერი დაფარულია • სამუდამო ბარათი</div>
-              </div>
-            </div>
-            <div class="acc-right">
-              <span class="badge badge-ok">სამუდამო</span>
-              <span id="secChev-qr"></span>
-            </div>
-          </button>
-
-          <div id="secBody-qr" class="acc-body">
-            <div style="font-size:calc(12px * var(--fs)); color:var(--text-soft); margin-bottom:10px; line-height:1.45;">
-              ტელეფონის ნომერი არც ბარათზე და არც მინი-გვერდზე არ გამოჩნდება — დასკანერებისას მძღოლთან პირდაპირ ირეკება ან იხსნება WhatsApp.
-            </div>
-            <div class="grid-2" style="margin-bottom:8px;">
-              <div class="field">
-                <label>შენი ნომერი</label>
-                <input type="tel" id="qrPhoneInput" placeholder="5XX-DD-SS-ZZ" inputmode="tel" oninput="window.GP_QR_CARD.updatePreview(true)" />
-              </div>
-              <div class="field">
-                <label>მანქანის ნომერი</label>
-                <input type="text" id="qrPlateInput" placeholder="XX-100-DD" maxlength="14" oninput="window.GP_QR_CARD.updatePreview(true)" style="text-transform:uppercase;" />
-              </div>
-            </div>
-
-            <div class="seg-bar" style="margin-bottom:10px;">
-              <button type="button" class="seg-btn active" id="qrStyleDark" onclick="window.GP_QR_CARD.setStyle('dark')">მუქი (პრემიუმ)</button>
-              <button type="button" class="seg-btn" id="qrStyleLight" onclick="window.GP_QR_CARD.setStyle('light')">თეთრი (საბეჭდი)</button>
-            </div>
-
-            <canvas id="qrCardCanvas" style="display:none;"></canvas>
-
-            <div id="qrEmptyHint" style="font-size:calc(12px * var(--fs)); color:var(--muted); text-align:center; padding:10px 8px; border:1px dashed var(--hairline); border-radius:12px;">
-              ჩაწერე ტელეფონის ნომერი და დააჭირე ქვედა ღილაკს დასაბეჭდი სურათის სანახავად.
-            </div>
-
-            <div id="qrPreviewWrap" style="display:none;">
-              <button type="button" class="btn btn-cyan" style="width:100%; margin-bottom:8px;" onclick="window.GP_QR_CARD.openPrintPreview()">დასაბეჭდი სურათის ნახვა</button>
-              <div class="row" style="gap:8px;">
-                <button type="button" class="btn btn-green btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.shareOrSavePng()">შენახვა / გაზიარება</button>
-                <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.openMiniPage()">მინი-გვერდი</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
         <!-- Collapsible: PDF Resale Report -->
-        <div class="card">
+        <div class="card hero-card">
           <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('pdf')" id="secHead-pdf">
             <div class="acc-head-left">
               <div class="acc-ico" id="icoPdf"></div>

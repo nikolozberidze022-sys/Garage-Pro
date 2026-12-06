@@ -28,7 +28,7 @@ window.GP_APP = (function () {
     silver:  { label: 'Pure Silver',    dot: '#d4d8df', meta: '#0b0c0e' }
   };
 
-  const SECTION_IDS = ['dl', 'gps', 'srv', 'vin', 'st', 'ch', 'mpg', 'trip', 'fill', 'flog', 'bat', 'myobd', 'qr', 'pdf', 'mform', 'mlog', 'disp', 'bkp'];
+  const SECTION_IDS = ['dl', 'gps', 'srv', 'vin', 'qr', 'st', 'ch', 'mpg', 'trip', 'fill', 'flog', 'obddb', 'bat', 'myobd', 'pdf', 'mform', 'mlog', 'disp', 'bkp'];
 
   function persist() {
     window.GP_STORAGE.saveState(state);
@@ -51,6 +51,7 @@ window.GP_APP = (function () {
       icoTripCalc: IC.calculator(15),
       icoFill: IC.plus(15),
       icoFlog: IC.file(15),
+      icoObdDb: IC.search(15),
       icoBat: IC.battery(15),
       icoMyObd: IC.edit(15),
       icoQr: IC.qr(15),
