@@ -361,9 +361,25 @@ window.GP_PRICES = (function () {
 
   function getActiveConsumption(car, avgReal) {
     if (customConsOverride !== null && customConsOverride > 0) return customConsOverride;
+    if (car && typeof car.customConsumption === 'number' && car.customConsumption > 0) return Number(car.customConsumption.toFixed(1));
     if (avgReal && avgReal > 0) return Number(avgReal.toFixed(1));
     const eng = window.GP_DATA.ENGINE_TYPES[car.engineType] || window.GP_DATA.ENGINE_TYPES.petrol_na;
     return Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1));
+  }
+
+  function getReferenceUnitPrice(car) {
+    const app = window.GP_APP;
+    const eng = car ? (window.GP_DATA.ENGINE_TYPES[car.engineType] || window.GP_DATA.ENGINE_TYPES.petrol_na) : window.GP_DATA.ENGINE_TYPES.petrol_na;
+    if (eng.isEv) return 0.55;
+    const grade = (app && app.state && app.state.fuelCalc && app.state.fuelCalc.grade) || eng.defaultGrade || 'prem';
+    const mode = (app && app.state && app.state.fuelCalc && app.state.fuelCalc.mode) || 'std';
+    const stations = priceData.stations || FALLBACK_DATA.stations;
+    let sum = 0, cnt = 0;
+    stations.forEach(st => {
+      const pr = resolveStationPricing(st, grade, mode);
+      if (pr && pr.effP > 0) { sum += pr.effP; cnt++; }
+    });
+    return cnt > 0 ? Number((sum / cnt).toFixed(2)) : 4.05;
   }
 
   function getBestStationSummary(car, avgReal) {
@@ -483,6 +499,7 @@ window.GP_PRICES = (function () {
     clearCustomCons,
     setCustomCons,
     getActiveConsumption,
+    getReferenceUnitPrice,
     getBestStationSummary,
     countActiveCardDiscounts,
     buildStationsListHtml,

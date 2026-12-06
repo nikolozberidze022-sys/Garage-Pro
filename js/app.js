@@ -16,6 +16,8 @@ window.GP_APP = (function () {
   let openObdCode = null;
   let openGuideId = null;
   let odoDrawerOpen = false;
+  let consDrawerOpen = false;
+  let lastAutoUpdateCheck = 0;
   let deferredPrompt = null;
   let editingHeroVin = false;
   let pendingVinDecoded = null;
@@ -253,6 +255,7 @@ window.GP_APP = (function () {
     selectedDashIcon = null;
     editingHeroVin = false;
     odoDrawerOpen = false;
+    consDrawerOpen = false;
     lastTripCarId = null;
     persist();
     renderAll();
@@ -715,6 +718,75 @@ window.GP_APP = (function () {
     state.fuelCalc.grade = grade;
     persist();
     renderFuelTab();
+  }
+
+  function getEffectiveBaseConsumption(car) {
+    if (!car) return { value: 8.5, source: 'norm' };
+    const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
+    if (typeof car.customConsumption === 'number' && car.customConsumption > 0) {
+      return { value: Number(car.customConsumption.toFixed(1)), source: 'custom' };
+    }
+    const stats = window.GP_CHARTS.computeRealConsumption(car);
+    if (stats.avg && stats.avg > 0) {
+      return { value: Number(stats.avg.toFixed(1)), source: 'real' };
+    }
+    return { value: Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1)), source: 'norm' };
+  }
+
+  function toggleConsDrawer() {
+    const car = getActiveVehicle();
+    if (!car) return;
+    consDrawerOpen = !consDrawerOpen;
+    const dr = document.getElementById('consEditDrawer');
+    if (dr) dr.style.display = consDrawerOpen ? 'block' : 'none';
+    if (consDrawerOpen) {
+      const eff = getEffectiveBaseConsumption(car);
+      const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
+      const lbl = document.getElementById('consDrawerLbl');
+      const inp = document.getElementById('consBaseInput');
+      const rst = document.getElementById('consResetBtn');
+      if (lbl) lbl.textContent = 'შენი მანქანის საბაზისო წვა (' + eng.unitLabel + ')';
+      if (inp) { inp.value = eff.value.toFixed(1); inp.focus(); }
+      if (rst) rst.style.display = (typeof car.customConsumption === 'number' && car.customConsumption > 0) ? 'inline-flex' : 'none';
+    }
+  }
+
+  function saveBaseConsumption(fromFuelTab) {
+    const car = getActiveVehicle();
+    if (!car) return;
+    const inp = document.getElementById(fromFuelTab ? 'calcConsVal' : 'consBaseInput');
+    const val = inp ? parseFloat(inp.value) : NaN;
+    if (isNaN(val) || val < 0.5 || val > 60) {
+      U.showToast('ჩაწერე სწორი წვა (მაგ: 9.5)');
+      return;
+    }
+    const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
+    car.customConsumption = Number(val.toFixed(1));
+    window.GP_PRICES.clearCustomCons();
+    const tripRateInp = document.getElementById('tripL100');
+    if (tripRateInp) {
+      tripRateInp.value = car.customConsumption.toFixed(1);
+      delete tripRateInp.dataset.touched;
+    }
+    consDrawerOpen = false;
+    const dr = document.getElementById('consEditDrawer');
+    if (dr) dr.style.display = 'none';
+    persist();
+    renderAll();
+    U.showToast('წვა შენახულია: ' + car.customConsumption.toFixed(1) + ' ' + eng.unitLabel);
+  }
+
+  function resetBaseConsumption() {
+    const car = getActiveVehicle();
+    if (!car) return;
+    car.customConsumption = null;
+    window.GP_PRICES.clearCustomCons();
+    consDrawerOpen = false;
+    const dr = document.getElementById('consEditDrawer');
+    if (dr) dr.style.display = 'none';
+    persist();
+    renderAll();
+    U.showToast('დაბრუნდა ავტომატური წვა');
   }
 
   function onConsInputChange(val) {
@@ -1236,10 +1308,8 @@ window.GP_APP = (function () {
     const dlList = car.deadlines || [];
     const insM = findDeadlineMetric(dlList, /დაზღვ|insur/);
     const inspM = findDeadlineMetric(dlList, /ინსპექტ|ტექდათვ|პტი|pti/);
-    const stats = window.GP_CHARTS.computeRealConsumption(car);
-    const avgVal = stats.avg
-      ? stats.avg.toFixed(1) + (eng.isEv ? ' კვტ' : ' ლ')
-      : ((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1) + (eng.isEv ? ' კვტ' : ' ლ');
+    const effCons = getEffectiveBaseConsumption(car);
+    const avgVal = effCons.value.toFixed(1) + (eng.isEv ? ' კვტ' : ' ლ');
 
     const mIns = document.getElementById('metricInsVal');
     const mInsp = document.getElementById('metricInspVal');
@@ -1247,8 +1317,10 @@ window.GP_APP = (function () {
     const mFuelLbl = document.getElementById('metricFuelLbl');
     if (mIns) { mIns.textContent = insM.text; mIns.style.color = insM.color; }
     if (mInsp) { mInsp.textContent = inspM.text; mInsp.style.color = inspM.color; }
-    if (mFuel) mFuel.textContent = avgVal;
-    if (mFuelLbl) mFuelLbl.textContent = stats.avg ? 'საშ. წვა' : 'ნორმა წვა';
+    if (mFuel) { mFuel.textContent = avgVal; mFuel.style.color = effCons.source === 'custom' ? 'var(--accent-text)' : 'var(--text)'; }
+    if (mFuelLbl) mFuelLbl.textContent = effCons.source === 'norm' ? 'ნორმა წვა' : 'საშ. წვა';
+    const cDr = document.getElementById('consEditDrawer');
+    if (cDr) cDr.style.display = consDrawerOpen ? 'block' : 'none';
 
     const dlHint = document.getElementById('dlBarHint');
     if (dlHint) dlHint.textContent = 'ვადების რედაქტირება (' + dlList.length + ')';
@@ -1799,6 +1871,13 @@ window.GP_APP = (function () {
     if (window.GP_UPDATER) {
       window.GP_UPDATER.renderVersionLabel();
       window.GP_UPDATER.check(false);
+      lastAutoUpdateCheck = Date.now();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && (Date.now() - lastAutoUpdateCheck) > 1200000) {
+          lastAutoUpdateCheck = Date.now();
+          window.GP_UPDATER.check(false);
+        }
+      });
     }
 
     // Support URL Automation Shortcuts (?autotrip=start / ?autotrip=1 / ?autotrip=stop) for iOS CarPlay Shortcuts
@@ -1878,6 +1957,10 @@ window.GP_APP = (function () {
     setBudgetGel,
     setFuelGrade,
     onConsInputChange,
+    getEffectiveBaseConsumption,
+    toggleConsDrawer,
+    saveBaseConsumption,
+    resetBaseConsumption,
     fromMpg,
     fromL100,
     calcTrip,

@@ -71,6 +71,9 @@ window.GP_STORAGE = (function () {
       unit: unit,
       odometer: Math.round(odoEx),
       odometerExact: odoEx,
+      customConsumption: (v.customConsumption !== null && v.customConsumption !== undefined && !isNaN(Number(v.customConsumption)) && Number(v.customConsumption) > 0)
+        ? Number(Number(v.customConsumption).toFixed(1))
+        : null,
       btAddress: String(v.btAddress || ''),
       btName: String(v.btName || ''),
       specs: {

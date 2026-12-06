@@ -46,6 +46,15 @@ public class AutoTripService extends Service implements LocationListener {
     private float currentSpeedKmh = 0f;
     private float currentAccM = 0f;
     private Location lastAccepted = null;
+    private boolean hasStartedMoving = false;
+    private long lastSampleAt = 0L;
+    private long activeMs = 0L;
+    private long trafficMs = 0L;
+    private float maxSpeedKmh = 0f;
+    private float prevSpeedKmh = -1f;
+    private long prevSpeedAt = 0L;
+    private int hardAccelCount = 0;
+    private int hardBrakeCount = 0;
 
     @Override
     public void onCreate() {
@@ -84,6 +93,15 @@ public class AutoTripService extends Service implements LocationListener {
             currentSpeedKmh = 0f;
             currentAccM = 0f;
             lastAccepted = null;
+            hasStartedMoving = false;
+            lastSampleAt = 0L;
+            activeMs = 0L;
+            trafficMs = 0L;
+            maxSpeedKmh = 0f;
+            prevSpeedKmh = -1f;
+            prevSpeedAt = 0L;
+            hardAccelCount = 0;
+            hardBrakeCount = 0;
             isRunning = true;
 
             Notification notif = buildNotification("იწერს გარბენს • 0.0 კმ");
@@ -129,8 +147,16 @@ public class AutoTripService extends Service implements LocationListener {
             currentSpeedKmh = Math.max(0f, loc.getSpeed() * 3.6f);
         }
 
+        long now = System.currentTimeMillis();
         if (lastAccepted == null) {
             lastAccepted = loc;
+            if (currentSpeedKmh >= 8.0f) {
+                hasStartedMoving = true;
+                lastSampleAt = now;
+                prevSpeedKmh = currentSpeedKmh;
+                prevSpeedAt = now;
+                if (currentSpeedKmh > maxSpeedKmh && currentSpeedKmh <= 240f) maxSpeedKmh = currentSpeedKmh;
+            }
             saveLiveState(true);
             return;
         }
@@ -151,6 +177,47 @@ public class AutoTripService extends Service implements LocationListener {
             currentSpeedKmh = 0f;
         }
 
+        // Smart trip telemetry (only starts counting traffic/time once car actually moves!)
+        if (!hasStartedMoving && (currentSpeedKmh >= 8.0f || totalMeters >= 40.0)) {
+            hasStartedMoving = true;
+            lastSampleAt = now;
+            prevSpeedKmh = currentSpeedKmh;
+            prevSpeedAt = now;
+        }
+
+        if (hasStartedMoving) {
+            long dtMs = Math.min(15000L, Math.max(0L, now - lastSampleAt));
+            if (dtMs > 0L) {
+                activeMs += dtMs;
+                if (currentSpeedKmh <= 10.0f) {
+                    trafficMs += dtMs;
+                }
+                lastSampleAt = now;
+            }
+            if (currentSpeedKmh > maxSpeedKmh && currentSpeedKmh <= 240f) {
+                maxSpeedKmh = currentSpeedKmh;
+            }
+            if (prevSpeedKmh >= 0f && prevSpeedAt > 0L) {
+                double spDt = (now - prevSpeedAt) / 1000.0;
+                if (spDt >= 0.8 && spDt <= 6.0) {
+                    double accelMs2 = ((currentSpeedKmh - prevSpeedKmh) / 3.6) / spDt;
+                    if (accelMs2 >= 2.6 && currentSpeedKmh >= 20f) {
+                        hardAccelCount++;
+                    } else if (accelMs2 <= -3.0 && prevSpeedKmh >= 22f) {
+                        hardBrakeCount++;
+                    }
+                    prevSpeedKmh = currentSpeedKmh;
+                    prevSpeedAt = now;
+                } else if (spDt > 6.0) {
+                    prevSpeedKmh = currentSpeedKmh;
+                    prevSpeedAt = now;
+                }
+            } else {
+                prevSpeedKmh = currentSpeedKmh;
+                prevSpeedAt = now;
+            }
+        }
+
         saveLiveState(true);
     }
 
@@ -161,7 +228,8 @@ public class AutoTripService extends Service implements LocationListener {
 
         if (isRunning && saveTrip && totalMeters >= 80.0) {
             long now = System.currentTimeMillis();
-            long durMin = Math.max(1L, Math.round((now - startedAt) / 60000.0));
+            long effectiveMs = activeMs > 0L ? activeMs : Math.max(60000L, now - startedAt);
+            long durMin = Math.max(1L, Math.round(effectiveMs / 60000.0));
             try {
                 SharedPreferences prefs = getSharedPreferences(AutoTripBridge.PREFS_NAME, Context.MODE_PRIVATE);
                 JSONArray arr = new JSONArray(prefs.getString(AutoTripBridge.KEY_PENDING_TRIPS, "[]"));
@@ -171,6 +239,11 @@ public class AutoTripService extends Service implements LocationListener {
                 item.put("startedAt", startedAt);
                 item.put("endedAt", now);
                 item.put("durMin", durMin);
+                item.put("activeMs", effectiveMs);
+                item.put("trafficMs", trafficMs);
+                item.put("maxSpeedKmh", Math.round(maxSpeedKmh));
+                item.put("hardAccelCount", hardAccelCount);
+                item.put("hardBrakeCount", hardBrakeCount);
                 item.put("triggerName", triggerName);
                 arr.put(item);
                 prefs.edit().putString(AutoTripBridge.KEY_PENDING_TRIPS, arr.toString()).apply();
@@ -194,6 +267,11 @@ public class AutoTripService extends Service implements LocationListener {
             obj.put("speedKmh", Math.round(currentSpeedKmh));
             obj.put("accuracyM", Math.round(currentAccM));
             obj.put("startedAt", startedAt);
+            obj.put("activeMs", activeMs);
+            obj.put("trafficMs", trafficMs);
+            obj.put("maxSpeedKmh", Math.round(maxSpeedKmh));
+            obj.put("hardAccelCount", hardAccelCount);
+            obj.put("hardBrakeCount", hardBrakeCount);
             obj.put("triggerName", triggerName);
             SharedPreferences prefs = getSharedPreferences(AutoTripBridge.PREFS_NAME, Context.MODE_PRIVATE);
             prefs.edit().putString(AutoTripBridge.KEY_LIVE_TRIP, obj.toString()).apply();

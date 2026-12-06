@@ -739,3 +739,106 @@ input[type="date"] { color-scheme: dark; }
   body { background: #ffffff !important; padding: 0 !important; color: #0f172a !important; }
   #printRoot { display: block !important; padding: 16px; }
 }
+
+
+/* ==================== COMPACT TRIP ANALYTICS (v1.0.11) ==================== */
+.gps-live-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: rgba(57, 165, 122, 0.09);
+  border: 1px solid rgba(92, 214, 160, 0.25);
+  font-size: calc(11.5px * var(--fs));
+  color: var(--text-soft);
+}
+.trip-acc {
+  border-bottom: 1px solid var(--hairline);
+}
+.trip-acc:last-child {
+  border-bottom: none;
+}
+.trip-acc-head {
+  width: 100%;
+  background: none;
+  border: none;
+  color: inherit;
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+.trip-acc-body {
+  padding: 2px 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.trip-grp {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  padding: 8px 10px;
+}
+.trip-grp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: calc(11px * var(--fs));
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.trip-grp-head strong {
+  color: var(--text);
+  font-weight: 800;
+}
+.trip-traffic-bar {
+  display: flex;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.07);
+  margin-bottom: 7px;
+}
+.trip-traffic-free {
+  background: var(--green);
+}
+.trip-traffic-jam {
+  background: var(--amber);
+}
+.trip-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.trip-mini-cell {
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 8px;
+  padding: 5px 6px;
+  text-align: center;
+}
+.trip-mini-cell span {
+  display: block;
+  font-size: calc(9.5px * var(--fs));
+  color: var(--muted);
+}
+.trip-mini-cell strong {
+  display: block;
+  font-size: calc(11.5px * var(--fs));
+  color: var(--text);
+  font-weight: 800;
+  margin-top: 1px;
+}
+.trip-style-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 0;
+}

@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import androidx.core.content.ContextCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -57,6 +58,15 @@ public class CarConnectionReceiver extends BroadcastReceiver {
                                 b.optString("btName", "Bluetooth")
                             );
                         } else {
+                            // SmartBox / Wireless Android Auto guard:
+                            // Wireless dongles drop Bluetooth once 5GHz Wi-Fi Android Auto starts.
+                            // If Car Mode is still active, keep recording until Android Auto exits!
+                            if (allowAndroidAuto) {
+                                UiModeManager umm = (UiModeManager) context.getSystemService(Context.UI_MODE_SERVICE);
+                                if (umm != null && umm.getCurrentModeType() == Configuration.UI_MODE_TYPE_CAR) {
+                                    return;
+                                }
+                            }
                             stopService(context);
                         }
                         return;

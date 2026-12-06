@@ -119,10 +119,23 @@
               <span class="metric-lbl">ინსპექტირება</span>
               <span class="metric-val" id="metricInspVal" style="color:var(--green-text);">—</span>
             </button>
-            <button type="button" class="metric-cell" onclick="window.GP_APP.switchTab('fuel')" title="წვისა და სადგურების ტაბზე გადასვლა">
+            <button type="button" class="metric-cell" onclick="window.GP_APP.toggleConsDrawer()" title="საშუალო / ნორმა წვის რედაქტირება">
               <span class="metric-lbl" id="metricFuelLbl">საშ. წვა</span>
               <span class="metric-val" id="metricFuelVal" style="color:var(--text);">—</span>
             </button>
+          </div>
+
+          <!-- Compact Inline Consumption Editor Drawer -->
+          <div id="consEditDrawer" class="metric-dl-drawer" style="display:none; border-top:1px solid var(--hairline);">
+            <div style="font-size:calc(11.5px * var(--fs)); font-weight:700; color:var(--muted); margin-bottom:7px;" id="consDrawerLbl">შენი მანქანის საბაზისო წვა (ლ/100კმ)</div>
+            <div class="row" style="gap:6px;">
+              <input type="number" id="consBaseInput" step="0.1" min="0.5" max="50" inputmode="decimal" placeholder="მაგ: 9.5" />
+              <button type="button" class="btn btn-cyan btn-sm" style="white-space:nowrap; padding:10px 14px;" onclick="window.GP_APP.saveBaseConsumption()">შენახვა</button>
+              <button type="button" id="consResetBtn" class="btn btn-ghost btn-sm" style="display:none; white-space:nowrap; padding:10px 10px;" onclick="window.GP_APP.resetBaseConsumption()" title="ავტომატურზე დაბრუნება">ავტო</button>
+            </div>
+            <div style="font-size:calc(11px * var(--fs)); color:var(--muted); margin-top:6px; line-height:1.4;">
+              შენახვისას ავტომატურად აისახება პირველ გვერდზე, თრიპის ანალიზსა და ბენზინის კალკულატორში.
+            </div>
           </div>
 
           <button type="button" class="metric-expand-bar" onclick="window.GP_APP.toggleSection('dl')" aria-expanded="false" id="secHead-dl">
@@ -178,6 +191,8 @@
               <span id="gpsAccTxt">სიზუსტე: —</span>
               <span id="gpsNextOdo">ოდომეტრი გახდება: <strong>0</strong></span>
             </div>
+
+            <div id="gpsLiveAnalyticsBar" class="gps-live-strip" style="display:none;"></div>
 
             <div class="gps-btns" id="gpsBtnIdle">
               <button type="button" class="btn btn-green" onclick="window.GP_GPS.startTrip(false)">თრიპის დაწყება</button>
@@ -352,9 +367,12 @@
               </div>
               <div class="field">
                 <label id="calcConsLbl">შენი წვა (ლ/100კმ)</label>
-                <input type="number" id="calcConsVal" value="8.0" min="0.5" step="0.1" inputmode="decimal"
-                  oninput="window.GP_APP.onConsInputChange(this.value)"
-                  style="font-size:calc(17px * var(--fs)); font-weight:800; color:var(--green-text);" />
+                <div class="row" style="gap:5px;">
+                  <input type="number" id="calcConsVal" value="8.0" min="0.5" step="0.1" inputmode="decimal"
+                    oninput="window.GP_APP.onConsInputChange(this.value)"
+                    style="font-size:calc(17px * var(--fs)); font-weight:800; color:var(--green-text); min-width:0;" />
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:10px 9px; white-space:nowrap; font-size:11.5px;" onclick="window.GP_APP.saveBaseConsumption(true)" title="შენახვა მანქანის პროფილში">შენახვა</button>
+                </div>
               </div>
             </div>
 

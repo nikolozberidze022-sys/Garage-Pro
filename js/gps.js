@@ -11,6 +11,115 @@ window.GP_GPS = (function () {
   let currentSpeedKmh = 0;
   let currentAccuracyM = null;
   let nativePollInterval = null;
+  let openTripId = null;
+
+  /* ==================== SMART TRIP ANALYTICS ENGINE ==================== */
+  function computeTripAnalytics(tr, car) {
+    const app = window.GP_APP;
+    const eng = car && window.GP_DATA && window.GP_DATA.ENGINE_TYPES[car.engineType]
+      ? window.GP_DATA.ENGINE_TYPES[car.engineType]
+      : { short: 'ბენზინი', isEv: false, unitLabel: 'ლ/100კმ', normKm: [8, 10] };
+
+    const km = Math.max(0, Number(tr.km !== undefined ? tr.km : (Number(tr.meters || 0) / 1000)));
+    const activeMs = Number(tr.activeMs || 0);
+    const trafficMs = Math.min(activeMs || Infinity, Math.max(0, Number(tr.trafficMs || 0)));
+    const durMin = activeMs > 0
+      ? Math.max(1, Math.round(activeMs / 60000))
+      : Math.max(1, Number(tr.durMin || 1));
+
+    const hasTelemetry = activeMs > 0 || tr.trafficPct !== undefined || tr.maxSpeedKmh !== undefined;
+    const trafficPct = activeMs > 0
+      ? Math.min(100, Math.max(0, Math.round((trafficMs / activeMs) * 100)))
+      : (typeof tr.trafficPct === 'number' ? tr.trafficPct : null);
+    const trafficMin = activeMs > 0
+      ? Math.round(trafficMs / 60000)
+      : (trafficPct !== null ? Math.round((durMin * trafficPct) / 100) : 0);
+    const freePct = trafficPct !== null ? Math.max(0, 100 - trafficPct) : 100;
+
+    const avgSpeed = durMin > 0 ? Math.round(km / (durMin / 60)) : 0;
+    const maxSpeed = Math.max(avgSpeed, Math.round(Number(tr.maxSpeedKmh || 0)));
+    const hardAccel = Math.max(0, Math.round(Number(tr.hardAccelCount || 0)));
+    const hardBrake = Math.max(0, Math.round(Number(tr.hardBrakeCount || 0)));
+
+    // Official Driving Style Score (0-100)
+    const kmNorm = Math.max(1, km);
+    const eventsPer10Km = ((hardAccel * 1.15) + (hardBrake * 1.0)) / kmNorm * 10;
+    const speedPenalty = maxSpeed > 130 ? Math.min(18, Math.round((maxSpeed - 130) * 0.5)) : 0;
+    const score = Math.max(15, Math.min(100, Math.round(100 - (eventsPer10Km * 9) - speedPenalty)));
+
+    let styleLabel = 'ეკონომიური';
+    let styleBadge = 'badge-ok';
+    let styleFactor = 0.94;
+    if (score >= 85) {
+      styleLabel = 'ეკონომიური';
+      styleBadge = 'badge-ok';
+      styleFactor = 0.94;
+    } else if (score >= 65) {
+      styleLabel = 'დაბალანსებული';
+      styleBadge = 'badge-info';
+      styleFactor = 1.0;
+    } else if (score >= 45) {
+      styleLabel = 'დინამიკური';
+      styleBadge = 'badge-warn';
+      styleFactor = 1.11;
+    } else {
+      styleLabel = 'ინტენსიური';
+      styleBadge = 'badge-red';
+      styleFactor = 1.21;
+    }
+
+    // Dynamic Estimated Fuel Consumption synced directly to Page 1 saved baseline!
+    const baseCons = (app && typeof app.getEffectiveBaseConsumption === 'function' && car)
+      ? app.getEffectiveBaseConsumption(car).value
+      : Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1));
+
+    const tFrac = (trafficPct !== null ? trafficPct : 20) / 100;
+    const isHybridOrEv = !!(eng.isEv || (car && (car.engineType === 'hybrid' || car.engineType === 'phev')));
+    // Traffic multiplier: hybrids/EVs stay efficient in slow traffic; ICE burns idle + stop-go fuel
+    const trafficMult = isHybridOrEv
+      ? (0.94 + tFrac * 0.16)
+      : (0.88 + tFrac * 0.44);
+
+    // Speed efficiency factor (smooth 65-95 km/h cruise is optimal; >115 km/h aero drag rises)
+    let speedMult = 1.0;
+    if (avgSpeed >= 62 && avgSpeed <= 96 && tFrac < 0.2) speedMult = 0.89;
+    else if (avgSpeed > 110) speedMult = 1.12;
+
+    const estRate = Math.max(0.5, Number((baseCons * trafficMult * styleFactor * speedMult).toFixed(1)));
+    const estQty = Number(((km / 100) * estRate).toFixed(2));
+    const unitPrice = (window.GP_PRICES && typeof window.GP_PRICES.getReferenceUnitPrice === 'function')
+      ? window.GP_PRICES.getReferenceUnitPrice(car)
+      : (eng.isEv ? 0.55 : 4.05);
+    const estGel = Number((estQty * unitPrice).toFixed(2));
+
+    return {
+      hasTelemetry,
+      km,
+      durMin,
+      trafficPct,
+      trafficMin,
+      freePct,
+      avgSpeed,
+      maxSpeed,
+      hardAccel,
+      hardBrake,
+      score,
+      styleLabel,
+      styleBadge,
+      baseCons,
+      estRate,
+      estQty,
+      estGel,
+      isEv: !!eng.isEv,
+      qtyUnit: eng.isEv ? 'კვტ' : 'ლ',
+      rateUnit: eng.isEv ? 'კვტ/100' : 'ლ/100'
+    };
+  }
+
+  function toggleTripDetail(id) {
+    openTripId = (openTripId === id) ? null : id;
+    renderUi();
+  }
 
   function hasNativeBridge() {
     try {
@@ -130,6 +239,10 @@ window.GP_GPS = (function () {
         const isoDate = endDate.getFullYear() + '-' + String(endDate.getMonth() + 1).padStart(2, '0') + '-' + String(endDate.getDate()).padStart(2, '0');
         const hhmm = endDate.toTimeString().slice(0, 5);
 
+        const aMs = Number(tr.activeMs || 0);
+        const tMs = Number(tr.trafficMs || 0);
+        const tPct = aMs > 0 ? Math.min(100, Math.max(0, Math.round((tMs / aMs) * 100))) : 0;
+
         targetCar.tripLogs = targetCar.tripLogs || [];
         targetCar.tripLogs.unshift({
           id: window.GP_UTILS.makeId('tr_auto'),
@@ -138,6 +251,12 @@ window.GP_GPS = (function () {
           mi: Number(mi.toFixed(2)),
           km: Number(km.toFixed(2)),
           durMin: Math.max(1, Number(tr.durMin || 1)),
+          activeMs: aMs,
+          trafficMs: tMs,
+          trafficPct: tPct,
+          maxSpeedKmh: Math.round(Number(tr.maxSpeedKmh || 0)),
+          hardAccelCount: Math.round(Number(tr.hardAccelCount || 0)),
+          hardBrakeCount: Math.round(Number(tr.hardBrakeCount || 0)),
           newOdo: targetCar.odometer,
           auto: true,
           trigger: tr.triggerName || 'Auto'
@@ -322,7 +441,16 @@ window.GP_GPS = (function () {
           vehicleId: car.id,
           startedAt: Date.now(),
           meters: 0,
-          points: 0
+          points: 0,
+          hasStartedMoving: false,
+          lastSampleAt: 0,
+          activeMs: 0,
+          trafficMs: 0,
+          maxSpeedKmh: 0,
+          prevSpeedKmh: -1,
+          prevSpeedAt: 0,
+          hardAccelCount: 0,
+          hardBrakeCount: 0
         };
       }
     }
@@ -381,10 +509,48 @@ window.GP_GPS = (function () {
         currentSpeedKmh = Math.round(impliedKmh);
       }
       lastAcceptedPos = { lat: latitude, lon: longitude, ts };
-      app.persist();
     } else if (distM < minStep && (typeof speed !== 'number' || isNaN(speed) || speed < 1.0)) {
       currentSpeedKmh = 0;
     }
+
+    // Track traffic (0-10 km/h) & driving smoothness only after the vehicle actually starts moving
+    const tr = app.state.activeTrip;
+    if (!tr.hasStartedMoving && (currentSpeedKmh >= 8 || tr.meters >= 40)) {
+      tr.hasStartedMoving = true;
+      tr.lastSampleAt = ts;
+      tr.prevSpeedKmh = currentSpeedKmh;
+      tr.prevSpeedAt = ts;
+    }
+    if (tr.hasStartedMoving) {
+      const dtMs = Math.min(15000, Math.max(0, ts - (tr.lastSampleAt || ts)));
+      if (dtMs > 0) {
+        tr.activeMs = (tr.activeMs || 0) + dtMs;
+        if (currentSpeedKmh <= 10) {
+          tr.trafficMs = (tr.trafficMs || 0) + dtMs;
+        }
+        tr.lastSampleAt = ts;
+      }
+      if (currentSpeedKmh > (tr.maxSpeedKmh || 0) && currentSpeedKmh <= 240) {
+        tr.maxSpeedKmh = currentSpeedKmh;
+      }
+      if (typeof tr.prevSpeedKmh === 'number' && tr.prevSpeedKmh >= 0 && tr.prevSpeedAt > 0) {
+        const spDt = (ts - tr.prevSpeedAt) / 1000;
+        if (spDt >= 0.8 && spDt <= 6.0) {
+          const accelMs2 = ((currentSpeedKmh - tr.prevSpeedKmh) / 3.6) / spDt;
+          if (accelMs2 >= 2.6 && currentSpeedKmh >= 20) tr.hardAccelCount = (tr.hardAccelCount || 0) + 1;
+          else if (accelMs2 <= -3.0 && tr.prevSpeedKmh >= 22) tr.hardBrakeCount = (tr.hardBrakeCount || 0) + 1;
+          tr.prevSpeedKmh = currentSpeedKmh;
+          tr.prevSpeedAt = ts;
+        } else if (spDt > 6.0) {
+          tr.prevSpeedKmh = currentSpeedKmh;
+          tr.prevSpeedAt = ts;
+        }
+      } else {
+        tr.prevSpeedKmh = currentSpeedKmh;
+        tr.prevSpeedAt = ts;
+      }
+    }
+    app.persist();
 
     renderUi();
   }
@@ -438,7 +604,10 @@ window.GP_GPS = (function () {
     const meters = Number(trip.meters || 0);
     const km = meters / 1000;
     const mi = km / window.GP_DATA.MI_TO_KM;
-    const durMin = Math.max(1, Math.round((Date.now() - (trip.startedAt || Date.now())) / 60000));
+    const effectiveMs = Number(trip.activeMs || 0) > 0 ? Number(trip.activeMs) : Math.max(60000, Date.now() - (trip.startedAt || Date.now()));
+    const durMin = Math.max(1, Math.round(effectiveMs / 60000));
+    const trafficMs = Number(trip.trafficMs || 0);
+    const trafficPct = effectiveMs > 0 ? Math.min(100, Math.max(0, Math.round((trafficMs / effectiveMs) * 100))) : 0;
 
     if (targetCar && km >= 0.08) {
       const deltaInUnit = targetCar.unit === 'mi' ? mi : km;
@@ -455,6 +624,12 @@ window.GP_GPS = (function () {
         mi: Number(mi.toFixed(2)),
         km: Number(km.toFixed(2)),
         durMin: durMin,
+        activeMs: effectiveMs,
+        trafficMs: trafficMs,
+        trafficPct: trafficPct,
+        maxSpeedKmh: Math.round(Number(trip.maxSpeedKmh || 0)),
+        hardAccelCount: Math.round(Number(trip.hardAccelCount || 0)),
+        hardBrakeCount: Math.round(Number(trip.hardBrakeCount || 0)),
         newOdo: targetCar.odometer
       });
       if (targetCar.tripLogs.length > 60) targetCar.tripLogs = targetCar.tripLogs.slice(0, 60);
@@ -638,26 +813,87 @@ window.GP_GPS = (function () {
         : 'ჩართე დაძვრამდე — დასრულებისას გავლილი მანძილი ავტომატურად დაემატება ოდომეტრს.';
     }
 
+    const liveStrip = document.getElementById('gpsLiveAnalyticsBar');
+    if (liveStrip) {
+      if (watching && trip) {
+        const liveAn = computeTripAnalytics(Object.assign({ km: km }, trip), targetCar);
+        const trTxt = liveAn.trafficPct !== null ? (liveAn.trafficPct + '% საცობი') : 'მოძრაობა დაიწყება დაძვრისას';
+        liveStrip.style.display = 'flex';
+        liveStrip.innerHTML = `
+          <span>${liveAn.durMin} წთ • <strong>${trTxt}</strong></span>
+          <span style="color:var(--accent-text);font-weight:700;">≈ ${liveAn.estRate} ${liveAn.rateUnit}</span>
+        `;
+      } else {
+        liveStrip.style.display = 'none';
+      }
+    }
+
     const trips = car.tripLogs || [];
     document.getElementById('tripCountLbl').textContent = trips.length + ' თრიპი';
     const logEl = document.getElementById('tripLogList');
     if (trips.length === 0) {
       logEl.innerHTML = '<div class="empty-msg" style="padding:6px 0;">GPS თრიპები ჯერ არ ჩაწერილა</div>';
     } else {
-      logEl.innerHTML = trips.slice(0, 6).map(tr => {
+      logEl.innerHTML = trips.slice(0, 10).map(tr => {
+        const an = computeTripAnalytics(tr, car);
+        const isOpen = openTripId === tr.id;
         const primary = car.unit === 'mi'
-          ? ('+' + Number(tr.mi).toFixed(2) + ' mi <span style="color:var(--muted);font-weight:600;">(' + Number(tr.km).toFixed(1) + ' კმ)</span>')
-          : ('+' + Number(tr.km).toFixed(2) + ' კმ <span style="color:var(--muted);font-weight:600;">(' + Number(tr.mi).toFixed(1) + ' mi)</span>');
-        const autoTag = tr.auto ? ' <span class="badge badge-ok" style="padding:1px 6px;font-size:10px;">AUTO</span>' : '';
+          ? ('+' + Number(tr.mi).toFixed(2) + ' mi <span style="color:var(--muted);font-weight:600;font-size:11.5px;">(' + Number(tr.km).toFixed(1) + ' კმ)</span>')
+          : ('+' + Number(tr.km).toFixed(2) + ' კმ');
+        const autoTag = tr.auto ? ' <span class="badge badge-ok" style="padding:1px 5px;font-size:9.5px;">AUTO</span>' : '';
+        const trafChip = an.trafficPct !== null ? (' • ' + an.trafficPct + '% საცობი') : '';
+        const chev = isOpen ? IC.chevUp(14) : IC.chevDown(14);
+
         return `
-          <div class="list-item" style="padding:7px 0;">
-            <div>
-              <div class="list-main">${primary}${autoTag}</div>
-              <div class="list-sub">${window.GP_UTILS.esc(tr.date)} ${window.GP_UTILS.esc(tr.time || '')} • ${tr.durMin || 1} წთ • ოდო: ${window.GP_UTILS.fmtInt(tr.newOdo)} ${uShort}</div>
-            </div>
-            <div class="list-right">
-              <button type="button" class="btn btn-danger btn-sm" onclick="window.GP_GPS.deleteTripLog('${window.GP_UTILS.esc(tr.id)}')" aria-label="წაშლა">${IC.x(13)}</button>
-            </div>
+          <div class="trip-acc ${isOpen ? 'open' : ''}">
+            <button type="button" class="trip-acc-head" onclick="window.GP_GPS.toggleTripDetail('${window.GP_UTILS.esc(tr.id)}')">
+              <div style="min-width:0; text-align:left;">
+                <div class="list-main">${primary}${autoTag}</div>
+                <div class="list-sub">${window.GP_UTILS.esc(tr.date)} ${window.GP_UTILS.esc(tr.time || '')} • ${an.durMin} წთ${trafChip}</div>
+              </div>
+              <div class="row" style="gap:6px; flex-shrink:0;">
+                <span class="badge ${an.styleBadge}" style="font-size:10px; padding:2px 7px;">${an.styleLabel}</span>
+                <span style="color:var(--muted); display:inline-flex;">${chev}</span>
+              </div>
+            </button>
+            ${isOpen ? `
+              <div class="trip-acc-body">
+                <div class="trip-grp">
+                  <div class="trip-grp-head">
+                    <span>მოძრაობა და საცობი (0–10 კმ/სთ)</span>
+                    <strong>${an.trafficPct !== null ? (an.trafficPct + '% (' + an.trafficMin + ' წთ)') : '—'}</strong>
+                  </div>
+                  ${an.trafficPct !== null ? `
+                    <div class="trip-traffic-bar" title="თავისუფალი ${an.freePct}% • საცობი ${an.trafficPct}%">
+                      <div class="trip-traffic-free" style="width:${an.freePct}%;"></div>
+                      <div class="trip-traffic-jam" style="width:${an.trafficPct}%;"></div>
+                    </div>
+                  ` : ''}
+                  <div class="trip-mini-grid">
+                    <div class="trip-mini-cell"><span>საშ. სიჩქარე</span><strong>${an.avgSpeed} კმ/სთ</strong></div>
+                    <div class="trip-mini-cell"><span>მაქს. სიჩქარე</span><strong>${an.maxSpeed > 0 ? an.maxSpeed + ' კმ/სთ' : '—'}</strong></div>
+                    <div class="trip-mini-cell"><span>ოდომეტრი</span><strong>${window.GP_UTILS.fmtInt(tr.newOdo)} ${uShort}</strong></div>
+                  </div>
+                </div>
+
+                <div class="trip-grp">
+                  <div class="trip-grp-head">
+                    <span>სავარაუდო წვა (საბაზისო: ${an.baseCons.toFixed(1)})</span>
+                    <strong style="color:var(--green-text);">≈ ${an.estGel.toFixed(2)} ₾</strong>
+                  </div>
+                  <div class="trip-mini-grid">
+                    <div class="trip-mini-cell"><span>წვა</span><strong>≈ ${an.estRate} ${an.rateUnit}</strong></div>
+                    <div class="trip-mini-cell"><span>დაიხარჯა</span><strong>≈ ${an.estQty.toFixed(2)} ${an.qtyUnit}</strong></div>
+                    <div class="trip-mini-cell"><span>სტილის ქულა</span><strong>${an.score} / 100</strong></div>
+                  </div>
+                </div>
+
+                <div class="trip-style-row">
+                  <span style="font-size:11px; color:var(--muted);">მკვეთრი აჩქარება: <strong style="color:var(--text-soft);">${an.hardAccel}</strong> • მუხრუჭი: <strong style="color:var(--text-soft);">${an.hardBrake}</strong></span>
+                  <button type="button" class="btn btn-danger btn-sm" style="padding:4px 8px;" onclick="window.GP_GPS.deleteTripLog('${window.GP_UTILS.esc(tr.id)}')" aria-label="წაშლა">${IC.trash(12)}</button>
+                </div>
+              </div>
+            ` : ''}
           </div>
         `;
       }).join('');
@@ -671,6 +907,8 @@ window.GP_GPS = (function () {
     cancelTrip,
     stopWatchOnly,
     deleteTripLog,
+    toggleTripDetail,
+    computeTripAnalytics,
     syncNativeTrips,
     pushNativeAutoConfig,
     toggleAutoGpsEnabled,
