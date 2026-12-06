@@ -1,6 +1,6 @@
 {
-  "version": "1.0.13",
-  "versionCode": 113,
+  "version": "1.0.14",
+  "versionCode": 114,
   "apkUrl": "https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk",
-  "notes": "განახლებული GPS კოკპიტი, სერვის-რუკა (HUD) და გამარტივებული მენიუ"
+  "notes": "ძრავზე მორგებული დეტალების კატალოგი (სავალი, მუხრუჭი, EV/ჰიბრიდი), GPS კოკპიტი და სერვის-რუკა"
 }
