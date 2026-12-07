@@ -1,6 +1,6 @@
 {
-  "version": "1.0.14",
-  "versionCode": 114,
+  "version": "1.0.15",
+  "versionCode": 115,
   "apkUrl": "https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk",
-  "notes": "ძრავზე მორგებული დეტალების კატალოგი (სავალი, მუხრუჭი, EV/ჰიბრიდი), GPS კოკპიტი და სერვის-რუკა"
+  "notes": "ზუსტი საცობი (0–7 კმ/სთ) და რეალური წვა, განახლების ნოტიფიკაცია და აპშიდა ინსტალერი"
 }
