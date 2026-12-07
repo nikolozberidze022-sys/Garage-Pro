@@ -238,9 +238,7 @@
         </a>
       </div>
 
-      <div class="cta-note" id="ctaNote">
-        Android-ზე განახლებები მოვა ნოტიფიკაციით და დაყენდება 1 კლიკით — მონაცემები უცვლელად ინახება ტელეფონში.
-      </div>
+      <div class="cta-note" id="ctaNote" style="display:none;"></div>
     </section>
 
     <!-- iPhone Install Mini-Guide (auto-shown on iOS) -->
@@ -302,7 +300,9 @@
       andBtn.className = 'btn btn-secondary';
       wrap.insertBefore(iosBtn, andBtn);
       document.getElementById('iosGuideCard').classList.add('show');
-      document.getElementById('ctaNote').textContent = 'iPhone-ზე აპი მუშაობს Safari-დან Home Screen-ზე დამატებით — ავტომატურად ნახლდება და არ საჭიროებს App Store-ს.';
+      const noteEl = document.getElementById('ctaNote');
+      noteEl.style.display = 'block';
+      noteEl.textContent = 'iPhone-ზე აპი მუშაობს Safari-დან Home Screen-ზე დამატებით — ავტომატურად ნახლდება და არ საჭიროებს App Store-ს.';
     }
 
     function startAndroidDownload(e) {
