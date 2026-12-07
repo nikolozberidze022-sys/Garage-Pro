@@ -17,7 +17,9 @@ import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import java.util.Locale;
@@ -36,7 +38,11 @@ public class AutoTripService extends Service implements LocationListener {
     private static final int NOTIF_ID = 7021;
     private static final int DONE_NOTIF_ID = 7022;
 
+    private static final float TRAFFIC_MAX_KMH = 7.0f;
+    private static final float IDLE_MAX_KMH = 5.0f;
+
     private LocationManager locationManager;
+    private final Handler tickerHandler = new Handler(Looper.getMainLooper());
     private boolean isRunning = false;
     private String vehicleId = "";
     private String carName = "Garage PRO";
@@ -48,13 +54,51 @@ public class AutoTripService extends Service implements LocationListener {
     private Location lastAccepted = null;
     private boolean hasStartedMoving = false;
     private long lastSampleAt = 0L;
+    private long lastLocationAt = 0L;
     private long activeMs = 0L;
     private long trafficMs = 0L;
+    private long idleMs = 0L;
+    private int stopCount = 0;
+    private boolean wasInStop = false;
     private float maxSpeedKmh = 0f;
     private float prevSpeedKmh = -1f;
     private long prevSpeedAt = 0L;
     private int hardAccelCount = 0;
     private int hardBrakeCount = 0;
+
+    private final Runnable trafficTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (!isRunning) return;
+            long now = System.currentTimeMillis();
+            if (hasStartedMoving) {
+                // If GPS hasn't moved/updated for >4.5s, vehicle is stationary in traffic/light
+                float effSpeed = (now - lastLocationAt > 4500L) ? 0f : currentSpeedKmh;
+                if (now - lastLocationAt > 4500L) {
+                    currentSpeedKmh = 0f;
+                }
+                long dtMs = Math.min(5000L, Math.max(0L, now - lastSampleAt));
+                if (dtMs > 0L) {
+                    activeMs += dtMs;
+                    if (effSpeed <= TRAFFIC_MAX_KMH) {
+                        trafficMs += dtMs;
+                    }
+                    if (effSpeed <= IDLE_MAX_KMH) {
+                        idleMs += dtMs;
+                        if (!wasInStop) {
+                            wasInStop = true;
+                            stopCount++;
+                        }
+                    } else if (effSpeed >= 14.0f) {
+                        wasInStop = false;
+                    }
+                    lastSampleAt = now;
+                }
+                saveLiveState(true);
+            }
+            tickerHandler.postDelayed(this, 2000L);
+        }
+    };
 
     @Override
     public void onCreate() {
@@ -95,8 +139,12 @@ public class AutoTripService extends Service implements LocationListener {
             lastAccepted = null;
             hasStartedMoving = false;
             lastSampleAt = 0L;
+            lastLocationAt = startedAt;
             activeMs = 0L;
             trafficMs = 0L;
+            idleMs = 0L;
+            stopCount = 0;
+            wasInStop = false;
             maxSpeedKmh = 0f;
             prevSpeedKmh = -1f;
             prevSpeedAt = 0L;
@@ -118,6 +166,8 @@ public class AutoTripService extends Service implements LocationListener {
             }
 
             startGpsUpdates();
+            tickerHandler.removeCallbacks(trafficTicker);
+            tickerHandler.postDelayed(trafficTicker, 2000L);
             saveLiveState(true);
         }
         return START_STICKY;
@@ -128,9 +178,10 @@ public class AutoTripService extends Service implements LocationListener {
         if (locationManager == null) return;
         try {
             if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000L, 5f, this);
+                // minDistance = 0f so stationary/slow traffic fixes keep streaming accurately!
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000L, 0f, this);
             } else if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000L, 10f, this);
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000L, 0f, this);
             }
         } catch (Exception ignored) {}
     }
@@ -148,6 +199,7 @@ public class AutoTripService extends Service implements LocationListener {
         }
 
         long now = System.currentTimeMillis();
+        lastLocationAt = now;
         if (lastAccepted == null) {
             lastAccepted = loc;
             if (currentSpeedKmh >= 8.0f) {
@@ -186,11 +238,20 @@ public class AutoTripService extends Service implements LocationListener {
         }
 
         if (hasStartedMoving) {
-            long dtMs = Math.min(15000L, Math.max(0L, now - lastSampleAt));
+            long dtMs = Math.min(5000L, Math.max(0L, now - lastSampleAt));
             if (dtMs > 0L) {
                 activeMs += dtMs;
-                if (currentSpeedKmh <= 10.0f) {
+                if (currentSpeedKmh <= TRAFFIC_MAX_KMH) {
                     trafficMs += dtMs;
+                }
+                if (currentSpeedKmh <= IDLE_MAX_KMH) {
+                    idleMs += dtMs;
+                    if (!wasInStop) {
+                        wasInStop = true;
+                        stopCount++;
+                    }
+                } else if (currentSpeedKmh >= 14.0f) {
+                    wasInStop = false;
                 }
                 lastSampleAt = now;
             }
@@ -222,6 +283,7 @@ public class AutoTripService extends Service implements LocationListener {
     }
 
     private void finishTrip(boolean saveTrip) {
+        tickerHandler.removeCallbacks(trafficTicker);
         if (locationManager != null) {
             try { locationManager.removeUpdates(this); } catch (Exception ignored) {}
         }
@@ -241,6 +303,8 @@ public class AutoTripService extends Service implements LocationListener {
                 item.put("durMin", durMin);
                 item.put("activeMs", effectiveMs);
                 item.put("trafficMs", trafficMs);
+                item.put("idleMs", idleMs);
+                item.put("stopCount", stopCount);
                 item.put("maxSpeedKmh", Math.round(maxSpeedKmh));
                 item.put("hardAccelCount", hardAccelCount);
                 item.put("hardBrakeCount", hardBrakeCount);
@@ -269,6 +333,8 @@ public class AutoTripService extends Service implements LocationListener {
             obj.put("startedAt", startedAt);
             obj.put("activeMs", activeMs);
             obj.put("trafficMs", trafficMs);
+            obj.put("idleMs", idleMs);
+            obj.put("stopCount", stopCount);
             obj.put("maxSpeedKmh", Math.round(maxSpeedKmh));
             obj.put("hardAccelCount", hardAccelCount);
             obj.put("hardBrakeCount", hardBrakeCount);
@@ -340,6 +406,7 @@ public class AutoTripService extends Service implements LocationListener {
 
     @Override
     public void onDestroy() {
+        tickerHandler.removeCallbacks(trafficTicker);
         if (locationManager != null) {
             try { locationManager.removeUpdates(this); } catch (Exception ignored) {}
         }

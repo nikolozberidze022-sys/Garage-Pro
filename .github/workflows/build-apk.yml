@@ -116,6 +116,8 @@ jobs:
               <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
               <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
           """
           if "FOREGROUND_SERVICE_LOCATION" not in mtxt:
               mtxt = mtxt.replace("</manifest>", perms + "</manifest>")
@@ -132,6 +134,14 @@ jobs:
                           <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
                           <action android:name="android.app.action.ENTER_CAR_MODE" />
                           <action android:name="android.app.action.EXIT_CAR_MODE" />
+                      </intent-filter>
+                  </receiver>
+                  <receiver
+                      android:name=".UpdateCheckReceiver"
+                      android:exported="false">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="com.garagepro.app.ACTION_CHECK_UPDATE" />
                       </intent-filter>
                   </receiver>
           """
@@ -212,7 +222,7 @@ jobs:
           d["versionCode"] = int(os.environ["APP_VCODE"])
           d["version"] = os.environ["APP_VNAME"]
           d["apkUrl"] = "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk"
-          d["notes"] = "ძრავზე მორგებული დეტალების კატალოგი (სავალი, მუხრუჭი, EV/ჰიბრიდი), GPS კოკპიტი და სერვის-რუკა"
+          d["notes"] = "ზუსტი საცობი (0–7 კმ/სთ) და რეალური წვა, განახლების ნოტიფიკაცია და აპშიდა ინსტალერი"
           with open(p, "w", encoding="utf-8") as f:
               json.dump(d, f, ensure_ascii=False, indent=2)
               f.write("\n")

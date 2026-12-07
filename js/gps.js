@@ -14,7 +14,19 @@ window.GP_GPS = (function () {
   let openTripId = null;
   let showAllTrips = false;
 
-  /* ==================== SMART TRIP ANALYTICS ENGINE ==================== */
+  /* ==================== SMART TRIP ANALYTICS ENGINE (ECU PHYSICS MODEL) ==================== */
+  const TRAFFIC_MAX_KMH = 7;
+  const IDLE_MAX_KMH = 5;
+
+  function parseEngineLiters(car) {
+    if (!car || !car.engineVol) return 2.0;
+    const m = String(car.engineVol).match(/(\d+(?:\.\d+)?)/);
+    if (!m) return 2.0;
+    const val = parseFloat(m[1]);
+    if (isNaN(val) || val < 0.6 || val > 8.0) return 2.0;
+    return val;
+  }
+
   function computeTripAnalytics(tr, car) {
     const app = window.GP_APP;
     const eng = car && window.GP_DATA && window.GP_DATA.ENGINE_TYPES[car.engineType]
@@ -24,9 +36,11 @@ window.GP_GPS = (function () {
     const km = Math.max(0, Number(tr.km !== undefined ? tr.km : (Number(tr.meters || 0) / 1000)));
     const activeMs = Number(tr.activeMs || 0);
     const trafficMs = Math.min(activeMs || Infinity, Math.max(0, Number(tr.trafficMs || 0)));
+    const idleMs = Math.min(trafficMs || Infinity, Math.max(0, Number(tr.idleMs !== undefined ? tr.idleMs : Math.round(trafficMs * 0.72))));
     const durMin = activeMs > 0
       ? Math.max(1, Math.round(activeMs / 60000))
       : Math.max(1, Number(tr.durMin || 1));
+    const durHours = activeMs > 0 ? (activeMs / 3600000) : (durMin / 60);
 
     const hasTelemetry = activeMs > 0 || tr.trafficPct !== undefined || tr.maxSpeedKmh !== undefined;
     const trafficPct = activeMs > 0
@@ -37,10 +51,12 @@ window.GP_GPS = (function () {
       : (trafficPct !== null ? Math.round((durMin * trafficPct) / 100) : 0);
     const freePct = trafficPct !== null ? Math.max(0, 100 - trafficPct) : 100;
 
-    const avgSpeed = durMin > 0 ? Math.round(km / (durMin / 60)) : 0;
+    const avgSpeedExact = durHours > 0 ? (km / durHours) : 0;
+    const avgSpeed = Math.round(avgSpeedExact);
     const maxSpeed = Math.max(avgSpeed, Math.round(Number(tr.maxSpeedKmh || 0)));
     const hardAccel = Math.max(0, Math.round(Number(tr.hardAccelCount || 0)));
     const hardBrake = Math.max(0, Math.round(Number(tr.hardBrakeCount || 0)));
+    const stopCount = Math.max(0, Math.round(Number(tr.stopCount || 0)));
 
     // Official Driving Style Score (0-100)
     const kmNorm = Math.max(1, km);
@@ -62,32 +78,76 @@ window.GP_GPS = (function () {
     } else if (score >= 45) {
       styleLabel = 'დინამიკური';
       styleBadge = 'badge-warn';
-      styleFactor = 1.11;
+      styleFactor = 1.12;
     } else {
       styleLabel = 'ინტენსიური';
       styleBadge = 'badge-red';
-      styleFactor = 1.21;
+      styleFactor = 1.24;
     }
 
-    // Dynamic Estimated Fuel Consumption synced directly to Page 1 saved baseline!
+    // Physics-based ECU fuel estimation synced to Page 1 saved consumption + real idle/stop-go burn!
     const baseCons = (app && typeof app.getEffectiveBaseConsumption === 'function' && car)
       ? app.getEffectiveBaseConsumption(car).value
       : Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1));
 
     const tFrac = (trafficPct !== null ? trafficPct : 20) / 100;
-    const isHybridOrEv = !!(eng.isEv || (car && (car.engineType === 'hybrid' || car.engineType === 'phev')));
-    // Traffic multiplier: hybrids/EVs stay efficient in slow traffic; ICE burns idle + stop-go fuel
-    const trafficMult = isHybridOrEv
-      ? (0.94 + tFrac * 0.16)
-      : (0.88 + tFrac * 0.44);
+    const isEv = !!eng.isEv;
+    const isHybrid = !!(car && (car.engineType === 'hybrid' || car.engineType === 'phev'));
+    const isDiesel = !!(car && car.engineType === 'diesel');
+    const engineL = parseEngineLiters(car);
 
-    // Speed efficiency factor (smooth 65-95 km/h cruise is optimal; >115 km/h aero drag rises)
-    let speedMult = 1.0;
-    if (avgSpeed >= 62 && avgSpeed <= 96 && tFrac < 0.2) speedMult = 0.89;
-    else if (avgSpeed > 110) speedMult = 1.12;
+    let estRate = baseCons;
+    let estQty = (km / 100) * baseCons;
 
-    const estRate = Math.max(0.5, Number((baseCons * trafficMult * styleFactor * speedMult).toFixed(1)));
-    const estQty = Number(((km / 100) * estRate).toFixed(2));
+    if (km >= 0.15) {
+      const trafficHours = activeMs > 0 ? (trafficMs / 3600000) : (durHours * tFrac);
+      if (isEv) {
+        // EVs sip minimal HVAC power at idle (~0.8 kW) and regen in slow city traffic
+        const hvacKwh = trafficHours * 0.85;
+        let spdM = 1.0;
+        if (avgSpeedExact > 100) spdM = 1 + Math.min(0.32, (avgSpeedExact - 100) * 0.0075);
+        else if (avgSpeedExact >= 28 && avgSpeedExact <= 65) spdM = 0.92;
+        const driveKwh = (km / 100) * (baseCons * 0.94 * spdM * styleFactor);
+        estQty = Math.max(0.05, hvacKwh + driveKwh);
+        estRate = Math.min(42, Math.max(8, (estQty / km) * 100));
+      } else if (isHybrid) {
+        // Hybrids turn off ICE at idle (minimal ~0.22 L/h average warmup/AC recharge)
+        const idleL = trafficHours * 0.22;
+        const lowSpdBoost = avgSpeedExact < 18 ? (1 + Math.min(0.24, (18 - avgSpeedExact) * 0.016)) : 1.0;
+        const highSpdBoost = avgSpeedExact > 105 ? (1 + Math.min(0.28, (avgSpeedExact - 105) * 0.0065)) : 1.0;
+        const driveL = (km / 100) * (baseCons * 0.92 * lowSpdBoost * highSpdBoost * styleFactor);
+        estQty = Math.max(0.02, idleL + driveL);
+        estRate = Math.min(18, Math.max(2.8, (estQty / km) * 100));
+      } else {
+        // ICE / Turbo / Diesel / LPG: real 2-component ECU model (Idle L/h + Moving/Stop-Go burn)
+        const baseIdleLph = Math.min(1.55, Math.max(0.75, 0.54 + (engineL * 0.23)));
+        const idleLph = isDiesel ? (baseIdleLph * 0.72) : baseIdleLph;
+        const idleL = trafficHours * idleLph;
+
+        // Moving fuel: unobstructed rolling cruise is ~76% of mixed city baseline
+        const movingBaseRate = baseCons * 0.76;
+        // Low average speed (1st-2nd gear stop-and-go) increases per-km burn sharply
+        let speedMult = 1.0;
+        if (avgSpeedExact > 0 && avgSpeedExact < 26) {
+          speedMult = 1 + Math.min(0.62, ((26 - avgSpeedExact) / 34));
+        } else if (avgSpeedExact >= 60 && avgSpeedExact <= 95 && tFrac < 0.14) {
+          speedMult = 0.88;
+        } else if (avgSpeedExact > 105) {
+          speedMult = 1 + Math.min(0.32, (avgSpeedExact - 105) * 0.006);
+        }
+
+        // Extra acceleration fuel per stop-and-go restart (estimated if older trip lacks stopCount)
+        const effStops = stopCount > 0 ? stopCount : Math.round(tFrac * km * 1.4);
+        const stopStartL = effStops * (0.014 * (0.75 + engineL * 0.18));
+
+        const driveL = (km / 100) * (movingBaseRate * speedMult * styleFactor) + stopStartL;
+        estQty = Math.max(0.02, idleL + driveL);
+        estRate = Math.min(28.0, Math.max(3.5, (estQty / km) * 100));
+      }
+    }
+
+    estRate = Number(estRate.toFixed(1));
+    estQty = Number(estQty.toFixed(2));
     const unitPrice = (window.GP_PRICES && typeof window.GP_PRICES.getReferenceUnitPrice === 'function')
       ? window.GP_PRICES.getReferenceUnitPrice(car)
       : (eng.isEv ? 0.55 : 4.05);
@@ -104,6 +164,7 @@ window.GP_GPS = (function () {
       maxSpeed,
       hardAccel,
       hardBrake,
+      stopCount,
       score,
       styleLabel,
       styleBadge,
@@ -111,9 +172,9 @@ window.GP_GPS = (function () {
       estRate,
       estQty,
       estGel,
-      isEv: !!eng.isEv,
-      qtyUnit: eng.isEv ? 'კვტ' : 'ლ',
-      rateUnit: eng.isEv ? 'კვტ/100' : 'ლ/100'
+      isEv,
+      qtyUnit: isEv ? 'კვტ' : 'ლ',
+      rateUnit: isEv ? 'კვტ/100' : 'ლ/100'
     };
   }
 
@@ -254,6 +315,8 @@ window.GP_GPS = (function () {
           durMin: Math.max(1, Number(tr.durMin || 1)),
           activeMs: aMs,
           trafficMs: tMs,
+          idleMs: Number(tr.idleMs || 0),
+          stopCount: Math.round(Number(tr.stopCount || 0)),
           trafficPct: tPct,
           maxSpeedKmh: Math.round(Number(tr.maxSpeedKmh || 0)),
           hardAccelCount: Math.round(Number(tr.hardAccelCount || 0)),
@@ -521,7 +584,27 @@ window.GP_GPS = (function () {
     );
 
     if (gpsTimerInterval) clearInterval(gpsTimerInterval);
-    gpsTimerInterval = setInterval(() => renderUi(), 1000);
+    gpsTimerInterval = setInterval(() => {
+      const tr = app.state.activeTrip;
+      if (tr && tr.hasStartedMoving) {
+        const now = Date.now();
+        const effSpeed = (now - (tr.lastLocationAt || now) > 4500) ? 0 : currentSpeedKmh;
+        if (now - (tr.lastLocationAt || now) > 4500) currentSpeedKmh = 0;
+        const dtMs = Math.min(5000, Math.max(0, now - (tr.lastSampleAt || now)));
+        if (dtMs > 0) {
+          tr.activeMs = (tr.activeMs || 0) + dtMs;
+          if (effSpeed <= TRAFFIC_MAX_KMH) tr.trafficMs = (tr.trafficMs || 0) + dtMs;
+          if (effSpeed <= IDLE_MAX_KMH) {
+            tr.idleMs = (tr.idleMs || 0) + dtMs;
+            if (!tr.wasInStop) { tr.wasInStop = true; tr.stopCount = (tr.stopCount || 0) + 1; }
+          } else if (effSpeed >= 14) {
+            tr.wasInStop = false;
+          }
+          tr.lastSampleAt = now;
+        }
+      }
+      renderUi();
+    }, 2000);
     renderUi();
     window.GP_UTILS.showToast('GPS თრიპი დაიწყო');
   }
@@ -565,8 +648,9 @@ window.GP_GPS = (function () {
       currentSpeedKmh = 0;
     }
 
-    // Track traffic (0-10 km/h) & driving smoothness only after the vehicle actually starts moving
+    // Track traffic (0-7 km/h) & stop-and-go cycles only after the vehicle actually starts moving
     const tr = app.state.activeTrip;
+    tr.lastLocationAt = ts;
     if (!tr.hasStartedMoving && (currentSpeedKmh >= 8 || tr.meters >= 40)) {
       tr.hasStartedMoving = true;
       tr.lastSampleAt = ts;
@@ -574,11 +658,17 @@ window.GP_GPS = (function () {
       tr.prevSpeedAt = ts;
     }
     if (tr.hasStartedMoving) {
-      const dtMs = Math.min(15000, Math.max(0, ts - (tr.lastSampleAt || ts)));
+      const dtMs = Math.min(5000, Math.max(0, ts - (tr.lastSampleAt || ts)));
       if (dtMs > 0) {
         tr.activeMs = (tr.activeMs || 0) + dtMs;
-        if (currentSpeedKmh <= 10) {
+        if (currentSpeedKmh <= TRAFFIC_MAX_KMH) {
           tr.trafficMs = (tr.trafficMs || 0) + dtMs;
+        }
+        if (currentSpeedKmh <= IDLE_MAX_KMH) {
+          tr.idleMs = (tr.idleMs || 0) + dtMs;
+          if (!tr.wasInStop) { tr.wasInStop = true; tr.stopCount = (tr.stopCount || 0) + 1; }
+        } else if (currentSpeedKmh >= 14) {
+          tr.wasInStop = false;
         }
         tr.lastSampleAt = ts;
       }
@@ -678,6 +768,8 @@ window.GP_GPS = (function () {
         durMin: durMin,
         activeMs: effectiveMs,
         trafficMs: trafficMs,
+        idleMs: Number(trip.idleMs || 0),
+        stopCount: Math.round(Number(trip.stopCount || 0)),
         trafficPct: trafficPct,
         maxSpeedKmh: Math.round(Number(trip.maxSpeedKmh || 0)),
         hardAccelCount: Math.round(Number(trip.hardAccelCount || 0)),
@@ -966,8 +1058,8 @@ window.GP_GPS = (function () {
 
                 <div class="trip-grp">
                   <div class="trip-grp-head">
-                    <span>მარშრუტის რიტმი (${an.durMin} წთ)</span>
-                    <strong style="color:${an.trafficPct >= 35 ? 'var(--amber-text)' : 'var(--green-text)'};">${an.trafficPct !== null ? ('საცობი ' + an.trafficPct + '% (' + an.trafficMin + ' წთ)') : '—'}</strong>
+                    <span>საცობი 0–7 კმ/სთ (${an.durMin} წთ)</span>
+                    <strong style="color:${an.trafficPct >= 35 ? 'var(--amber-text)' : 'var(--green-text)'};">${an.trafficPct !== null ? (an.trafficPct + '% (' + an.trafficMin + ' წთ)') : '—'}</strong>
                   </div>
                   ${an.trafficPct !== null ? `
                     <div class="trip-ribbon-bar" title="თავისუფალი ${an.freePct}% • საცობი ${an.trafficPct}%">

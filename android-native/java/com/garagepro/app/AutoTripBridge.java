@@ -11,13 +11,18 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,9 +38,22 @@ public class AutoTripBridge {
     private static final int REQ_PERMS = 4041;
 
     private final Activity activity;
+    private final WebView webView;
+    private volatile boolean isDownloadingApk = false;
+    private volatile File pendingInstallApk = null;
 
-    public AutoTripBridge(Activity activity) {
+    public AutoTripBridge(Activity activity, WebView webView) {
         this.activity = activity;
+        this.webView = webView;
+    }
+
+    private void evalJs(String js) {
+        if (webView == null) return;
+        activity.runOnUiThread(() -> {
+            try {
+                webView.evaluateJavascript(js, null);
+            } catch (Exception ignored) {}
+        });
     }
 
     @JavascriptInterface
@@ -143,6 +161,109 @@ public class AutoTripBridge {
         Intent i = new Intent(activity, AutoTripService.class);
         i.setAction(saveTrip ? AutoTripService.ACTION_STOP_SAVE : AutoTripService.ACTION_STOP_CANCEL);
         activity.startService(i);
+    }
+
+    @JavascriptInterface
+    public void downloadAndInstallApk(String apkUrl, String versionName) {
+        if (apkUrl == null || apkUrl.trim().isEmpty()) return;
+        if (isDownloadingApk) return;
+        isDownloadingApk = true;
+        evalJs("if(window.GP_UPDATER&&window.GP_UPDATER.onDownloadProgress){window.GP_UPDATER.onDownloadProgress(1);}");
+
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                String currentUrl = apkUrl.trim();
+                for (int redir = 0; redir < 6; redir++) {
+                    URL u = new URL(currentUrl);
+                    conn = (HttpURLConnection) u.openConnection();
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(30000);
+                    conn.setInstanceFollowRedirects(false);
+                    int code = conn.getResponseCode();
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                        String loc = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        if (loc == null || loc.isEmpty()) throw new Exception("Redirect empty");
+                        currentUrl = loc;
+                        continue;
+                    }
+                    break;
+                }
+
+                if (conn == null || conn.getResponseCode() != 200) {
+                    throw new Exception("HTTP " + (conn != null ? conn.getResponseCode() : 0));
+                }
+
+                long total = conn.getContentLengthLong();
+                File outFile = new File(activity.getCacheDir(), "GaragePRO-update.apk");
+                long downloaded = 0L;
+                int lastPct = 1;
+
+                try (InputStream in = conn.getInputStream(); FileOutputStream fos = new FileOutputStream(outFile)) {
+                    byte[] buf = new byte[16384];
+                    int read;
+                    while ((read = in.read(buf)) != -1) {
+                        fos.write(buf, 0, read);
+                        downloaded += read;
+                        if (total > 0L) {
+                            int pct = (int) Math.min(99L, (downloaded * 100L) / total);
+                            if (pct >= lastPct + 3) {
+                                lastPct = pct;
+                                evalJs("if(window.GP_UPDATER&&window.GP_UPDATER.onDownloadProgress){window.GP_UPDATER.onDownloadProgress(" + pct + ");}");
+                            }
+                        }
+                    }
+                }
+
+                if (outFile.length() < 300_000L) {
+                    throw new Exception("Incomplete APK");
+                }
+
+                evalJs("if(window.GP_UPDATER&&window.GP_UPDATER.onDownloadProgress){window.GP_UPDATER.onDownloadProgress(100);}");
+                activity.runOnUiThread(() -> launchApkInstaller(outFile));
+            } catch (Exception e) {
+                evalJs("if(window.GP_UPDATER&&window.GP_UPDATER.onDownloadError){window.GP_UPDATER.onDownloadError('ჩამოტვირთვა ვერ მოხერხდა');}");
+            } finally {
+                if (conn != null) conn.disconnect();
+                isDownloadingApk = false;
+            }
+        }).start();
+    }
+
+    private void launchApkInstaller(File apkFile) {
+        if (apkFile == null || !apkFile.exists()) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (!activity.getPackageManager().canRequestPackageInstalls()) {
+                    pendingInstallApk = apkFile;
+                    evalJs("if(window.GP_UPDATER&&window.GP_UPDATER.onInstallPermissionNeeded){window.GP_UPDATER.onInstallPermissionNeeded();}");
+                    Intent settingsIntent = new Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + activity.getPackageName())
+                    );
+                    activity.startActivity(settingsIntent);
+                    return;
+                }
+            }
+            pendingInstallApk = null;
+            Uri apkUri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", apkFile);
+            Intent installIntent = new Intent(Intent.ACTION_VIEW);
+            installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(installIntent);
+            evalJs("if(window.GP_UPDATER&&window.GP_UPDATER.onDownloadDone){window.GP_UPDATER.onDownloadDone();}");
+        } catch (Exception e) {
+            evalJs("if(window.GP_UPDATER&&window.GP_UPDATER.onDownloadError){window.GP_UPDATER.onDownloadError('ინსტალერი ვერ გაიხსნა');}");
+        }
+    }
+
+    public void resumePendingApkInstall() {
+        File pending = pendingInstallApk;
+        if (pending == null || !pending.exists()) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.getPackageManager().canRequestPackageInstalls()) {
+            launchApkInstaller(pending);
+        }
     }
 
     @JavascriptInterface

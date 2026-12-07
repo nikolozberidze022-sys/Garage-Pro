@@ -51,7 +51,64 @@ window.GP_UPDATER = (function () {
     if (latestInfo) dismissedCode = latestInfo.versionCode;
   }
 
-  /* Audit Bug #2 Fix: reliable external APK opener in Android WebView */
+  function openDownloadProgressModal(version) {
+    const U = window.GP_UTILS;
+    const IC = window.GP_ICONS;
+    U.openModal(`
+      <div class="modal-head">
+        <h3 class="modal-title">${IC.download(17)} განახლება ${version ? ('v' + U.esc(version)) : ''}</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
+      </div>
+      <p class="modal-sub" id="updDlStatus">იტვირთება ახალი ვერსია — შენი მონაცემები უცვლელად დარჩება...</p>
+      <div class="pbar" style="height:8px;margin:10px 0 6px;">
+        <div class="pfill" id="updDlBar" style="width:2%;background:var(--accent);"></div>
+      </div>
+      <div id="updDlPct" class="tnum" style="text-align:right;font-size:12px;font-weight:800;color:var(--accent-text);">1%</div>
+    `);
+  }
+
+  function onDownloadProgress(pct) {
+    const p = Math.max(1, Math.min(100, Math.round(Number(pct || 0))));
+    const bar = document.getElementById('updDlBar');
+    const txt = document.getElementById('updDlPct');
+    const st = document.getElementById('updDlStatus');
+    if (bar) bar.style.width = p + '%';
+    if (txt) txt.textContent = p + '%';
+    if (st && p >= 100) st.textContent = 'ჩამოტვირთვა დასრულდა — იხსნება ინსტალერი...';
+  }
+
+  function onInstallPermissionNeeded() {
+    const st = document.getElementById('updDlStatus');
+    if (st) st.textContent = 'ჩართე „Allow from this source“ Garage PRO-სთვის და დაბრუნდი უკან — განახლება ავტომატურად გაგრძელდება.';
+    window.GP_UTILS.showToast('ჩართე ინსტალაციის ნებართვა და დაბრუნდი აპში');
+  }
+
+  function onDownloadDone() {
+    window.GP_UTILS.closeModal();
+  }
+
+  function onDownloadError(msg) {
+    const cfg = getCurrentConfig();
+    const targetUrl = (latestInfo && latestInfo.apkUrl) || cfg.apkUrl;
+    const U = window.GP_UTILS;
+    const IC = window.GP_ICONS;
+    U.openModal(`
+      <div class="modal-head">
+        <h3 class="modal-title">${IC.download(17)} განახლება</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
+      </div>
+      <p class="modal-sub">${U.esc(msg || 'ჩამოტვირთვა ვერ მოხერხდა')} — სცადე ხელახლა ან გადმოწერე ბრაუზერიდან:</p>
+      <button type="button" class="btn btn-green" style="width:100%;margin-bottom:8px;" onclick="window.GP_UPDATER.startUpdate()">ხელახლა ცდა</button>
+      <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="window.GarageProNative && window.GarageProNative.openExternalUrl('${U.esc(targetUrl)}')">ბრაუზერით ჩამოტვირთვა</button>
+    `);
+  }
+
+  function startUpdateFromNotification(url, ver) {
+    latestInfo = Object.assign({}, latestInfo || {}, { apkUrl: url, version: ver });
+    startUpdate();
+  }
+
+  /* Native In-App APK Auto-Downloader + Installer (zero browser / zero GitHub URL!) */
   function startUpdate() {
     const cfg = getCurrentConfig();
     const U = window.GP_UTILS;
@@ -60,27 +117,31 @@ window.GP_UPDATER = (function () {
 
     if (isApk) {
       const targetUrl = (latestInfo && latestInfo.apkUrl) || cfg.apkUrl;
+      const targetVer = (latestInfo && latestInfo.version) || '';
       if (targetUrl) {
-        if (window.GarageProNative && typeof window.GarageProNative.openExternalUrl === 'function') {
+        if (window.GarageProNative && typeof window.GarageProNative.downloadAndInstallApk === 'function') {
           try {
-            window.GarageProNative.openExternalUrl(targetUrl);
-            U.showToast('ბრაუზერში იწყება ახალი APK-ს ჩამოტვირთვა...');
+            openDownloadProgressModal(targetVer);
+            window.GarageProNative.downloadAndInstallApk(targetUrl, targetVer);
             return;
           } catch (e) {}
         }
-        // Fallback clickable modal if WebView blocks automatic external open
+        if (window.GarageProNative && typeof window.GarageProNative.openExternalUrl === 'function') {
+          try {
+            window.GarageProNative.openExternalUrl(targetUrl);
+            U.showToast('იწყება ახალი ვერსიის ჩამოტვირთვა...');
+            return;
+          } catch (e) {}
+        }
         U.openModal(`
           <div class="modal-head">
             <h3 class="modal-title">${IC.download(17)} ახალი ვერსიის ჩამოტვირთვა</h3>
             <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
           </div>
-          <p class="modal-sub">დააჭირე ღილაკს Chrome-ში ჩამოსატვირთად — განახლებისას შენი ყველა მანქანა და ისტორია უცვლელად შენარჩუნდება.</p>
-          <a href="${U.esc(targetUrl)}" target="_blank" rel="noopener" class="btn btn-green" style="width:100%;margin-bottom:8px;">
+          <p class="modal-sub">განახლებისას შენი ყველა მანქანა და ისტორია უცვლელად შენარჩუნდება.</p>
+          <a href="${U.esc(targetUrl)}" target="_blank" rel="noopener" class="btn btn-green" style="width:100%;">
             ${IC.download(15)} <span>GaragePRO.apk ჩამოტვირთვა</span>
           </a>
-          <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="window.GP_VIN.copyVin('${U.esc(targetUrl)}')">
-            ${IC.copy(14)} <span>ბმულის კოპირება</span>
-          </button>
         `);
         return;
       }
@@ -145,6 +206,11 @@ window.GP_UPDATER = (function () {
     check,
     dismiss,
     startUpdate,
+    startUpdateFromNotification,
+    onDownloadProgress,
+    onInstallPermissionNeeded,
+    onDownloadDone,
+    onDownloadError,
     renderVersionLabel
   };
 })();
