@@ -1,3 +1,1 @@
-/get /download.html 200
-/download /download.html 200
-/card /card.html 200
+/get /download 301
