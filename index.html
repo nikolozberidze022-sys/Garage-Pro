@@ -76,6 +76,15 @@
     <div id="appTabsWrap">
       <!-- ==================== TAB 1: გარაჟი (RACING EMERALD) ==================== -->
       <section id="tab-garage" class="tab-view active">
+        <div id="whatsNewBanner" role="status" aria-live="polite">
+          <div class="whats-new-head">
+            <span class="whats-new-title" id="whatsNewTitle">სიახლეები</span>
+            <button type="button" class="whats-new-close" onclick="window.GP_UPDATER.dismissWhatsNew()" aria-label="დახურვა" title="დახურვა">
+              <svg class="gp-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+          <div class="whats-new-body" id="whatsNewBody"></div>
+        </div>
         <div class="car-strip" id="carStrip"></div>
 
         <!-- Editorial Odometer Hero Card -->

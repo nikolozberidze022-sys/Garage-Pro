@@ -56,7 +56,6 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
 
     private static final String CHANNEL_ID = "garage_pro_update_v2";
     private static final int NOTIF_ID = 7045;
-    private static final int TEST_NOTIF_ID = 7048;
     private static final int ALARM_REQ_CODE = 7046;
     private static final int JOB_ID = 7047;
     private static final long CHECK_INTERVAL_MS = 15L * 60L * 1000L; // 15 minutes (Android min JobScheduler period)
@@ -239,15 +238,13 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
             prefs.edit().putLong(KEY_LAST_CHECK_AT, now).apply();
 
             String remoteVer = json.optString("version", "");
-            String notes = json.optString("notes", "");
-            String notesEn = json.optString("notesEn", "");
             String apkUrl = json.optString("apkUrl", DEFAULT_APK_URL);
             long localCode = getInstalledVersionCode(ctx);
 
             if (remoteCode > localCode) {
                 long lastNotified = prefs.getLong(KEY_LAST_NOTIFIED, 0L);
                 if (force || remoteCode > lastNotified) {
-                    if (postUpdateNotification(ctx, remoteVer, notes, notesEn, apkUrl)) {
+                    if (postUpdateNotification(ctx, remoteVer, apkUrl)) {
                         prefs.edit().putLong(KEY_LAST_NOTIFIED, remoteCode).apply();
                         recordStatus(prefs, "notified v" + remoteVer);
                     } else {
@@ -297,42 +294,7 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
         return true;
     }
 
-    public static boolean postTestNotification(Context ctx) {
-        if (ctx == null || !canPostNotifications(ctx)) return false;
-        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_UPDATE, Context.MODE_PRIVATE);
-        boolean isEn = "en".equalsIgnoreCase(prefs.getString(KEY_APP_LANG, "ka"));
-        NotificationManager nm = ensureUpdateChannel(ctx, isEn);
-        if (nm == null) return false;
-
-        Intent openIntent = new Intent(ctx, MainActivity.class);
-        openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
-        PendingIntent pi = PendingIntent.getActivity(
-            ctx, TEST_NOTIF_ID, openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-
-        String title = isEn
-            ? "Garage PRO — Notifications Active"
-            : "Garage PRO — შეტყობინებები მუშაობს";
-        String body = isEn
-            ? "New app updates will appear here in your status bar automatically (checked every 15 min)."
-            : "ახალი ვერსიის გამოსვლისას შეტყობინება ავტომატურად მოგივა ტელეფონის ზედა ბარში (ყოველ 15 წუთში შემოწმებით).";
-
-        NotificationCompat.Builder nb = new NotificationCompat.Builder(ctx, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setAutoCancel(true)
-            .setContentIntent(pi);
-
-        nm.notify(TEST_NOTIF_ID, nb.build());
-        return true;
-    }
-
-    private static boolean postUpdateNotification(Context ctx, String version, String notes, String notesEn, String apkUrl) {
+    private static boolean postUpdateNotification(Context ctx, String version, String apkUrl) {
         if (!canPostNotifications(ctx)) return false;
 
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_UPDATE, Context.MODE_PRIVATE);
@@ -354,25 +316,20 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
         String body;
         if (isEn) {
             title = (version != null && !version.isEmpty())
-                ? ("Garage PRO — New Update (v" + version + ")")
-                : "Garage PRO — New Update Available";
-            body = (notesEn != null && !notesEn.isEmpty())
-                ? (notesEn + " • Tap to update")
-                : "Tap to update automatically — all your cars and history stay safe.";
+                ? ("Garage PRO — New Version v" + version)
+                : "Garage PRO — Update Available";
+            body = "A new version of the app is available. Tap to update.";
         } else {
             title = (version != null && !version.isEmpty())
-                ? ("Garage PRO — ახალი განახლება (v" + version + ")")
-                : "Garage PRO — ახალი განახლება";
-            body = (notes != null && !notes.isEmpty())
-                ? (notes + " • დააჭირე განახლებისთვის")
-                : "დააჭირე ავტომატური განახლებისთვის — მონაცემები უცვლელად დარჩება";
+                ? ("Garage PRO — ახალი ვერსია v" + version)
+                : "Garage PRO — ხელმისაწვდომია განახლება";
+            body = "ხელმისაწვდომია აპლიკაციის ახალი ვერსია. განახლებისთვის დააჭირეთ.";
         }
 
         NotificationCompat.Builder nb = new NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)

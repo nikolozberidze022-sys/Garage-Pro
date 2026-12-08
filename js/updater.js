@@ -6,6 +6,7 @@
 window.GP_UPDATER = (function () {
   let latestInfo = null;
   let dismissedCode = null;
+  const SEEN_WHATS_NEW_KEY = 'gp_seen_whats_new_vcode';
 
   function getCurrentConfig() {
     return Object.assign(
@@ -13,6 +14,8 @@ window.GP_UPDATER = (function () {
         versionUrl: '',
         appVersionCode: 104,
         appVersionName: '1.0.4',
+        appReleaseNotes: '',
+        appReleaseNotesEn: '',
         apkUrl: 'https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk',
         isNativeApk: false
       },
@@ -35,14 +38,11 @@ window.GP_UPDATER = (function () {
       <div class="toggle-row" style="margin-bottom:8px;">
         <div class="row" style="gap:8px;min-width:0;">
           <span style="color:${enabled ? 'var(--green-text)' : 'var(--amber-text)'};">${IC.bell ? IC.bell(15) : ''}</span>
-          <div style="font-size:12.5px;font-weight:700;">ფონური შეტყობინებები</div>
+          <div style="font-size:12.5px;font-weight:700;">შეტყობინება</div>
         </div>
-        <div class="row" style="gap:6px;flex-shrink:0;">
-          ${enabled
-            ? `<span class="badge badge-ok" style="font-size:10.5px;">${IC.check(11)} ჩართულია</span>
-               <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 9px;font-size:11px;white-space:nowrap;" onclick="window.GP_UPDATER.sendTestNotif()">ტესტი</button>`
-            : `<button type="button" class="btn btn-cyan btn-sm" style="padding:5px 10px;font-size:11px;white-space:nowrap;" onclick="window.GP_UPDATER.requestNotifPerm()">ჩართვა</button>`}
-        </div>
+        ${enabled
+          ? `<span class="badge badge-ok" style="font-size:10.5px;">${IC.check(11)} ჩართულია</span>`
+          : `<button type="button" class="btn btn-cyan btn-sm" style="padding:5px 10px;font-size:11px;white-space:nowrap;" onclick="window.GP_UPDATER.requestNotifPerm()">ჩართვა</button>`}
       </div>
     `;
     if (window.GP_I18N && window.GP_I18N.isEn()) {
@@ -59,21 +59,64 @@ window.GP_UPDATER = (function () {
     } catch (e) {}
   }
 
-  function sendTestNotif() {
-    const U = window.GP_UTILS;
-    try {
-      const nat = window.GarageProNative;
-      if (nat && typeof nat.sendTestUpdateNotification === 'function') {
-        const ok = !!nat.sendTestUpdateNotification();
-        if (ok) {
-          U.showToast('სატესტო შეტყობინება გაიგზავნა — შეამოწმე ტელეფონის ზედა ბარი');
-        } else {
-          U.showToast('ჯერ ჩართე შეტყობინებების ნებართვა');
-          requestNotifPerm();
-        }
-        renderNotifStatus();
-      }
-    } catch (e) {}
+  function renderWhatsNew(remoteOverride) {
+    const box = document.getElementById('whatsNewBanner');
+    if (!box) return;
+    const updBan = document.getElementById('updateBanner');
+    if (updBan && updBan.classList.contains('show')) {
+      box.classList.remove('show');
+      return;
+    }
+
+    const cfg = getCurrentConfig();
+    const curCode = Number(cfg.appVersionCode || 0);
+    if (!curCode) {
+      box.classList.remove('show');
+      return;
+    }
+
+    let seenCode = 0;
+    try { seenCode = Number(localStorage.getItem(SEEN_WHATS_NEW_KEY) || 0); } catch (e) {}
+    if (seenCode >= curCode) {
+      box.classList.remove('show');
+      return;
+    }
+
+    const isEn = window.GP_I18N && window.GP_I18N.isEn();
+    const src = (remoteOverride && Number(remoteOverride.versionCode) === curCode)
+      ? remoteOverride
+      : ((latestInfo && Number(latestInfo.versionCode) === curCode) ? latestInfo : null);
+
+    const notesKa = (src && src.notes) || cfg.appReleaseNotes || '';
+    const notesEn = (src && src.notesEn) || cfg.appReleaseNotesEn || notesKa;
+    const bodyTxt = isEn ? (notesEn || notesKa) : (notesKa || notesEn);
+    if (!bodyTxt) {
+      box.classList.remove('show');
+      return;
+    }
+
+    const titleEl = document.getElementById('whatsNewTitle');
+    const bodyEl = document.getElementById('whatsNewBody');
+    const ver = (src && src.version) || cfg.appVersionName || '';
+    if (titleEl) {
+      titleEl.textContent = isEn
+        ? ('What\'s New' + (ver ? (' • v' + ver) : ''))
+        : ('რა დაემატა' + (ver ? (' • v' + ver) : ''));
+    }
+    if (bodyEl) {
+      bodyEl.textContent = bodyTxt;
+    }
+    box.classList.add('show');
+  }
+
+  function dismissWhatsNew() {
+    const box = document.getElementById('whatsNewBanner');
+    if (box) box.classList.remove('show');
+    const cfg = getCurrentConfig();
+    const curCode = Number(cfg.appVersionCode || 0);
+    if (curCode > 0) {
+      try { localStorage.setItem(SEEN_WHATS_NEW_KEY, String(curCode)); } catch (e) {}
+    }
   }
 
   function renderVersionLabel() {
@@ -86,6 +129,11 @@ window.GP_UPDATER = (function () {
       }
     }
     renderNotifStatus();
+    if (latestInfo && latestInfo.versionCode > Number(getCurrentConfig().appVersionCode || 0)) {
+      const ban = document.getElementById('updateBanner');
+      if (ban && ban.classList.contains('show')) showBanner(latestInfo);
+    }
+    renderWhatsNew();
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -117,12 +165,15 @@ window.GP_UPDATER = (function () {
       }
     }
     ban.classList.add('show');
+    const wn = document.getElementById('whatsNewBanner');
+    if (wn) wn.classList.remove('show');
   }
 
   function dismiss() {
     const ban = document.getElementById('updateBanner');
     if (ban) ban.classList.remove('show');
     if (latestInfo) dismissedCode = latestInfo.versionCode;
+    renderWhatsNew();
   }
 
   function openDownloadProgressModal(version) {
@@ -275,8 +326,11 @@ window.GP_UPDATER = (function () {
       dismissedCode = null;
       showBanner(remote);
       if (manualClick) window.GP_UTILS.showToast('დაემატა ახალი ვერსია v' + remote.version);
-    } else if (manualClick) {
-      window.GP_UTILS.showToast('უახლესი ვერსია გაქვს (v' + cfg.appVersionName + ')');
+    } else {
+      renderWhatsNew(remote);
+      if (manualClick) {
+        window.GP_UTILS.showToast('უახლესი ვერსია გაქვს (v' + cfg.appVersionName + ')');
+      }
     }
   }
 
@@ -292,6 +346,7 @@ window.GP_UPDATER = (function () {
     renderVersionLabel,
     renderNotifStatus,
     requestNotifPerm,
-    sendTestNotif
+    renderWhatsNew,
+    dismissWhatsNew
   };
 })();

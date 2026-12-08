@@ -264,6 +264,50 @@ body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 #updateBanner.show { display: flex; animation: fadeIn 0.2s ease; }
 .update-banner-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
+#whatsNewBanner {
+  display: none;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  box-shadow: var(--shadow);
+}
+#whatsNewBanner.show { display: block; animation: fadeIn 0.2s ease; }
+.whats-new-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.whats-new-title {
+  font-size: calc(12.5px * var(--fs));
+  font-weight: 800;
+  color: var(--accent-text);
+  letter-spacing: 0.01em;
+}
+.whats-new-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.whats-new-close:active { transform: scale(0.94); }
+.whats-new-body {
+  font-size: calc(12px * var(--fs));
+  color: var(--text-soft);
+  line-height: 1.48;
+}
+
 .container { max-width: 640px; margin: 0 auto; padding: 12px 14px; }
 .tab-view { display: none; }
 .tab-view.active { display: block; animation: fadeIn 0.16s ease; }

@@ -19,6 +19,9 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_NOTES_KA: "დაიხვეწა განახლების შეტყობინებები, დაემატა სიახლეების ბანერი მთავარ გვერდზე, 300-მოდელიანი ინდივიდუალური GPS წვის ფიზიკა და 15-წუთიანი ფონური შემოწმება."
+      RELEASE_NOTES_EN: "Refined update notifications, added a dismissible What's New card on the home screen, 300-model individual GPS fuel physics, and 15-minute background checks."
     steps:
       - name: რეპოზიტორიის ჩამოტვირთვა
         uses: actions/checkout@v4
@@ -40,19 +43,25 @@ jobs:
           VNAME="1.0.${GITHUB_RUN_NUMBER}"
           echo "APP_VCODE=${VCODE}" >> "$GITHUB_ENV"
           echo "APP_VNAME=${VNAME}" >> "$GITHUB_ENV"
+          export VCODE VNAME
           mkdir -p www
           cp index.html manifest.json sw.js icon-192.png icon-512.png www/
           cp -r css js data www/
-          cat > www/js/prices-config.js <<EOF
-          window.GP_PRICES_CONFIG = {
-            remoteUrl: 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/prices.json',
-            versionUrl: 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/version.json',
-            appVersionCode: ${VCODE},
-            appVersionName: '${VNAME}',
-            apkUrl: 'https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk',
-            isNativeApk: true
-          };
-          EOF
+          python3 -c '
+          import json, os
+          cfg = {
+              "remoteUrl": "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/prices.json",
+              "versionUrl": "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/version.json",
+              "appVersionCode": int(os.environ["VCODE"]),
+              "appVersionName": os.environ["VNAME"],
+              "appReleaseNotes": os.environ["RELEASE_NOTES_KA"],
+              "appReleaseNotesEn": os.environ["RELEASE_NOTES_EN"],
+              "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk",
+              "isNativeApk": True,
+          }
+          with open("www/js/prices-config.js", "w", encoding="utf-8") as f:
+              f.write("window.GP_PRICES_CONFIG = " + json.dumps(cfg, ensure_ascii=False, indent=2) + ";\n")
+          '
 
       - name: Capacitor Android პროექტის აწყობა
         run: |
@@ -242,18 +251,33 @@ jobs:
           d["versionCode"] = vcode
           d["version"] = vname
           d["apkUrl"] = "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk"
-          d["notes"] = "15-წუთიანი ფონური განახლების შეტყობინება სტატუს-ბარში, ტაიმერის ფიქსი, 1-კლიკიანი სატესტო შეტყობინება და 300-მოდელიანი GPS წვის ფიზიკა"
-          d["notesEn"] = "15-min background status-bar update alerts, timer-reset fix, 1-tap test notification, and 300-model GPS fuel physics"
+          d["notes"] = os.environ["RELEASE_NOTES_KA"]
+          d["notesEn"] = os.environ["RELEASE_NOTES_EN"]
           with open(p, "w", encoding="utf-8") as f:
               json.dump(d, f, ensure_ascii=False, indent=2)
               f.write("\n")
 
           cfg_path = "js/prices-config.js"
           if os.path.exists(cfg_path):
-              ctxt = open(cfg_path, "r", encoding="utf-8").read()
-              ctxt = re.sub(r"appVersionCode:\s*\d+", f"appVersionCode: {vcode}", ctxt)
-              ctxt = re.sub(r"appVersionName:\s*\x27[^\x27]*\x27", f"appVersionName: \x27{vname}\x27", ctxt)
-              open(cfg_path, "w", encoding="utf-8").write(ctxt)
+              web_cfg = {
+                  "remoteUrl": "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/prices.json",
+                  "versionUrl": "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/version.json",
+                  "appVersionCode": vcode,
+                  "appVersionName": vname,
+                  "appReleaseNotes": os.environ["RELEASE_NOTES_KA"],
+                  "appReleaseNotesEn": os.environ["RELEASE_NOTES_EN"],
+                  "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk",
+                  "isNativeApk": False,
+              }
+              header = (
+                  "/* ==========================================================================\n"
+                  "   Garage PRO — Runtime Config (Daily Fuel Prices & In-App Update Checker)\n"
+                  "   Both Web PWA (iPhone/Browser) and Android APK fetch live prices directly\n"
+                  "   from main/data/prices.json with instant offline fallback!\n"
+                  "   ========================================================================== */\n\n"
+              )
+              with open(cfg_path, "w", encoding="utf-8") as f:
+                  f.write(header + "window.GP_PRICES_CONFIG = " + json.dumps(web_cfg, ensure_ascii=False, indent=2) + ";\n")
           '
           git config user.name "Garage PRO Bot"
           git config user.email "bot@garagepro.local"

@@ -291,12 +291,6 @@ public class AutoTripBridge {
     }
 
     @JavascriptInterface
-    public boolean sendTestUpdateNotification() {
-        UpdateCheckReceiver.schedulePeriodicCheck(activity, false);
-        return UpdateCheckReceiver.postTestNotification(activity);
-    }
-
-    @JavascriptInterface
     public String getUpdateCheckDebug() {
         return UpdateCheckReceiver.getLastStatus(activity);
     }
