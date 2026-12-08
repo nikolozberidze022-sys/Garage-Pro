@@ -6,7 +6,25 @@
 window.GP_UPDATER = (function () {
   let latestInfo = null;
   let dismissedCode = null;
+  let handlingNotifUpdate = false;
   const SEEN_WHATS_NEW_KEY = 'gp_seen_whats_new_vcode';
+  const SEEN_WHATS_NEW_FP_KEY = 'gp_seen_whats_new_fp';
+
+  function isPlayStoreBuild() {
+    if (window.GP_IS_PLAY_STORE === true) return true;
+    if (window.GP_PRICES_CONFIG && window.GP_PRICES_CONFIG.isPlayStore === true) return true;
+    try {
+      if (window.GarageProNative && typeof window.GarageProNative.isPlayStoreBuild === 'function') {
+        return !!window.GarageProNative.isPlayStoreBuild();
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function notesFingerprint(ka, en) {
+    const norm = (String(ka || '') + '|' + String(en || '')).replace(/\s+/g, ' ').trim();
+    return norm;
+  }
 
   function getCurrentConfig() {
     return Object.assign(
@@ -17,7 +35,8 @@ window.GP_UPDATER = (function () {
         appReleaseNotes: '',
         appReleaseNotesEn: '',
         apkUrl: 'https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk',
-        isNativeApk: false
+        isNativeApk: false,
+        isPlayStore: false
       },
       window.GP_PRICES_CONFIG || {}
     );
@@ -25,9 +44,14 @@ window.GP_UPDATER = (function () {
 
   function renderNotifStatus() {
     const row = document.getElementById('updateNotifStatusRow');
+    const checkBtn = document.getElementById('checkUpdateBtn');
+    const playStore = isPlayStoreBuild();
+    if (checkBtn) {
+      checkBtn.style.display = playStore ? 'none' : '';
+    }
     if (!row) return;
     const nat = window.GarageProNative;
-    if (!nat || typeof nat.areNotificationsEnabled !== 'function') {
+    if (playStore || !nat || typeof nat.areNotificationsEnabled !== 'function') {
       row.innerHTML = '';
       return;
     }
@@ -76,7 +100,11 @@ window.GP_UPDATER = (function () {
     }
 
     let seenCode = 0;
-    try { seenCode = Number(localStorage.getItem(SEEN_WHATS_NEW_KEY) || 0); } catch (e) {}
+    let seenFp = '';
+    try {
+      seenCode = Number(localStorage.getItem(SEEN_WHATS_NEW_KEY) || 0);
+      seenFp = String(localStorage.getItem(SEEN_WHATS_NEW_FP_KEY) || '');
+    } catch (e) {}
     if (seenCode >= curCode) {
       box.classList.remove('show');
       return;
@@ -89,6 +117,11 @@ window.GP_UPDATER = (function () {
 
     const notesKa = (src && src.notes) || cfg.appReleaseNotes || '';
     const notesEn = (src && src.notesEn) || cfg.appReleaseNotesEn || notesKa;
+    const fp = notesFingerprint(notesKa, notesEn);
+    if (!fp || (seenFp && seenFp === fp)) {
+      box.classList.remove('show');
+      return;
+    }
     const bodyTxt = isEn ? (notesEn || notesKa) : (notesKa || notesEn);
     if (!bodyTxt) {
       box.classList.remove('show');
@@ -114,9 +147,12 @@ window.GP_UPDATER = (function () {
     if (box) box.classList.remove('show');
     const cfg = getCurrentConfig();
     const curCode = Number(cfg.appVersionCode || 0);
-    if (curCode > 0) {
-      try { localStorage.setItem(SEEN_WHATS_NEW_KEY, String(curCode)); } catch (e) {}
-    }
+    const src = (latestInfo && Number(latestInfo.versionCode) === curCode) ? latestInfo : null;
+    const fp = notesFingerprint((src && src.notes) || cfg.appReleaseNotes || '', (src && src.notesEn) || cfg.appReleaseNotesEn || '');
+    try {
+      if (curCode > 0) localStorage.setItem(SEEN_WHATS_NEW_KEY, String(curCode));
+      if (fp) localStorage.setItem(SEEN_WHATS_NEW_FP_KEY, fp);
+    } catch (e) {}
   }
 
   function renderVersionLabel() {
@@ -141,6 +177,7 @@ window.GP_UPDATER = (function () {
   });
 
   function showBanner(remote) {
+    if (isPlayStoreBuild()) return;
     const ban = document.getElementById('updateBanner');
     if (!ban || !remote) return;
     if (dismissedCode === remote.versionCode) return;
@@ -228,13 +265,40 @@ window.GP_UPDATER = (function () {
     `);
   }
 
-  function startUpdateFromNotification(url, ver) {
-    latestInfo = Object.assign({}, latestInfo || {}, { apkUrl: url, version: ver });
-    startUpdate();
+  function startUpdateFromNotification(url, ver, vcode) {
+    if (isPlayStoreBuild() || !url || handlingNotifUpdate) return;
+    handlingNotifUpdate = true;
+    latestInfo = Object.assign({}, latestInfo || {}, {
+      apkUrl: url,
+      version: ver || '',
+      versionCode: Number(vcode || 0) || (latestInfo && latestInfo.versionCode) || 0
+    });
+    try {
+      startUpdate();
+    } finally {
+      setTimeout(() => { handlingNotifUpdate = false; }, 1500);
+    }
   }
 
-  /* Native In-App APK Auto-Downloader + Installer (zero browser / zero GitHub URL!) */
+  function checkPendingNotificationUpdate() {
+    if (isPlayStoreBuild()) return false;
+    try {
+      const nat = window.GarageProNative;
+      if (!nat || typeof nat.consumePendingNotificationUpdate !== 'function') return false;
+      const raw = nat.consumePendingNotificationUpdate();
+      if (!raw || !String(raw).trim()) return false;
+      const payload = JSON.parse(raw);
+      if (payload && payload.url) {
+        startUpdateFromNotification(payload.url, payload.versionName || '', payload.versionCode || 0);
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  /* Native In-App APK Auto-Downloader + Installer (GitHub APK builds only; disabled on Play Store) */
   function startUpdate() {
+    if (isPlayStoreBuild()) return;
     const cfg = getCurrentConfig();
     const U = window.GP_UTILS;
     const IC = window.GP_ICONS;
@@ -279,11 +343,9 @@ window.GP_UPDATER = (function () {
 
   async function check(manualClick) {
     renderVersionLabel();
+    if (isPlayStoreBuild()) return;
     const cfg = getCurrentConfig();
     const IC = window.GP_ICONS;
-    if (manualClick && window.GarageProNative && typeof window.GarageProNative.triggerBackgroundUpdateCheck === 'function') {
-      try { window.GarageProNative.triggerBackgroundUpdateCheck(); } catch (e) {}
-    }
     const btn = document.getElementById('checkUpdateBtn');
     if (btn && manualClick) {
       btn.innerHTML = 'მოწმდება...';
@@ -339,6 +401,8 @@ window.GP_UPDATER = (function () {
     dismiss,
     startUpdate,
     startUpdateFromNotification,
+    checkPendingNotificationUpdate,
+    isPlayStoreBuild,
     onDownloadProgress,
     onInstallPermissionNeeded,
     onDownloadDone,

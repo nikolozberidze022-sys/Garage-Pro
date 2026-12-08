@@ -1,0 +1,267 @@
+name: Build Google Play Store AAB (Android 16 / API 36)
+
+on:
+  workflow_dispatch:
+    inputs:
+      versionCode:
+        description: 'Optional override versionCode (defaults to data/version.json versionCode)'
+        required: false
+        default: ''
+      versionName:
+        description: 'Optional override versionName (defaults to data/version.json version)'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'play-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-play-aab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Android Gradle / API 36)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Prepare Play Store web assets (IS_PLAY_STORE=true, self-updates disabled)
+        env:
+          IN_VCODE: ${{ github.event.inputs.versionCode }}
+          IN_VNAME: ${{ github.event.inputs.versionName }}
+        run: |
+          mkdir -p www
+          cp index.html privacy.html manifest.json sw.js icon-192.png icon-512.png www/
+          cp -r css js data www/
+          python3 -c '
+          import json, os
+
+          vj = json.load(open("data/version.json", "r", encoding="utf-8")) if os.path.exists("data/version.json") else {}
+          rn = json.load(open("data/release-notes.json", "r", encoding="utf-8")) if os.path.exists("data/release-notes.json") else {}
+
+          in_vc = os.environ.get("IN_VCODE", "").strip()
+          in_vn = os.environ.get("IN_VNAME", "").strip()
+          vcode = int(in_vc) if in_vc.isdigit() else int(vj.get("versionCode", 124))
+          vname = in_vn if in_vn else str(vj.get("version", "1.0.24"))
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as ef:
+              ef.write(f"APP_VCODE={vcode}\n")
+              ef.write(f"APP_VNAME={vname}\n")
+
+          cfg = {
+              "remoteUrl": "https://raw.githubusercontent.com/${{ github.repository }}/main/data/prices.json",
+              "versionUrl": "",
+              "appVersionCode": vcode,
+              "appVersionName": vname,
+              "appReleaseNotes": rn.get("ka", vj.get("notes", "")),
+              "appReleaseNotesEn": rn.get("en", vj.get("notesEn", "")),
+              "apkUrl": "",
+              "isNativeApk": True,
+              "isPlayStore": True,
+          }
+          with open("www/js/prices-config.js", "w", encoding="utf-8") as f:
+              f.write("window.GP_IS_PLAY_STORE = true;\nwindow.GP_PRICES_CONFIG = " + json.dumps(cfg, ensure_ascii=False, indent=2) + ";\n")
+          print("Play Store config prepared:", vcode, vname)
+          '
+
+      - name: Initialize Capacitor Android project
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure Android 16 (API 36), 16 KB page alignment, Play Store Manifest & Signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          for dir in android/app/src/main/res/mipmap-*dpi; do
+            if [ -d "$dir" ]; then
+              if [ -f "$dir/ic_launcher.png" ]; then cp icon-192.png "$dir/ic_launcher.png"; fi
+              if [ -f "$dir/ic_launcher_round.png" ]; then cp icon-192.png "$dir/ic_launcher_round.png"; fi
+              cp icon-512.png "$dir/ic_launcher_foreground.png"
+            fi
+          done
+          rm -f android/app/src/main/res/drawable/ic_launcher_background.xml
+          rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+          rm -f android/app/src/main/res/drawable-anydpi-v24/ic_launcher_foreground.xml
+          mkdir -p android/app/src/main/res/values android/app/src/main/res/mipmap-anydpi-v26
+          cat > android/app/src/main/res/values/ic_launcher_background.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#0a0e0d</color>
+          </resources>
+          XML
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground>
+                  <inset android:drawable="@mipmap/ic_launcher_foreground" android:inset="14%"/>
+              </foreground>
+          </adaptive-icon>
+          XML
+          cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+          if [ -d "android-native/java/com/garagepro/app" ]; then
+            mkdir -p android/app/src/main/java/com/garagepro/app
+            cp android-native/java/com/garagepro/app/*.java android/app/src/main/java/com/garagepro/app/
+          fi
+
+          HAS_KS="false"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > android/app/garage-pro-release.jks
+            HAS_KS="true"
+          fi
+          echo "HAS_KEYSTORE=$HAS_KS" >> "$GITHUB_ENV"
+
+          HAS_KEYSTORE="$HAS_KS" python3 -c '
+          import os, re
+
+          # 1. Upgrade SDK versions to Android 16 (API 36)
+          vp = "android/variables.gradle"
+          if os.path.exists(vp):
+              vtxt = open(vp, "r", encoding="utf-8").read()
+              vtxt = re.sub(r"compileSdkVersion\s*=\s*\d+", "compileSdkVersion = 36", vtxt)
+              vtxt = re.sub(r"targetSdkVersion\s*=\s*\d+", "targetSdkVersion = 36", vtxt)
+              vtxt = re.sub(r"minSdkVersion\s*=\s*\d+", "minSdkVersion = 24", vtxt)
+              open(vp, "w", encoding="utf-8").write(vtxt)
+
+          # 2. Upgrade AGP to 8.9.1 & Gradle wrapper to 8.11.1 for clean API 36 + 16 KB page-size support
+          root_g = "android/build.gradle"
+          if os.path.exists(root_g):
+              rtxt = open(root_g, "r", encoding="utf-8").read()
+              rtxt = re.sub(r"com\.android\.tools\.build:gradle:[0-9.]+", "com.android.tools.build:gradle:8.9.1", rtxt)
+              open(root_g, "w", encoding="utf-8").write(rtxt)
+
+          wrap_p = "android/gradle/wrapper/gradle-wrapper.properties"
+          if os.path.exists(wrap_p):
+              wtxt = open(wrap_p, "r", encoding="utf-8").read()
+              wtxt = re.sub(r"gradle-[0-9.]+-(bin|all)\.zip", "gradle-8.11.1-all.zip", wtxt)
+              open(wrap_p, "w", encoding="utf-8").write(wtxt)
+
+          # 3. Play Store compliant AndroidManifest.xml (NO REQUEST_INSTALL_PACKAGES, NO REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, NO UpdateCheckReceiver/JobService)
+          mp = "android/app/src/main/AndroidManifest.xml"
+          mtxt = open(mp, "r", encoding="utf-8").read()
+          perms = """    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+              <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+              <queries>
+                  <provider android:authorities="androidx.car.app.connection" />
+                  <package android:name="com.google.android.projection.gearhead" />
+              </queries>
+          """
+          if "FOREGROUND_SERVICE_LOCATION" not in mtxt:
+              mtxt = mtxt.replace("</manifest>", perms + "</manifest>")
+
+          # Safety assertions: Play Store manifest must never declare restricted self-update or battery permissions
+          assert "REQUEST_INSTALL_PACKAGES" not in mtxt, "REQUEST_INSTALL_PACKAGES must be stripped for Play Store!"
+          assert "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" not in mtxt, "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS must be stripped for Play Store!"
+
+          components = """        <service
+                      android:name=".AutoTripService"
+                      android:exported="false"
+                      android:foregroundServiceType="location" />
+                  <receiver
+                      android:name=".CarConnectionReceiver"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                          <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+                          <action android:name="androidx.car.app.connection.action.CAR_CONNECTION_UPDATED" />
+                          <action android:name="android.app.action.ENTER_CAR_MODE" />
+                          <action android:name="android.app.action.EXIT_CAR_MODE" />
+                          <action android:name="android.app.action.ENTER_CAR_MODE_PRIORITIZED" />
+                          <action android:name="android.app.action.EXIT_CAR_MODE_PRIORITIZED" />
+                          <action android:name="android.intent.action.DOCK_EVENT" />
+                      </intent-filter>
+                  </receiver>
+          """
+          if "AutoTripService" not in mtxt:
+              mtxt = mtxt.replace("</application>", components + "    </application>")
+          open(mp, "w", encoding="utf-8").write(mtxt)
+
+          # 4. Patch android/app/build.gradle for IS_PLAY_STORE=true, 16 KB page alignment & release signing
+          gp = "android/app/build.gradle"
+          gtxt = open(gp, "r", encoding="utf-8").read()
+          vcode = int(os.environ.get("APP_VCODE", "124"))
+          vname = os.environ.get("APP_VNAME", "1.0.24")
+          gtxt = re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", gtxt)
+          gtxt = re.sub(r"versionName\s+\"[^\"]+\"", f"versionName \"{vname}\"", gtxt)
+          gtxt = gtxt.replace("proguard-android.txt", "proguard-android-optimize.txt")
+          gtxt = re.sub(
+              r"(defaultConfig\s*\{)",
+              "\\1\n        buildConfigField \"boolean\", \"IS_PLAY_STORE\", \"true\"",
+              gtxt,
+              count=1,
+          )
+          android_extras = "android {\n    buildFeatures {\n        buildConfig true\n    }\n    packaging {\n        jniLibs {\n            useLegacyPackaging = false\n        }\n    }"
+          gtxt, acnt = re.subn(r"(?m)^android\s*\{", android_extras, gtxt, count=1)
+          assert acnt == 1, "Could not locate top-level android { block in build.gradle"
+
+          has_ks = os.environ.get("HAS_KEYSTORE", "false")
+          if has_ks == "true":
+              replacement = """signingConfigs {
+                  release {
+                      storeFile file("garage-pro-release.jks")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release"""
+              gtxt, count = re.subn(r"buildTypes\s*\{\s*release\s*\{", replacement, gtxt, count=1)
+              assert count == 1, "Could not locate buildTypes { release { block in build.gradle"
+
+          open(gp, "w", encoding="utf-8").write(gtxt)
+          print("Configured Play Store AAB build:", vcode, vname, "API=36 IS_PLAY_STORE=true signed=" + has_ks)
+          '
+
+      - name: Compile signed Android App Bundle (GaragePRO.aab)
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew bundleRelease --no-daemon
+          cd ..
+          cp android/app/build/outputs/bundle/release/app-release.aab GaragePRO.aab
+          rm -f android/app/garage-pro-release.jks
+          ls -lh GaragePRO.aab
+
+      - name: Upload Play Store AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GaragePRO-PlayStore-AAB-v${{ env.APP_VNAME }}
+          path: GaragePRO.aab
+
+      - name: Attach Play Store AAB to prerelease tag (play-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: play-latest
+          name: Garage PRO v${{ env.APP_VNAME }} (Google Play AAB • API 36)
+          body: "Signed Android App Bundle (GaragePRO.aab) targeting Android 16 (API 36) with 16 KB page-size alignment for Google Play Console upload."
+          files: GaragePRO.aab
+          prerelease: true
+          make_latest: false

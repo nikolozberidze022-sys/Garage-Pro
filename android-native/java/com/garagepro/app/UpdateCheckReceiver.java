@@ -29,18 +29,17 @@ import java.util.Locale;
 import org.json.JSONObject;
 
 /**
- * Reliable Fast Background Update Notification Engine (15-min serverless polling):
+ * Background Update Notification Engine (GitHub Sideload APK builds only; disabled in Play Store builds):
  * - Persisted JobScheduler job (every 15 min when network is available; survives app swipe & reboot).
  * - Doze-penetrating AlarmManager.setAndAllowWhileIdle backup (self-rescheduling every 15 min).
- * - Never resets an active countdown when the user opens the app (only upgrades/arms when needed).
- * - Only updates throttle timestamp AFTER a successful HTTP 200 (never locks out on offline checks).
- * - High-importance Notification Channel ("garage_pro_update_v2") for heads-up alerts in KA or EN,
- *   plus 1-tap postTestNotification() so users can verify status-bar delivery immediately.
+ * - Skips system status-bar notifications when the app is currently in the foreground.
+ * - Cancels stale notifications on MY_PACKAGE_REPLACED or when installed version is already up to date.
  */
 public class UpdateCheckReceiver extends BroadcastReceiver {
     public static final String ACTION_CHECK_UPDATE = "com.garagepro.app.ACTION_CHECK_UPDATE";
     public static final String EXTRA_AUTO_UPDATE_URL = "auto_update_apk_url";
     public static final String EXTRA_AUTO_UPDATE_VER = "auto_update_version";
+    public static final String EXTRA_AUTO_UPDATE_VCODE = "auto_update_vcode";
 
     public static final String PREFS_UPDATE = "garage_pro_updates";
     public static final String KEY_APP_LANG = "app_lang";
@@ -52,28 +51,32 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
     private static final String KEY_NEXT_ALARM_AT = "next_alarm_wall_ms";
     private static final String KEY_SCHED_VER = "sched_engine_ver";
     private static final String KEY_LAST_STATUS = "last_check_status";
-    private static final int CURRENT_SCHED_VER = 2; // bumped for 15-min upgrade over old 2h job
+    private static final int CURRENT_SCHED_VER = 2;
 
     private static final String CHANNEL_ID = "garage_pro_update_v2";
     private static final int NOTIF_ID = 7045;
     private static final int ALARM_REQ_CODE = 7046;
     private static final int JOB_ID = 7047;
-    private static final long CHECK_INTERVAL_MS = 15L * 60L * 1000L; // 15 minutes (Android min JobScheduler period)
-    private static final long MIN_THROTTLE_MS = 10L * 60L * 1000L;   // 10 min after valid HTTP 200
+    private static final long CHECK_INTERVAL_MS = 15L * 60L * 1000L;
+    private static final long MIN_THROTTLE_MS = 10L * 60L * 1000L;
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (context == null || intent == null) return;
+        if (BuildConfig.IS_PLAY_STORE || context == null || intent == null) return;
         final Context appCtx = context.getApplicationContext();
         String act = intent.getAction();
 
-        if (Intent.ACTION_BOOT_COMPLETED.equals(act) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(act)) {
-            // Re-arm both JobScheduler and Doze-safe alarm cleanly after reboot or APK upgrade
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(act)) {
+            cancelUpdateNotification(appCtx);
             schedulePeriodicCheck(appCtx, true);
             return;
         }
 
-        // Alarm fired -> re-arm next 15-min alarm immediately so the chain never breaks
+        if (Intent.ACTION_BOOT_COMPLETED.equals(act)) {
+            schedulePeriodicCheck(appCtx, true);
+            return;
+        }
+
         scheduleNextAlarm(appCtx, CHECK_INTERVAL_MS, true);
         schedulePersistedJob(appCtx, false);
 
@@ -88,12 +91,20 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
         }).start();
     }
 
+    public static void cancelUpdateNotification(Context ctx) {
+        if (ctx == null) return;
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(NOTIF_ID);
+        } catch (Throwable ignored) {}
+    }
+
     public static void schedulePeriodicCheck(Context context) {
         schedulePeriodicCheck(context, false);
     }
 
     public static void schedulePeriodicCheck(Context context, boolean forceReschedule) {
-        if (context == null) return;
+        if (BuildConfig.IS_PLAY_STORE || context == null) return;
         Context appCtx = context.getApplicationContext();
         SharedPreferences prefs = appCtx.getSharedPreferences(PREFS_UPDATE, Context.MODE_PRIVATE);
         boolean upgradedEngine = prefs.getInt(KEY_SCHED_VER, 0) < CURRENT_SCHED_VER;
@@ -106,16 +117,15 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
     }
 
     public static void ensureAlarmArmed(Context context) {
-        if (context == null) return;
+        if (BuildConfig.IS_PLAY_STORE || context == null) return;
         scheduleNextAlarm(context.getApplicationContext(), CHECK_INTERVAL_MS, false);
     }
 
     private static void schedulePersistedJob(Context ctx, boolean forceReschedule) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
+        if (BuildConfig.IS_PLAY_STORE || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
         try {
             JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
             if (js == null) return;
-            // Do NOT reset an already-running 15-min periodic countdown when the user simply opens the app!
             if (!forceReschedule && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 JobInfo existing = js.getPendingJob(JOB_ID);
                 if (existing != null && existing.getIntervalMillis() <= CHECK_INTERVAL_MS + 60_000L) {
@@ -132,11 +142,11 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
     }
 
     private static void scheduleNextAlarm(Context ctx, long delayMs, boolean forceReschedule) {
+        if (BuildConfig.IS_PLAY_STORE) return;
         try {
             SharedPreferences prefs = ctx.getSharedPreferences(PREFS_UPDATE, Context.MODE_PRIVATE);
             long nowWall = System.currentTimeMillis();
             long plannedWall = prefs.getLong(KEY_NEXT_ALARM_AT, 0L);
-            // If an alarm is already scheduled within the upcoming 15-min window, keep it untouched
             if (!forceReschedule && plannedWall > (nowWall + 15_000L) && plannedWall <= (nowWall + CHECK_INTERVAL_MS + 120_000L)) {
                 return;
             }
@@ -160,7 +170,7 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
     }
 
     public static void checkNowInBackground(Context context, boolean force) {
-        if (context == null) return;
+        if (BuildConfig.IS_PLAY_STORE || context == null) return;
         final Context appCtx = context.getApplicationContext();
         new Thread(() -> {
             try {
@@ -200,7 +210,7 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
     }
 
     public static void performCheckSync(Context ctx, boolean force) {
-        if (ctx == null) return;
+        if (BuildConfig.IS_PLAY_STORE || ctx == null) return;
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_UPDATE, Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();
         long lastCheck = prefs.getLong(KEY_LAST_CHECK_AT, 0L);
@@ -234,7 +244,6 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
             long remoteCode = json.optLong("versionCode", 0L);
             if (remoteCode <= 0L) return;
 
-            // Mark successful check timestamp ONLY after valid HTTP 200 + JSON
             prefs.edit().putLong(KEY_LAST_CHECK_AT, now).apply();
 
             String remoteVer = json.optString("version", "");
@@ -242,9 +251,14 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
             long localCode = getInstalledVersionCode(ctx);
 
             if (remoteCode > localCode) {
+                // Skip posting redundant status-bar notification while user is actively inside the app
+                if (MainActivity.isAppInForeground) {
+                    recordStatus(prefs, "fg_skip v" + remoteVer);
+                    return;
+                }
                 long lastNotified = prefs.getLong(KEY_LAST_NOTIFIED, 0L);
                 if (force || remoteCode > lastNotified) {
-                    if (postUpdateNotification(ctx, remoteVer, apkUrl)) {
+                    if (postUpdateNotification(ctx, remoteVer, remoteCode, apkUrl)) {
                         prefs.edit().putLong(KEY_LAST_NOTIFIED, remoteCode).apply();
                         recordStatus(prefs, "notified v" + remoteVer);
                     } else {
@@ -254,6 +268,7 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
                     recordStatus(prefs, "already_notified v" + remoteVer);
                 }
             } else {
+                cancelUpdateNotification(ctx);
                 recordStatus(prefs, "up_to_date (" + localCode + ")");
             }
         } catch (Throwable e) {
@@ -294,8 +309,8 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
         return true;
     }
 
-    private static boolean postUpdateNotification(Context ctx, String version, String apkUrl) {
-        if (!canPostNotifications(ctx)) return false;
+    private static boolean postUpdateNotification(Context ctx, String version, long versionCode, String apkUrl) {
+        if (BuildConfig.IS_PLAY_STORE || !canPostNotifications(ctx)) return false;
 
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_UPDATE, Context.MODE_PRIVATE);
         boolean isEn = "en".equalsIgnoreCase(prefs.getString(KEY_APP_LANG, "ka"));
@@ -306,6 +321,7 @@ public class UpdateCheckReceiver extends BroadcastReceiver {
         openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
         openIntent.putExtra(EXTRA_AUTO_UPDATE_URL, apkUrl != null && !apkUrl.isEmpty() ? apkUrl : DEFAULT_APK_URL);
         openIntent.putExtra(EXTRA_AUTO_UPDATE_VER, version != null ? version : "");
+        openIntent.putExtra(EXTRA_AUTO_UPDATE_VCODE, versionCode);
 
         PendingIntent pi = PendingIntent.getActivity(
             ctx, NOTIF_ID, openIntent,

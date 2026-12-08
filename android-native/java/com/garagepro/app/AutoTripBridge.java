@@ -203,22 +203,43 @@ public class AutoTripBridge {
     @JavascriptInterface
     public void requestIgnoreBatteryOptimizations() {
         activity.runOnUiThread(() -> {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
             try {
-                PowerManager pm = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
-                if (pm != null && pm.isIgnoringBatteryOptimizations(activity.getPackageName())) {
-                    return;
-                }
-                Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-                intent.setData(Uri.parse("package:" + activity.getPackageName()));
+                // Play Store compliant: open standard App Details screen without REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+                Intent intent = new Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + activity.getPackageName())
+                );
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 activity.startActivity(intent);
             } catch (Throwable e) {
                 try {
-                    Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                    Intent fallback = new Intent(Settings.ACTION_SETTINGS);
+                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     activity.startActivity(fallback);
                 } catch (Throwable ignored) {}
             }
         });
+    }
+
+    @JavascriptInterface
+    public void setAppearanceMode(String mode) {
+        final boolean isLight = "light".equalsIgnoreCase(mode);
+        activity.runOnUiThread(() -> {
+            if (activity instanceof MainActivity) {
+                ((MainActivity) activity).applySystemBarAppearance(isLight);
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public boolean isPlayStoreBuild() {
+        return BuildConfig.IS_PLAY_STORE;
+    }
+
+    @JavascriptInterface
+    public String consumePendingNotificationUpdate() {
+        if (BuildConfig.IS_PLAY_STORE) return "";
+        return MainActivity.consumePendingNotificationUpdatePayload();
     }
 
     @JavascriptInterface
@@ -297,6 +318,7 @@ public class AutoTripBridge {
 
     @JavascriptInterface
     public void triggerBackgroundUpdateCheck() {
+        if (BuildConfig.IS_PLAY_STORE) return;
         UpdateCheckReceiver.schedulePeriodicCheck(activity, false);
         UpdateCheckReceiver.checkNowInBackground(activity, true);
     }
@@ -357,6 +379,7 @@ public class AutoTripBridge {
 
     @JavascriptInterface
     public void downloadAndInstallApk(String apkUrl, String versionName) {
+        if (BuildConfig.IS_PLAY_STORE) return;
         if (apkUrl == null || apkUrl.trim().isEmpty()) return;
         if (isDownloadingApk) return;
         isDownloadingApk = true;
@@ -451,6 +474,7 @@ public class AutoTripBridge {
     }
 
     public void resumePendingApkInstall() {
+        if (BuildConfig.IS_PLAY_STORE) return;
         File pending = pendingInstallApk;
         if (pending == null || !pending.exists()) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.getPackageManager().canRequestPackageInstalls()) {

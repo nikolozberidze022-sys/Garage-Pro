@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0e0d" />
+  <title>Garage PRO — კონფიდენციალურობის პოლიტიკა / Privacy Policy</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <style>
+    :root {
+      --bg: #0a0e0d;
+      --card: #121917;
+      --elev: #1a2421;
+      --hairline: rgba(255, 255, 255, 0.08);
+      --text: #f1f4f2;
+      --soft: #c2cbc7;
+      --muted: #84938d;
+      --accent: #c9a96e;
+      --accent-text: #dfbe84;
+      --accent-tint: rgba(201, 169, 110, 0.14);
+      --green-text: #5cd6a0;
+      --green-tint: rgba(57, 165, 122, 0.14);
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f3f5f4;
+        --card: #ffffff;
+        --elev: #e9eeec;
+        --hairline: rgba(15, 26, 22, 0.10);
+        --text: #101815;
+        --soft: #36453f;
+        --muted: #5d6e67;
+        --accent: #a67c33;
+        --accent-text: #8a6423;
+        --accent-tint: rgba(166, 124, 51, 0.12);
+        --green-text: #167954;
+        --green-tint: rgba(22, 121, 84, 0.11);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Georgian", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.62;
+      padding: calc(18px + env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom));
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin-bottom: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+    .brand img { width: 38px; height: 38px; border-radius: 10px; }
+    .brand-name { font-weight: 800; font-size: 17px; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 11.5px; color: var(--muted); }
+    .lang-bar {
+      display: inline-flex; background: var(--elev); padding: 3px; border-radius: 10px;
+      border: 1px solid var(--hairline); gap: 3px;
+    }
+    .lang-btn {
+      border: none; background: transparent; color: var(--muted); font-weight: 700;
+      font-size: 12px; padding: 6px 11px; border-radius: 8px; cursor: pointer;
+    }
+    .lang-btn.active { background: var(--accent); color: #0a0e0d; }
+    .card {
+      background: var(--card); border: 1px solid var(--hairline);
+      border-radius: 16px; padding: 20px; margin-bottom: 14px;
+    }
+    .pill {
+      display: inline-block; font-size: 11.5px; font-weight: 700;
+      padding: 4px 10px; border-radius: 999px;
+      background: var(--green-tint); color: var(--green-text); margin-bottom: 10px;
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.02em; }
+    h2 { margin: 0 0 8px; font-size: 15.5px; color: var(--accent-text); }
+    p { margin: 0 0 10px; font-size: 14px; color: var(--soft); }
+    p:last-child { margin-bottom: 0; }
+    ul { margin: 0; padding-left: 18px; color: var(--soft); font-size: 14px; }
+    li { margin-bottom: 6px; }
+    li:last-child { margin-bottom: 0; }
+    .meta { font-size: 12px; color: var(--muted); }
+    .footer {
+      text-align: center; font-size: 12px; color: var(--muted);
+      margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--hairline);
+    }
+    .footer a { color: var(--accent-text); text-decoration: none; font-weight: 600; }
+    [data-lang-pane] { display: none; }
+    [data-lang-pane].active { display: block; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="head">
+      <a class="brand" href="./">
+        <img src="./icon-192.png" alt="Garage PRO" />
+        <div>
+          <div class="brand-name">Garage PRO</div>
+          <div class="brand-sub">Smart Auto Garage</div>
+        </div>
+      </a>
+      <div class="lang-bar" role="group" aria-label="Language">
+        <button type="button" class="lang-btn active" id="btnKa" onclick="setPageLang('ka')">KA</button>
+        <button type="button" class="lang-btn" id="btnEn" onclick="setPageLang('en')">EN</button>
+      </div>
+    </header>
+
+    <!-- GEORGIAN -->
+    <main data-lang-pane="ka" class="active">
+      <div class="card">
+        <span class="pill">100% ლოკალური შენახვა • ნულოვანი თრექინგი</span>
+        <h1>კონფიდენციალურობის პოლიტიკა</h1>
+        <p class="meta">ბოლო განახლება: 2026 • აპლიკაცია: Garage PRO (Android &amp; Web PWA)</p>
+      </div>
+
+      <div class="card">
+        <h2>1. მონაცემების შენახვა მხოლოდ თქვენს მოწყობილობაზე</h2>
+        <p>Garage PRO შექმნილია <strong>100% ოფლაინ-პრიორიტეტული</strong> პრინციპით. აპლიკაცია არ ითხოვს რეგისტრაციას, არ ქმნის მომხმარებლის ანგარიშს და არ აგზავნის თქვენს პირად მონაცემებს გარე სერვერებზე.</p>
+        <ul>
+          <li>ავტომობილების პროფილები, ოდომეტრი, სერვისის ისტორია, საწვავის ჩასხმები და კალენდარული ვადები ინახება მხოლოდ თქვენს ტელეფონში (LocalStorage / SharedPreferences).</li>
+          <li>GPS მგზავრობები (მანძილი, სიმაღლის ცვლილება, საცობი, საწვავის კალიბრაცია) და მანქანის Bluetooth-ის მიბმა მუშავდება და ინახება 100% ლოკალურად.</li>
+          <li>ჩვენ არ ვყიდით, არ ვაზიარებთ და არ ვიყენებთ მომხმარებლის მონაცემებს რეკლამისთვის ან ანალიტიკისთვის.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>2. ფონური ლოკაციის და Bluetooth-ის გამოყენება</h2>
+        <p>თუ მომხმარებელი ნებაყოფლობით ჩართავს ფუნქციას <strong>„GPS ავტო-გარბენი“</strong>, აპლიკაციამ შეიძლება მოითხოვოს ფონური ლოკაციის (<code>ACCESS_BACKGROUND_LOCATION</code>) და Bluetooth-ის (<code>BLUETOOTH_CONNECT</code>) ნებართვები.</p>
+        <ul>
+          <li>ფონური ლოკაცია გამოიყენება მხოლოდ იმისთვის, რომ Android Auto-ს ან მანქანის Bluetooth-ის დაკავშირებისას (მაშინაც კი, როცა აპლიკაცია დახურულია) ავტომატურად ჩაიწეროს მგზავრობის მანძილი, სიმაღლე და საწვავის ხარჯი.</li>
+          <li>ზუსტი GPS კოორდინატები არ ინახება გარე სერვერზე და არ გადაეცემა მესამე მხარეს — მგზავრობის დასრულებისას მოწყობილობაზე ინახება მხოლოდ ჯამური სტატისტიკა.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>3. გარე ქსელური მოთხოვნები (მხოლოდ წაკითხვა)</h2>
+        <p>Garage PRO არ აგზავნის პერსონალურ მონაცემებს ქსელში. აპლიკაცია ასრულებს მხოლოდ ორ წაკითხვის (read-only) მოთხოვნას:</p>
+        <ul>
+          <li><strong>NHTSA vPIC API (არასავალდებულო):</strong> მხოლოდ მაშინ, როცა მომხმარებელი ხელით შეიყვანს VIN კოდს და დააჭერს დეკოდირებას, აპი კითხულობს ავტომობილის ქარხნულ სპეციფიკაციას (მარკა, მოდელი, წელი, ძრავი).</li>
+          <li><strong>GitHub Raw JSON (საჯარო მონაცემები):</strong> საქართველოს საწვავის სადგურების განახლებული საჯარო ფასების (<code>data/prices.json</code>) წასაკითხად.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>4. მონაცემების წაშლა და კონტროლი</h2>
+        <p>თქვენ სრულად აკონტროლებთ თქვენს მონაცემებს. აპლიკაციაში შეგიძლიათ წაშალოთ ნებისმიერი ავტომობილი, თრიპი ან ჩანაწერი, ხოლო აპლიკაციის წაშლისას (Uninstall) ყველა ლოკალური მონაცემი სრულად იშლება მოწყობილობიდან.</p>
+      </div>
+
+      <div class="card">
+        <h2>5. სავაჭრო ნიშნები და კონტაქტი</h2>
+        <p>ყველა ავტომობილის მარკის სახელი, ლოგო და სავაჭრო ნიშანი ეკუთვნის მათ შესაბამის მფლობელებს და გამოიყენება მხოლოდ იდენტიფიკაციისა და საინფორმაციო მიზნებისთვის.</p>
+        <p>კითხვებისთვის: <a href="https://github.com/nikolozberidze022-sys/Garage-Pro" style="color:var(--accent-text);">github.com/nikolozberidze022-sys/Garage-Pro</a></p>
+      </div>
+    </main>
+
+    <!-- ENGLISH -->
+    <main data-lang-pane="en">
+      <div class="card">
+        <span class="pill">100% Local On-Device Storage • Zero Tracking</span>
+        <h1>Privacy Policy</h1>
+        <p class="meta">Last updated: 2026 • App: Garage PRO (Android &amp; Web PWA)</p>
+      </div>
+
+      <div class="card">
+        <h2>1. On-Device Local Storage Only</h2>
+        <p>Garage PRO is designed to be <strong>100% offline-first</strong>. The app requires no account registration, has no backend user database, and never uploads or sells your personal data.</p>
+        <ul>
+          <li>All vehicle profiles, odometer readings, service logs, fuel fill-ups, calendar deadlines, and calibration data are stored strictly on your device (LocalStorage / SharedPreferences).</li>
+          <li>GPS trips (distance, elevation gain/loss, traffic duration, fuel consumption estimates) and paired car Bluetooth triggers are processed and stored locally on your device.</li>
+          <li>We do not run ad SDKs, third-party analytics trackers, or data brokers.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>2. Background Location &amp; Bluetooth Permissions</h2>
+        <p>If you explicitly enable <strong>Auto-Mileage GPS</strong>, the app may request background location (<code>ACCESS_BACKGROUND_LOCATION</code>) and Bluetooth (<code>BLUETOOTH_CONNECT</code>) permissions.</p>
+        <ul>
+          <li>Background location is used solely to automatically detect, record, and calculate your car trips (distance, elevation, and fuel consumption) locally on the device when your car connects via Android Auto or Bluetooth, even when the app is closed or not in use.</li>
+          <li>Raw GPS coordinates are never transmitted to any server or third party; only summary trip metrics are saved locally.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>3. Read-Only External Network Requests</h2>
+        <p>Garage PRO does not upload personal data. The app only performs two optional, read-only external requests:</p>
+        <ul>
+          <li><strong>NHTSA vPIC API (Optional):</strong> Triggered only when you manually enter a VIN and request decoding, solely to fetch public factory vehicle specifications (make, model, year, engine).</li>
+          <li><strong>GitHub Raw JSON (Public Data):</strong> Read-only fetch for updated public fuel station prices in Georgia (<code>data/prices.json</code>).</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>4. Data Deletion &amp; Control</h2>
+        <p>You retain full control of your data at all times. You may delete any vehicle, trip, or log inside the app, and uninstalling Garage PRO or clearing app storage permanently removes all locally stored data from your device.</p>
+      </div>
+
+      <div class="card">
+        <h2>5. Trademarks &amp; Contact</h2>
+        <p>All vehicle brand names, logos, and trademarks belong to their respective owners and are used solely for identification and informational purposes.</p>
+        <p>Support &amp; inquiries: <a href="https://github.com/nikolozberidze022-sys/Garage-Pro" style="color:var(--accent-text);">github.com/nikolozberidze022-sys/Garage-Pro</a></p>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <a href="./">← Garage PRO</a>
+    </footer>
+  </div>
+  <script>
+    function setPageLang(lang) {
+      const l = lang === 'en' ? 'en' : 'ka';
+      document.documentElement.lang = l;
+      document.querySelectorAll('[data-lang-pane]').forEach(el => {
+        el.classList.toggle('active', el.getAttribute('data-lang-pane') === l);
+      });
+      document.getElementById('btnKa').classList.toggle('active', l === 'ka');
+      document.getElementById('btnEn').classList.toggle('active', l === 'en');
+    }
+    (function () {
+      try {
+        const q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'ka') { setPageLang(q); return; }
+        const raw = localStorage.getItem('garage_pro_state_v2');
+        if (raw && JSON.parse(raw).lang === 'en') setPageLang('en');
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>

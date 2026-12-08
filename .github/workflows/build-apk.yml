@@ -19,9 +19,6 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    env:
-      RELEASE_NOTES_KA: "დაიხვეწა განახლების შეტყობინებები, დაემატა სიახლეების ბანერი მთავარ გვერდზე, 300-მოდელიანი ინდივიდუალური GPS წვის ფიზიკა და 15-წუთიანი ფონური შემოწმება."
-      RELEASE_NOTES_EN: "Refined update notifications, added a dismissible What's New card on the home screen, 300-model individual GPS fuel physics, and 15-minute background checks."
     steps:
       - name: რეპოზიტორიის ჩამოტვირთვა
         uses: actions/checkout@v4
@@ -37,7 +34,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: ვებ-ფაილების მომზადება www/ პაპკაში (ვერსიის და ბმულების ჩასმა)
+      - name: ვებ-ფაილების მომზადება www/ პაპკაში (ვერსიის, ბმულების და release-notes.json ჩასმა)
         run: |
           VCODE=$((100 + GITHUB_RUN_NUMBER))
           VNAME="1.0.${GITHUB_RUN_NUMBER}"
@@ -45,22 +42,25 @@ jobs:
           echo "APP_VNAME=${VNAME}" >> "$GITHUB_ENV"
           export VCODE VNAME
           mkdir -p www
-          cp index.html manifest.json sw.js icon-192.png icon-512.png www/
+          cp index.html privacy.html manifest.json sw.js icon-192.png icon-512.png www/
           cp -r css js data www/
           python3 -c '
           import json, os
+          rn_path = "data/release-notes.json"
+          rn = json.load(open(rn_path, "r", encoding="utf-8")) if os.path.exists(rn_path) else {}
           cfg = {
               "remoteUrl": "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/prices.json",
               "versionUrl": "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/version.json",
               "appVersionCode": int(os.environ["VCODE"]),
               "appVersionName": os.environ["VNAME"],
-              "appReleaseNotes": os.environ["RELEASE_NOTES_KA"],
-              "appReleaseNotesEn": os.environ["RELEASE_NOTES_EN"],
+              "appReleaseNotes": rn.get("ka", ""),
+              "appReleaseNotesEn": rn.get("en", ""),
               "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk",
               "isNativeApk": True,
+              "isPlayStore": False,
           }
           with open("www/js/prices-config.js", "w", encoding="utf-8") as f:
-              f.write("window.GP_PRICES_CONFIG = " + json.dumps(cfg, ensure_ascii=False, indent=2) + ";\n")
+              f.write("window.GP_IS_PLAY_STORE = false;\nwindow.GP_PRICES_CONFIG = " + json.dumps(cfg, ensure_ascii=False, indent=2) + ";\n")
           '
 
       - name: Capacitor Android პროექტის აწყობა
@@ -101,7 +101,7 @@ jobs:
           XML
           cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
 
-          # Copy Native Android Auto-GPS (Bluetooth + Android Auto + Share + External Link) Java classes
+          # Copy Native Android Auto-GPS (Bluetooth + Android Auto + Share + External Link + Sideload Updater) Java classes
           if [ -d "android-native/java/com/garagepro/app" ]; then
             mkdir -p android/app/src/main/java/com/garagepro/app
             cp android-native/java/com/garagepro/app/*.java android/app/src/main/java/com/garagepro/app/
@@ -131,7 +131,6 @@ jobs:
               <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
               <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
               <uses-permission android:name="android.permission.WAKE_LOCK" />
-              <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
               <queries>
                   <provider android:authorities="androidx.car.app.connection" />
                   <package android:name="com.google.android.projection.gearhead" />
@@ -183,6 +182,19 @@ jobs:
           vname = os.environ.get("APP_VNAME", "1.0.4")
           gtxt = re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", gtxt)
           gtxt = re.sub(r"versionName\s+\"[^\"]+\"", f"versionName \"{vname}\"", gtxt)
+          gtxt = re.sub(
+              r"(defaultConfig\s*\{)",
+              "\\1\n        buildConfigField \"boolean\", \"IS_PLAY_STORE\", \"false\"",
+              gtxt,
+              count=1,
+          )
+          if "buildFeatures" not in gtxt:
+              gtxt = re.sub(
+                  r"(?m)^android\s*\{",
+                  "android {\n    buildFeatures {\n        buildConfig true\n    }",
+                  gtxt,
+                  count=1,
+              )
 
           has_ks = os.environ.get("HAS_KEYSTORE", "false")
           if has_ks == "true":
@@ -201,7 +213,7 @@ jobs:
               assert count == 1, "Could not locate buildTypes { release { block in build.gradle"
 
           open(gp, "w", encoding="utf-8").write(gtxt)
-          print("Configured Android build:", vcode, vname, "signed_release=" + has_ks)
+          print("Configured Android APK build:", vcode, vname, "IS_PLAY_STORE=false signed_release=" + has_ks)
           '
 
       - name: GaragePRO.apk ფაილის კომპილაცია
@@ -236,23 +248,28 @@ jobs:
         with:
           tag_name: latest
           name: Garage PRO v${{ env.APP_VNAME }} (Android APK)
-          body: "ჩამოტვირთე GaragePRO.apk (v${{ env.APP_VNAME }}) — Racing Emerald დიზაინი, 30 ემბლემა, 125+ OBD, მძღოლის გიდი, თვითმომსახურება/ბარათები და ავტო-GPS! განახლებისას მონაცემები შენარჩუნდება."
+          body: "ჩამოტვირთე GaragePRO.apk (v${{ env.APP_VNAME }}) — Racing Emerald დიზაინი, 30 ემბლემა, 125+ OBD, მძღოლის გიდი, 300-მოდელიანი GPS წვის ფიზიკა და ავტო-GPS! განახლებისას მონაცემები შენარჩუნდება."
           files: GaragePRO.apk
           make_latest: true
 
       - name: version.json და prices-config.js ავტომატური განახლება (APK + Web/iOS)
         run: |
           python3 -c '
-          import json, os, re
+          import json, os
           p = "data/version.json"
           d = json.load(open(p, "r", encoding="utf-8")) if os.path.exists(p) else {}
+          rn_path = "data/release-notes.json"
+          rn = json.load(open(rn_path, "r", encoding="utf-8")) if os.path.exists(rn_path) else {}
+          notes_ka = rn.get("ka", d.get("notes", ""))
+          notes_en = rn.get("en", d.get("notesEn", ""))
+
           vcode = int(os.environ["APP_VCODE"])
           vname = os.environ["APP_VNAME"]
           d["versionCode"] = vcode
           d["version"] = vname
           d["apkUrl"] = "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk"
-          d["notes"] = os.environ["RELEASE_NOTES_KA"]
-          d["notesEn"] = os.environ["RELEASE_NOTES_EN"]
+          d["notes"] = notes_ka
+          d["notesEn"] = notes_en
           with open(p, "w", encoding="utf-8") as f:
               json.dump(d, f, ensure_ascii=False, indent=2)
               f.write("\n")
@@ -264,10 +281,11 @@ jobs:
                   "versionUrl": "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/data/version.json",
                   "appVersionCode": vcode,
                   "appVersionName": vname,
-                  "appReleaseNotes": os.environ["RELEASE_NOTES_KA"],
-                  "appReleaseNotesEn": os.environ["RELEASE_NOTES_EN"],
+                  "appReleaseNotes": notes_ka,
+                  "appReleaseNotesEn": notes_en,
                   "apkUrl": "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk",
                   "isNativeApk": False,
+                  "isPlayStore": False,
               }
               header = (
                   "/* ==========================================================================\n"

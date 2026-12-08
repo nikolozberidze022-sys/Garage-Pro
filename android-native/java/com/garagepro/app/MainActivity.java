@@ -7,28 +7,42 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.Window;
 import android.webkit.WebView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
-    private static final String PREFS_MAIN = "garage_pro_main";
+    public static final String PREFS_MAIN = "garage_pro_main";
     private static final String KEY_ASKED_NOTIF = "asked_notif_perm";
+    private static final String KEY_THEME_MODE = "appearance_mode";
     private static final int REQ_NOTIF_PERM = 4099;
+
+    public static volatile boolean isAppInForeground = false;
+
+    private static final Object PENDING_UPD_LOCK = new Object();
+    private static String pendingUpdatePayloadJson = "";
 
     private AutoTripBridge autoTripBridge;
     private CarConnectionReceiver dynamicCarReceiver;
     private boolean dynamicCarReceiverRegistered = false;
-    private String pendingUpdateUrl = null;
-    private String pendingUpdateVer = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        applyEdgeToEdgeInsets();
+
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             autoTripBridge = new AutoTripBridge(this, webView);
@@ -37,9 +51,57 @@ public class MainActivity extends BridgeActivity {
 
         registerDynamicCarReceiver();
         requestNotificationPermissionOnce();
-        UpdateCheckReceiver.schedulePeriodicCheck(this);
-        UpdateCheckReceiver.checkNowInBackground(this, false);
-        captureUpdateIntent(getIntent());
+
+        if (!BuildConfig.IS_PLAY_STORE) {
+            UpdateCheckReceiver.schedulePeriodicCheck(this, false);
+            captureUpdateIntent(getIntent());
+        }
+    }
+
+    private void applyEdgeToEdgeInsets() {
+        try {
+            Window window = getWindow();
+            WindowCompat.setDecorFitsSystemWindows(window, false);
+            SharedPreferences prefs = getSharedPreferences(PREFS_MAIN, Context.MODE_PRIVATE);
+            boolean isLight = "light".equals(prefs.getString(KEY_THEME_MODE, "dark"));
+            applySystemBarAppearance(isLight);
+
+            View content = findViewById(android.R.id.content);
+            if (content != null) {
+                ViewCompat.setOnApplyWindowInsetsListener(content, (v, windowInsets) -> {
+                    Insets sys = windowInsets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                    );
+                    v.setPadding(sys.left, sys.top, sys.right, sys.bottom);
+                    return WindowInsetsCompat.CONSUMED;
+                });
+                ViewCompat.requestApplyInsets(content);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public void applySystemBarAppearance(boolean isLight) {
+        try {
+            Window window = getWindow();
+            int bg = isLight ? Color.parseColor("#f3f5f4") : Color.parseColor("#0a0e0d");
+            View decor = window.getDecorView();
+            decor.setBackgroundColor(bg);
+            View content = findViewById(android.R.id.content);
+            if (content != null) {
+                content.setBackgroundColor(bg);
+            }
+            if (Build.VERSION.SDK_INT < 35) {
+                window.setStatusBarColor(bg);
+                window.setNavigationBarColor(bg);
+            }
+            WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(window, decor);
+            if (ctrl != null) {
+                ctrl.setAppearanceLightStatusBars(isLight);
+                ctrl.setAppearanceLightNavigationBars(isLight);
+            }
+            SharedPreferences prefs = getSharedPreferences(PREFS_MAIN, Context.MODE_PRIVATE);
+            prefs.edit().putString(KEY_THEME_MODE, isLight ? "light" : "dark").apply();
+        } catch (Throwable ignored) {}
     }
 
     private void registerDynamicCarReceiver() {
@@ -74,12 +136,39 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void captureUpdateIntent(Intent intent) {
-        if (intent == null) return;
+        if (BuildConfig.IS_PLAY_STORE || intent == null) return;
         String url = intent.getStringExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_URL);
-        if (url != null && !url.isEmpty()) {
-            pendingUpdateUrl = url;
-            pendingUpdateVer = intent.getStringExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_VER);
+        if (url != null && !url.trim().isEmpty()) {
+            String ver = intent.getStringExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_VER);
+            long vcode = intent.getLongExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_VCODE, 0L);
             intent.removeExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_URL);
+            intent.removeExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_VER);
+            intent.removeExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_VCODE);
+            try {
+                JSONObject obj = new JSONObject();
+                obj.put("url", url.trim());
+                obj.put("versionName", ver != null ? ver : "");
+                obj.put("versionCode", vcode);
+                synchronized (PENDING_UPD_LOCK) {
+                    pendingUpdatePayloadJson = obj.toString();
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    public static String consumePendingNotificationUpdatePayload() {
+        if (BuildConfig.IS_PLAY_STORE) return "";
+        synchronized (PENDING_UPD_LOCK) {
+            String out = pendingUpdatePayloadJson;
+            pendingUpdatePayloadJson = "";
+            return out != null ? out : "";
+        }
+    }
+
+    private static boolean hasPendingNotificationUpdate() {
+        if (BuildConfig.IS_PLAY_STORE) return false;
+        synchronized (PENDING_UPD_LOCK) {
+            return pendingUpdatePayloadJson != null && !pendingUpdatePayloadJson.isEmpty();
         }
     }
 
@@ -87,31 +176,32 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        captureUpdateIntent(intent);
-        dispatchPendingAutoUpdate();
+        if (!BuildConfig.IS_PLAY_STORE) {
+            captureUpdateIntent(intent);
+            notifyWebViewOfPendingUpdate();
+        }
     }
 
-    private void dispatchPendingAutoUpdate() {
-        if (pendingUpdateUrl == null || pendingUpdateUrl.isEmpty()) return;
+    private void notifyWebViewOfPendingUpdate() {
+        if (BuildConfig.IS_PLAY_STORE || !hasPendingNotificationUpdate()) return;
         if (getBridge() == null || getBridge().getWebView() == null) return;
-        final String u = JSONObject.quote(pendingUpdateUrl);
-        final String v = JSONObject.quote(pendingUpdateVer != null ? pendingUpdateVer : "");
-        pendingUpdateUrl = null;
-        pendingUpdateVer = null;
-        getBridge().getWebView().postDelayed(() -> {
+        // JS atomically calls GarageProNative.consumePendingNotificationUpdate() when ready;
+        // if WebView is still cold-starting, payload remains safely stored until GP_UPDATER initializes.
+        getBridge().getWebView().post(() -> {
             if (getBridge() != null && getBridge().getWebView() != null) {
                 getBridge().getWebView().evaluateJavascript(
-                    "if (window.GP_UPDATER && window.GP_UPDATER.startUpdateFromNotification) { window.GP_UPDATER.startUpdateFromNotification(" + u + ", " + v + "); }",
+                    "if (window.GP_UPDATER && window.GP_UPDATER.checkPendingNotificationUpdate) { window.GP_UPDATER.checkPendingNotificationUpdate(); }",
                     null
                 );
             }
-        }, 700L);
+        });
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        if (autoTripBridge != null) {
+        isAppInForeground = true;
+        if (!BuildConfig.IS_PLAY_STORE && autoTripBridge != null) {
             autoTripBridge.resumePendingApkInstall();
         }
         CarConnectionReceiver.ensureStartedIfCarConnected(this);
@@ -125,11 +215,18 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
-        dispatchPendingAutoUpdate();
+        notifyWebViewOfPendingUpdate();
+    }
+
+    @Override
+    public void onPause() {
+        isAppInForeground = false;
+        super.onPause();
     }
 
     @Override
     public void onDestroy() {
+        isAppInForeground = false;
         if (dynamicCarReceiverRegistered && dynamicCarReceiver != null) {
             try {
                 unregisterReceiver(dynamicCarReceiver);

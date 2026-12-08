@@ -590,6 +590,8 @@
 
       <!-- ==================== TAB 4: პარამეტრები & ჟურნალი ==================== -->
       <section id="tab-log" class="tab-view">
+        <div class="settings-group-lbl">სერვისის ჟურნალი</div>
+
         <!-- Collapsible: PDF Resale Report -->
         <div class="card hero-card">
           <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('pdf')" id="secHead-pdf">
@@ -667,6 +669,8 @@
           </div>
         </div>
 
+        <div class="settings-group-lbl">აპლიკაცია</div>
+
         <!-- Collapsible: Theme & Font Size -->
         <div class="card">
           <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('disp')" id="secHead-disp">
@@ -711,14 +715,14 @@
           </div>
         </div>
 
-        <!-- Collapsible: App Updates -->
+        <!-- Collapsible: App Updates & Privacy -->
         <div class="card">
           <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('bkp')" id="secHead-bkp">
             <div class="acc-head-left">
               <div class="acc-ico" id="icoBkp"></div>
               <div class="acc-titles">
-                <div class="acc-title">აპლიკაციის განახლება</div>
-                <div class="acc-sub" id="appVersionLabel">ვერსია v1.0.13</div>
+                <div class="acc-title">აპლიკაცია და კონფიდენციალურობა</div>
+                <div class="acc-sub" id="appVersionLabel">ვერსია v1.0.23</div>
               </div>
             </div>
             <div class="acc-right"><span id="secChev-bkp"></span></div>
@@ -726,9 +730,15 @@
 
           <div id="secBody-bkp" class="acc-body" style="display:none;">
             <div id="updateNotifStatusRow"></div>
-            <button type="button" id="checkUpdateBtn" class="btn btn-ghost" style="width:100%;" onclick="window.GP_UPDATER.check(true)">განახლების შემოწმება</button>
+            <button type="button" id="checkUpdateBtn" class="btn btn-ghost" style="width:100%;margin-bottom:8px;" onclick="window.GP_UPDATER.check(true)">განახლების შემოწმება</button>
+            <button type="button" class="settings-link-row" onclick="window.GP_APP.openPrivacyPolicy()">
+              <span>კონფიდენციალურობის პოლიტიკა</span>
+              <span style="color:var(--muted);font-size:12px;">↗</span>
+            </button>
           </div>
         </div>
+
+        <p class="trademark-disclaimer">ყველა ავტომობილის მარკის სახელი, ლოგო და სავაჭრო ნიშანი ეკუთვნის მათ შესაბამის მფლობელებს და გამოიყენება მხოლოდ იდენტიფიკაციისა და საინფორმაციო მიზნებისთვის.</p>
       </section>
     </div>
   </main>

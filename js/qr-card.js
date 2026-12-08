@@ -7,7 +7,7 @@
 
 window.GP_QR_CARD = (function () {
   const STORAGE_KEY = 'garage_pro_qr_cards_v1';
-  const CARD_BASE_URL = 'https://nikolozberidze022-sys.github.io/Garage-Pro/card.html';
+  const CARD_BASE_URL = 'https://garagepro.pages.dev/card.html';
   const FONT = '"Segoe UI", "Noto Sans Georgian", -apple-system, BlinkMacSystemFont, sans-serif';
 
   let currentStyle = 'dark'; // 'dark' | 'light'

@@ -422,18 +422,127 @@ window.GP_GPS = (function () {
     }
   }
 
+  const BG_LOC_DISCLOSURE_KEY = 'gp_bg_loc_disclosure_v1';
+  let pendingDisclosureCtx = null;
+
+  function hasAcceptedBgDisclosure() {
+    try {
+      return localStorage.getItem(BG_LOC_DISCLOSURE_KEY) === 'accepted';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function openBgLocationDisclosure(actionType, reopenModal) {
+    const U = window.GP_UTILS;
+    const IC = window.GP_ICONS;
+    const isEn = window.GP_I18N && window.GP_I18N.isEn();
+    pendingDisclosureCtx = { actionType: actionType || 'perm', reopenModal: !!reopenModal };
+
+    const title = isEn ? 'Background Location Access' : 'ფონური ლოკაციის გამოყენება';
+    const body = isEn
+      ? 'Garage PRO collects location data in the background even when the app is closed or not in use solely to automatically detect, record, and calculate car trips (distance, elevation, and fuel consumption) locally on your device. No location data is sent to external servers.'
+      : 'Garage PRO აგროვებს ლოკაციის მონაცემებს ფონურ რეჟიმშიც (მაშინაც კი, როცა აპლიკაცია დახურულია ან არ გამოიყენება) მხოლოდ იმისთვის, რომ ავტომატურად ამოიცნოს, ჩაიწეროს და დათვალოს თქვენი ავტომობილის მგზავრობები (მანძილი, სიმაღლე და საწვავის ხარჯი) ლოკალურად მოწყობილობაზე. მონაცემები გარე სერვერზე არ იგზავნება.';
+    const acceptLbl = isEn ? 'Accept' : 'თანხმობა';
+    const declineLbl = isEn ? 'Decline' : 'უარი';
+
+    U.openModal(`
+      <div class="modal-head">
+        <h3 class="modal-title">${IC.shield(17)} ${U.esc(title)}</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_GPS.declineBgLocationDisclosure()">${IC.x(15)}</button>
+      </div>
+      <div class="info-strip" style="margin-bottom:12px;padding:10px 12px;line-height:1.5;font-size:12.5px;">
+        ${U.esc(body)}
+      </div>
+      <div class="modal-actions" style="gap:8px;">
+        <button type="button" class="btn btn-ghost" onclick="window.GP_GPS.declineBgLocationDisclosure()">${U.esc(declineLbl)}</button>
+        <button type="button" class="btn btn-cyan" onclick="window.GP_GPS.acceptBgLocationDisclosure()">${U.esc(acceptLbl)}</button>
+      </div>
+    `);
+  }
+
+  function acceptBgLocationDisclosure() {
+    try { localStorage.setItem(BG_LOC_DISCLOSURE_KEY, 'accepted'); } catch (e) {}
+    const ctx = pendingDisclosureCtx || { actionType: 'perm', reopenModal: false };
+    pendingDisclosureCtx = null;
+    window.GP_UTILS.closeModal();
+
+    if (ctx.actionType === 'enable_auto') {
+      const app = window.GP_APP;
+      app.state.autoGps = app.state.autoGps || { enabled: false, androidAuto: true };
+      app.state.autoGps.enabled = true;
+      app.persist();
+      pushNativeAutoConfig();
+      renderUi();
+      if (hasNativeBridge() && typeof window.GarageProNative.requestAutoTripPermissions === 'function') {
+        try { window.GarageProNative.requestAutoTripPermissions(); } catch (e) {}
+      }
+      if (ctx.reopenModal) openAutoGpsModal();
+      window.GP_UTILS.showToast('ავტო-GPS ჩაირთო');
+      return;
+    }
+
+    if (hasNativeBridge() && typeof window.GarageProNative.requestAutoTripPermissions === 'function') {
+      try { window.GarageProNative.requestAutoTripPermissions(); } catch (e) {}
+    }
+    if (ctx.reopenModal) openAutoGpsModal();
+  }
+
+  function declineBgLocationDisclosure() {
+    const ctx = pendingDisclosureCtx;
+    pendingDisclosureCtx = null;
+    window.GP_UTILS.closeModal();
+    if (ctx && ctx.reopenModal) openAutoGpsModal();
+  }
+
   function requestNativePermissions() {
     if (!hasNativeBridge() || typeof window.GarageProNative.requestAutoTripPermissions !== 'function') return;
+    if (!hasAcceptedBgDisclosure()) {
+      openBgLocationDisclosure('perm', true);
+      return;
+    }
     try {
       window.GarageProNative.requestAutoTripPermissions();
     } catch (e) {}
   }
 
-  function requestBatteryExemption() {
+  function openNativeAppBatterySettings() {
+    window.GP_UTILS.closeModal();
     if (!hasNativeBridge() || typeof window.GarageProNative.requestIgnoreBatteryOptimizations !== 'function') return;
     try {
       window.GarageProNative.requestIgnoreBatteryOptimizations();
     } catch (e) {}
+  }
+
+  function requestBatteryExemption() {
+    if (!hasNativeBridge() || typeof window.GarageProNative.requestIgnoreBatteryOptimizations !== 'function') return;
+    const U = window.GP_UTILS;
+    const IC = window.GP_ICONS;
+    const isEn = window.GP_I18N && window.GP_I18N.isEn();
+    const title = isEn ? 'Battery Optimization' : 'ბატარეის შეზღუდვა';
+    const guide = isEn
+      ? 'To keep automatic trip tracking active with the screen off, open App Settings and select:'
+      : 'ეკრანჩამქრალზე ავტო-გარბენის შეუფერხებლად მუშაობისთვის გახსენი აპის პარამეტრები და აირჩიე:';
+    const pathTxt = isEn
+      ? 'App battery usage → Allow background usage → Unrestricted'
+      : 'ბატარეა (App battery usage) → ფონური გამოყენება → შეუზღუდავი (Unrestricted)';
+    const openLbl = isEn ? 'Open App Settings' : 'პარამეტრების გახსნა';
+    const backLbl = isEn ? 'Back' : 'უკან';
+
+    U.openModal(`
+      <div class="modal-head">
+        <h3 class="modal-title">${IC.shield(17)} ${U.esc(title)}</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_GPS.openAutoGpsModal()">${IC.x(15)}</button>
+      </div>
+      <p class="modal-sub" style="margin-bottom:8px;">${U.esc(guide)}</p>
+      <div class="info-strip" style="margin-bottom:12px;padding:9px 11px;font-weight:700;font-size:12px;">
+        ${U.esc(pathTxt)}
+      </div>
+      <div class="modal-actions" style="gap:8px;">
+        <button type="button" class="btn btn-ghost" onclick="window.GP_GPS.openAutoGpsModal()">${U.esc(backLbl)}</button>
+        <button type="button" class="btn btn-cyan" onclick="window.GP_GPS.openNativeAppBatterySettings()">${U.esc(openLbl)}</button>
+      </div>
+    `);
   }
 
   function dismissNativeError(reopenModal) {
@@ -540,7 +649,14 @@ window.GP_GPS = (function () {
   function toggleAutoGpsEnabled(reopenModal) {
     const app = window.GP_APP;
     app.state.autoGps = app.state.autoGps || { enabled: false, androidAuto: true };
-    app.state.autoGps.enabled = !app.state.autoGps.enabled;
+    const nextEnabled = !app.state.autoGps.enabled;
+
+    if (nextEnabled && hasNativeBridge() && !hasAcceptedBgDisclosure()) {
+      openBgLocationDisclosure('enable_auto', reopenModal);
+      return;
+    }
+
+    app.state.autoGps.enabled = nextEnabled;
     if (app.state.autoGps.enabled && hasNativeBridge()) {
       try { window.GarageProNative.requestAutoTripPermissions(); } catch (e) {}
     }
@@ -1556,6 +1672,10 @@ window.GP_GPS = (function () {
     getNativeAutoDebug,
     requestNativePermissions,
     requestBatteryExemption,
+    openNativeAppBatterySettings,
+    openBgLocationDisclosure,
+    acceptBgLocationDisclosure,
+    declineBgLocationDisclosure,
     dismissNativeError,
     toggleAutoGpsEnabled,
     toggleAndroidAutoTrigger,

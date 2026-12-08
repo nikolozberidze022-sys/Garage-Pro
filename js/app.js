@@ -142,6 +142,11 @@ window.GP_APP = (function () {
     if (meta) meta.setAttribute('content', THEMES[t].meta);
 
     const isLight = !!THEMES[t].isLight;
+    try {
+      if (window.GarageProNative && typeof window.GarageProNative.setAppearanceMode === 'function') {
+        window.GarageProNative.setAppearanceMode(isLight ? 'light' : 'dark');
+      }
+    } catch (e) {}
     const modeTopBtn = document.getElementById('themeModeTopBtn');
     if (modeTopBtn) {
       modeTopBtn.innerHTML = isLight ? IC.moon(15) : IC.sun(15);
@@ -2300,6 +2305,9 @@ window.GP_APP = (function () {
     window.GP_PRICES.syncPrices(false);
     if (window.GP_UPDATER) {
       window.GP_UPDATER.renderVersionLabel();
+      if (typeof window.GP_UPDATER.checkPendingNotificationUpdate === 'function') {
+        window.GP_UPDATER.checkPendingNotificationUpdate();
+      }
       window.GP_UPDATER.check(false);
       lastAutoUpdateCheck = Date.now();
       document.addEventListener('visibilitychange', () => {
@@ -2347,6 +2355,18 @@ window.GP_APP = (function () {
     }
   }
 
+  function openPrivacyPolicy() {
+    const lang = (window.GP_I18N && window.GP_I18N.isEn()) ? 'en' : 'ka';
+    const url = 'https://garagepro.pages.dev/privacy.html?lang=' + lang;
+    try {
+      if (window.GarageProNative && typeof window.GarageProNative.openExternalUrl === 'function') {
+        window.GarageProNative.openExternalUrl(url);
+        return;
+      }
+    } catch (e) {}
+    window.open(url, '_blank', 'noopener');
+  }
+
   document.addEventListener('DOMContentLoaded', init);
 
   return {
@@ -2367,6 +2387,7 @@ window.GP_APP = (function () {
     setFontScale,
     stepFontScale,
     openFontModal,
+    openPrivacyPolicy,
     startHeroVinEdit,
     cancelHeroVinEdit,
     decodeHeroVin,
