@@ -1,6 +1,6 @@
 {
-  "version": "1.0.17",
-  "versionCode": 117,
+  "version": "1.0.18",
+  "versionCode": 118,
   "apkUrl": "https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk",
-  "notes": "ზუსტი საცობი (0–7 კმ/სთ) და რეალური წვა, განახლების ნოტიფიკაცია და აპშიდა ინსტალერი"
+  "notes": "სისტემური Android Auto (კაბელი + უსადენო SmartBox) და Car Mode ავტო-გარბენის ამოცნობა"
 }
