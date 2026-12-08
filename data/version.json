@@ -1,7 +1,7 @@
 {
-  "version": "1.0.20",
-  "versionCode": 120,
+  "version": "1.0.21",
+  "versionCode": 121,
   "apkUrl": "https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk",
-  "notes": "თეთრი რეჟიმი (Light), სრული KA/EN ენები, ფონური განახლების შეტყობინება, GPS წვის ფიზიკა (ცივი სტარტი/სიმაღლე/კალიბრაცია) და SmartBox 60-წმ დაცვა",
-  "notesEn": "Pearl White Light Mode, full KA/EN languages, reliable background update alerts, upgraded GPS fuel physics & dashboard calibration, and 60s SmartBox guard"
+  "notes": "ინდივიდუალური GPS წვის ფიზიკა ყველა მოდელზე, სუფთა მინიმალისტური დიზაინი და 5 ბაგის ფიქსი (Web/iOS, Watchdog, Calibration)",
+  "notesEn": "Per-model individual GPS fuel physics, cleaner minimalist UI, AUTO • AA badge, and 5 reliability bug fixes"
 }
