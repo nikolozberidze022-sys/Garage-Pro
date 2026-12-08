@@ -267,6 +267,29 @@ window.GP_GPS = (function () {
     }
   }
 
+  /* Safe systemic Android Auto / Car Mode probe — strict no-op fallback on Web/PWA & iOS */
+  function getNativeCarConnection() {
+    const fallback = { available: false, connected: false, type: 'none', transport: 'none', label: '' };
+    if (!hasNativeBridge() || typeof window.GarageProNative.getCarConnectionState !== 'function') {
+      return fallback;
+    }
+    try {
+      const raw = window.GarageProNative.getCarConnectionState();
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return fallback;
+      return {
+        available: !!parsed.available,
+        connected: !!parsed.connected,
+        type: String(parsed.type || 'none'),
+        transport: String(parsed.transport || 'none'),
+        label: String(parsed.label || '')
+      };
+    } catch (e) {
+      return fallback;
+    }
+  }
+
   function syncNativeTrips() {
     if (!hasNativeBridge()) return;
     const app = window.GP_APP;
@@ -384,12 +407,18 @@ window.GP_GPS = (function () {
     const autoCfg = app.state.autoGps || { enabled: false, androidAuto: true };
 
     if (hasNativeBridge()) {
+      const carConn = getNativeCarConnection();
+      const statusHtml = carConn.connected
+        ? `<div class="info-strip" style="margin-bottom:10px;padding:8px 10px;"><strong>დაკავშირებულია:</strong> ${U.esc(carConn.label || 'Android Auto')}</div>`
+        : `<div style="font-size:11px;color:var(--muted);background:var(--bg-input);border-radius:10px;padding:7px 10px;margin-bottom:10px;">სტატუსი: მზადაა • ამოიცნობს კაბელიან და უსადენო (SmartBox) Android Auto-ს და Bluetooth-ს</div>`;
+
       U.openModal(`
         <div class="modal-head">
           <h3 class="modal-title">${IC.bluetooth(17)} ავტო-გარბენის პარამეტრები</h3>
           <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
         </div>
         <p class="modal-sub">მანქანასთან დაკავშირებისას აპი ფონურად დაიწყებს ათვლას და დასრულებისას ოდომეტრს ავტომატურად განაახლებს.</p>
+        ${statusHtml}
         <div class="toggle-row">
           <div style="min-width:0;">
             <div style="font-size:13px;font-weight:700;">ფონური ავტო-გარბენი</div>
@@ -401,7 +430,7 @@ window.GP_GPS = (function () {
           <div class="toggle-row">
             <div style="min-width:0;">
               <div style="font-size:12.5px;font-weight:700;">Android Auto / Car Mode</div>
-              <div style="font-size:11px;color:var(--muted);">ავტომატური ჩართვა მანქანის ეკრანზე მიერთებისას</div>
+              <div style="font-size:11px;color:var(--muted);">კაბელიანი და უსადენო (SmartBox) Android Auto ტრიგერი</div>
             </div>
             <button type="button" class="toggle-switch ${autoCfg.androidAuto !== false ? 'on' : ''}" onclick="window.GP_GPS.toggleAndroidAutoTrigger(true)" aria-label="Android Auto"></button>
           </div>
@@ -914,9 +943,14 @@ window.GP_GPS = (function () {
     if (spdEl) spdEl.textContent = String(liveSpd);
 
     const autoOn = hasNativeBridge() && app.state.autoGps && app.state.autoGps.enabled;
+    const carConn = getNativeCarConnection();
 
     if (autoChip) {
-      if (autoOn) {
+      if (carConn.connected) {
+        const aaLbl = carConn.transport === 'wired' ? 'AA კაბელი' : 'AA უსადენო';
+        autoChip.className = 'gps-auto-chip on';
+        autoChip.innerHTML = `<span class="gps-auto-dot"></span><span>${aaLbl}</span>${IC.settings(11)}`;
+      } else if (autoOn) {
         const btLbl = car.btName ? (car.btName.length > 11 ? car.btName.slice(0, 10) + '…' : car.btName) : 'AUTO';
         autoChip.className = 'gps-auto-chip on';
         autoChip.innerHTML = `<span class="gps-auto-dot"></span><span>${U.esc(btLbl)}</span>${IC.settings(11)}`;
@@ -1097,6 +1131,7 @@ window.GP_GPS = (function () {
     computeTripAnalytics,
     syncNativeTrips,
     pushNativeAutoConfig,
+    getNativeCarConnection,
     toggleAutoGpsEnabled,
     toggleAndroidAutoTrigger,
     openAutoGpsModal,

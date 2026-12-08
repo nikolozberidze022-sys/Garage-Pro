@@ -122,6 +122,12 @@ public class AutoTripBridge {
     public void saveAutoTripConfig(String jsonConfig) {
         SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit().putString(KEY_CONFIG, jsonConfig != null ? jsonConfig : "{}").apply();
+        CarConnectionReceiver.ensureStartedIfCarConnected(activity);
+    }
+
+    @JavascriptInterface
+    public String getCarConnectionState() {
+        return CarModeDetector.getConnectionStateJson(activity);
     }
 
     @JavascriptInterface

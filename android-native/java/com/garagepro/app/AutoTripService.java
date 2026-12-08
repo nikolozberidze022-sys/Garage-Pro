@@ -60,6 +60,8 @@ public class AutoTripService extends Service implements LocationListener {
     private long idleMs = 0L;
     private int stopCount = 0;
     private boolean wasInStop = false;
+    private boolean trackedByCarProjection = false;
+    private int carDisconnectTicks = 0;
     private float maxSpeedKmh = 0f;
     private float prevSpeedKmh = -1f;
     private long prevSpeedAt = 0L;
@@ -95,6 +97,30 @@ public class AutoTripService extends Service implements LocationListener {
                     lastSampleAt = now;
                 }
                 saveLiveState(true);
+            }
+
+            // Systemic Android Auto / SmartBox wireless handoff & disconnect watchdog:
+            // 1) If started via Bluetooth (e.g. SmartBox) and Android Auto projection activates,
+            //    promote tracking to Android Auto so BT drop won't kill the trip.
+            // 2) If Android Auto disconnects continuously for >=12s while stopped, auto-save trip.
+            if (!"ხელით".equals(triggerName)) {
+                boolean carNow = CarModeDetector.isCarConnected(AutoTripService.this);
+                if (carNow) {
+                    if (!trackedByCarProjection) {
+                        trackedByCarProjection = true;
+                        CarModeDetector.CarState cs = CarModeDetector.detect(AutoTripService.this);
+                        if (cs.label != null && !cs.label.isEmpty()) {
+                            triggerName = cs.label;
+                        }
+                    }
+                    carDisconnectTicks = 0;
+                } else if (trackedByCarProjection) {
+                    carDisconnectTicks++;
+                    if (carDisconnectTicks >= 6 && currentSpeedKmh <= 3.0f) {
+                        finishTrip(true);
+                        return;
+                    }
+                }
             }
             tickerHandler.postDelayed(this, 2000L);
         }
@@ -145,6 +171,13 @@ public class AutoTripService extends Service implements LocationListener {
             idleMs = 0L;
             stopCount = 0;
             wasInStop = false;
+            carDisconnectTicks = 0;
+            trackedByCarProjection = !"ხელით".equals(triggerName) && (
+                triggerName.contains("Android Auto")
+                || triggerName.contains("Car Mode")
+                || triggerName.contains("Automotive")
+                || CarModeDetector.isCarConnected(this)
+            );
             maxSpeedKmh = 0f;
             prevSpeedKmh = -1f;
             prevSpeedAt = 0L;

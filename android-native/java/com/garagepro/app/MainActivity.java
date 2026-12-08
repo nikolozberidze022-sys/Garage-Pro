@@ -1,8 +1,10 @@
 package com.garagepro.app;
 
 import android.Manifest;
+import android.app.UiModeManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -19,6 +21,8 @@ public class MainActivity extends BridgeActivity {
     private static final int REQ_NOTIF_PERM = 4099;
 
     private AutoTripBridge autoTripBridge;
+    private CarConnectionReceiver dynamicCarReceiver;
+    private boolean dynamicCarReceiverRegistered = false;
     private String pendingUpdateUrl = null;
     private String pendingUpdateVer = null;
 
@@ -31,10 +35,32 @@ public class MainActivity extends BridgeActivity {
             webView.addJavascriptInterface(autoTripBridge, "GarageProNative");
         }
 
+        registerDynamicCarReceiver();
         requestNotificationPermissionOnce();
         UpdateCheckReceiver.schedulePeriodicCheck(this);
         UpdateCheckReceiver.checkNowInBackground(this, false);
         captureUpdateIntent(getIntent());
+    }
+
+    private void registerDynamicCarReceiver() {
+        if (dynamicCarReceiverRegistered) return;
+        try {
+            dynamicCarReceiver = new CarConnectionReceiver();
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(CarModeDetector.ACTION_CAR_CONNECTION_UPDATED);
+            filter.addAction(UiModeManager.ACTION_ENTER_CAR_MODE);
+            filter.addAction(UiModeManager.ACTION_EXIT_CAR_MODE);
+            filter.addAction(CarModeDetector.ACTION_ENTER_CAR_MODE_PRIORITIZED);
+            filter.addAction(CarModeDetector.ACTION_EXIT_CAR_MODE_PRIORITIZED);
+            filter.addAction(Intent.ACTION_DOCK_EVENT);
+            ContextCompat.registerReceiver(
+                this,
+                dynamicCarReceiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED
+            );
+            dynamicCarReceiverRegistered = true;
+        } catch (Throwable ignored) {}
     }
 
     private void requestNotificationPermissionOnce() {
@@ -88,6 +114,7 @@ public class MainActivity extends BridgeActivity {
         if (autoTripBridge != null) {
             autoTripBridge.resumePendingApkInstall();
         }
+        CarConnectionReceiver.ensureStartedIfCarConnected(this);
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().post(() -> {
                 if (getBridge() != null && getBridge().getWebView() != null) {
@@ -99,5 +126,16 @@ public class MainActivity extends BridgeActivity {
             });
         }
         dispatchPendingAutoUpdate();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (dynamicCarReceiverRegistered && dynamicCarReceiver != null) {
+            try {
+                unregisterReceiver(dynamicCarReceiver);
+            } catch (Throwable ignored) {}
+            dynamicCarReceiverRegistered = false;
+        }
+        super.onDestroy();
     }
 }
