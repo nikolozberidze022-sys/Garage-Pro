@@ -35,10 +35,7 @@ window.GP_UPDATER = (function () {
       <div class="toggle-row" style="margin-bottom:8px;">
         <div class="row" style="gap:8px;min-width:0;">
           <span style="color:${enabled ? 'var(--green-text)' : 'var(--amber-text)'};">${IC.bell ? IC.bell(15) : ''}</span>
-          <div style="min-width:0;">
-            <div style="font-size:12px;font-weight:700;">ფონური შეტყობინებები</div>
-            <div style="font-size:10.5px;color:var(--muted);">ახალი ვერსიის შეტყობინება აპის გაუხსნელად</div>
-          </div>
+          <div style="font-size:12.5px;font-weight:700;">ფონური შეტყობინებები</div>
         </div>
         ${enabled
           ? `<span class="badge badge-ok" style="font-size:10.5px;">${IC.check(11)} ჩართულია</span>`
@@ -244,6 +241,7 @@ window.GP_UPDATER = (function () {
     if (btn && manualClick) {
       btn.innerHTML = IC.refresh(14) + ' განახლების შემოწმება';
       btn.disabled = false;
+      if (window.GP_I18N && window.GP_I18N.isEn()) window.GP_I18N.applyToDom(btn);
     }
 
     if (!remote) {

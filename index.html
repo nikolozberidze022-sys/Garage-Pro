@@ -38,7 +38,6 @@
       <button type="button" class="icon-top-btn" id="themeModeTopBtn" onclick="window.GP_APP.toggleLightDark()" title="თეთრი / მუქი რეჟიმი" aria-label="თეთრი / მუქი რეჟიმი">
         <svg class="gp-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
       </button>
-      <button type="button" class="font-btn" onclick="window.GP_APP.openFontModal()" title="დიზაინი და შრიფტის ზომა">Aa</button>
       <button type="button" class="add-car-top-btn" onclick="window.GP_WIZARD.openAddWizard()" title="ახალი მანქანის დამატება" aria-label="ახალი მანქანის დამატება">
         <svg class="gp-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
       </button>
@@ -137,9 +136,6 @@
               <button type="button" class="btn btn-cyan btn-sm" style="white-space:nowrap; padding:10px 14px;" onclick="window.GP_APP.saveBaseConsumption()">შენახვა</button>
               <button type="button" id="consResetBtn" class="btn btn-ghost btn-sm" style="display:none; white-space:nowrap; padding:10px 10px;" onclick="window.GP_APP.resetBaseConsumption()" title="ავტომატურზე დაბრუნება">ავტო</button>
             </div>
-            <div style="font-size:calc(11px * var(--fs)); color:var(--muted); margin-top:6px; line-height:1.4;">
-              შენახვისას ავტომატურად აისახება პირველ გვერდზე, თრიპის ანალიზსა და ბენზინის კალკულატორში.
-            </div>
           </div>
 
           <button type="button" class="metric-expand-bar" onclick="window.GP_APP.toggleSection('dl')" aria-expanded="false" id="secHead-dl">
@@ -163,7 +159,7 @@
               <div class="acc-ico" id="icoHud"></div>
               <div class="acc-titles">
                 <div class="acc-title">სერვის-რუკა</div>
-                <div class="acc-sub" id="hudSummarySub">დააკლიკე წერტილებს სტატუსის სანახავად</div>
+                <div class="acc-sub" id="hudSummarySub"></div>
               </div>
             </div>
             <div class="acc-right">
@@ -184,7 +180,7 @@
               <div class="acc-ico" id="icoGps"></div>
               <div class="acc-titles">
                 <div class="acc-title">GPS ავტო-გარბენი</div>
-                <div class="acc-sub" id="gpsSummarySub">მზადაა • Bluetooth / ხელით</div>
+                <div class="acc-sub" id="gpsSummarySub"></div>
               </div>
             </div>
             <div class="acc-right">
@@ -235,7 +231,7 @@
               <div class="acc-ico" id="icoVin"></div>
               <div class="acc-titles">
                 <div class="acc-title">VIN და შპარგალკა</div>
-                <div class="acc-sub" id="vinSummarySub">ზეთი, ანტიფრიზი, საბურავების წნევა და VIN</div>
+                <div class="acc-sub" id="vinSummarySub"></div>
               </div>
             </div>
             <div class="acc-right">
@@ -258,7 +254,6 @@
               <div class="acc-ico" id="icoQr"></div>
               <div class="acc-titles">
                 <div class="acc-title">საქარე მინის QR ბარათი</div>
-                <div class="acc-sub" id="qrSummarySub">ნომერი დაფარულია • სამუდამო ბარათი</div>
               </div>
             </div>
             <div class="acc-right">
@@ -268,9 +263,6 @@
           </button>
 
           <div id="secBody-qr" class="acc-body" style="display:none;">
-            <div style="font-size:calc(12px * var(--fs)); color:var(--text-soft); margin-bottom:10px; line-height:1.45;">
-              ტელეფონის ნომერი არც ბარათზე და არც მინი-გვერდზე არ გამოჩნდება — დასკანერებისას მძღოლთან პირდაპირ ირეკება ან იხსნება WhatsApp.
-            </div>
             <div class="grid-2" style="margin-bottom:8px;">
               <div class="field">
                 <label>შენი ნომერი</label>
@@ -370,9 +362,6 @@
             <div class="pill-row" id="budgetPresetsRow"></div>
             <div class="pill-scroll" id="fuelGradeRow"></div>
             <div id="stationsCompareBox"></div>
-            <div style="font-size:11px; color:var(--muted); text-align:center; margin-top:7px;">
-              დააჭირე ნებისმიერ ბენზინის სადგურს პირადი ბარათის ფასდაკლების ან ფასის შესაცვლელად
-            </div>
           </div>
         </div>
 
@@ -383,7 +372,7 @@
               <div class="acc-ico" id="icoMpg"></div>
               <div class="acc-titles">
                 <div class="acc-title">წვის კონვერტერი (MPG ↔ ლ/100კმ)</div>
-                <div class="acc-sub" id="mpgCarBadge">აშშ დაფის კონვერტაცია</div>
+                <div class="acc-sub" id="mpgCarBadge"></div>
               </div>
             </div>
             <div class="acc-right"><span id="secChev-mpg"></span></div>
@@ -461,7 +450,7 @@
               <div class="acc-ico" id="icoFlog"></div>
               <div class="acc-titles">
                 <div class="acc-title">ჩასხმების ისტორია</div>
-                <div class="acc-sub" id="realAvgFuel">ყველა ჩანაწერი</div>
+                <div class="acc-sub" id="realAvgFuel"></div>
               </div>
             </div>
             <div class="acc-right"><span id="secChev-flog"></span></div>
@@ -502,7 +491,6 @@
                 <div class="acc-ico" id="icoObdDb"></div>
                 <div class="acc-titles">
                   <div class="acc-title">OBD-II ცნობარი (<span id="obdCountBadge">199</span>)</div>
-                  <div class="acc-sub">კოდის ძებნა და ქართული განმარტება</div>
                 </div>
               </div>
               <div class="acc-right"><span id="secChev-obddb"></span></div>
@@ -532,7 +520,6 @@
                 <div class="acc-ico" id="icoBat"></div>
                 <div class="acc-titles">
                   <div class="acc-title">12V აკუმულატორის ტესტერი</div>
-                  <div class="acc-sub">ძაბვისა და დინამოს შემოწმება</div>
                 </div>
               </div>
               <div class="acc-right"><span id="secChev-bat"></span></div>
@@ -563,7 +550,7 @@
                 <div class="acc-ico" id="icoMyObd"></div>
                 <div class="acc-titles">
                   <div class="acc-title">ჩემი OBD ჩანიშვნები</div>
-                  <div class="acc-sub" id="myObdSub">პირადი კოდების ჟურნალი</div>
+                  <div class="acc-sub" id="myObdSub"></div>
                 </div>
               </div>
               <div class="acc-right"><span id="secChev-myobd"></span></div>
@@ -583,12 +570,9 @@
         <!-- Sub-view B: Offline Illustrated Driver Guide -->
         <div id="obdSubView-guide" style="display:none;">
           <div class="card hero-card">
-            <div class="card-title" style="margin-bottom:6px;">
+            <div class="card-title" style="margin-bottom:10px;">
               <span>ოფლაინ მძღოლის გიდი</span>
               <span id="guideCarLabel" style="color:var(--accent-text); font-size:calc(11.5px * var(--fs));">—</span>
-            </div>
-            <div style="font-size:calc(12px * var(--fs)); color:var(--muted); margin-bottom:10px;">
-              ნაბიჯ-ნაბიჯ ილუსტრირებული ინსტრუქციები + გადამოწმებული YouTube ვიდეო-ბმულები (EN).
             </div>
             <div id="driverGuideList"></div>
           </div>
@@ -604,7 +588,6 @@
               <div class="acc-ico" id="icoPdf"></div>
               <div class="acc-titles">
                 <div class="acc-title">სერვის-ამონაწერი (PDF)</div>
-                <div class="acc-sub">გაყიდვისას ან სერვისში წარსადგენად</div>
               </div>
             </div>
             <div class="acc-right">
@@ -614,9 +597,6 @@
           </button>
 
           <div id="secBody-pdf" class="acc-body">
-            <div style="font-size:calc(12.5px * var(--fs)); color:var(--text-soft); margin-bottom:10px; line-height:1.45;">
-              1 კლიკით მოამზადე სუფთა დოკუმენტი მთელი სერვის-ისტორიით, VIN კოდითა და გარბენით (გაზიარება/ბეჭდვა/შენახვა).
-            </div>
             <button type="button" class="btn btn-cyan" style="width:100%;" onclick="window.GP_PDF.openPreview()">ამონაწერის ნახვა და გაზიარება</button>
           </div>
         </div>
@@ -667,7 +647,7 @@
               <div class="acc-ico" id="icoMlog"></div>
               <div class="acc-titles">
                 <div class="acc-title">სერვისების ისტორია</div>
-                <div class="acc-sub" id="maintCountSub">ყველა ჩატარებული სამუშაო</div>
+                <div class="acc-sub" id="maintCountSub"></div>
               </div>
             </div>
             <div class="acc-right"><span id="secChev-mlog"></span></div>

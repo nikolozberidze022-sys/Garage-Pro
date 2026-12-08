@@ -363,6 +363,9 @@ window.GP_PRICES = (function () {
     if (customConsOverride !== null && customConsOverride > 0) return customConsOverride;
     if (car && typeof car.customConsumption === 'number' && car.customConsumption > 0) return Number(car.customConsumption.toFixed(1));
     if (avgReal && avgReal > 0) return Number(avgReal.toFixed(1));
+    if (window.GP_DATA && typeof window.GP_DATA.getVehicleFuelProfile === 'function') {
+      return window.GP_DATA.getVehicleFuelProfile(car).baseCons;
+    }
     const eng = window.GP_DATA.ENGINE_TYPES[car.engineType] || window.GP_DATA.ENGINE_TYPES.petrol_na;
     return Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1));
   }

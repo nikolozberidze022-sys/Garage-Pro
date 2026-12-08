@@ -985,7 +985,6 @@ window.GP_APP = (function () {
 
   function getEffectiveBaseConsumption(car) {
     if (!car) return { value: 8.5, source: 'norm' };
-    const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
     if (typeof car.customConsumption === 'number' && car.customConsumption > 0) {
       return { value: Number(car.customConsumption.toFixed(1)), source: 'custom' };
     }
@@ -993,6 +992,13 @@ window.GP_APP = (function () {
     if (stats.avg && stats.avg > 0) {
       return { value: Number(stats.avg.toFixed(1)), source: 'real' };
     }
+    const vProf = (D && typeof D.getVehicleFuelProfile === 'function')
+      ? D.getVehicleFuelProfile(car)
+      : null;
+    if (vProf && vProf.baseCons > 0) {
+      return { value: vProf.baseCons, source: 'model' };
+    }
+    const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
     return { value: Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1)), source: 'norm' };
   }
 
@@ -1078,16 +1084,21 @@ window.GP_APP = (function () {
       box.className = 'bench-box badge-info';
       return;
     }
-    const [low, high] = eng.normKm;
-    const [hwLow, hwHigh] = eng.highwayKm;
+    const vProf = (D && typeof D.getVehicleFuelProfile === 'function' && car) ? D.getVehicleFuelProfile(car) : null;
+    const baseModel = vProf ? vProf.baseCons : Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1));
+    const low = Number((baseModel * 0.88).toFixed(1));
+    const high = Number((baseModel * 1.15).toFixed(1));
+    const hwLow = Number((baseModel * 0.68).toFixed(1));
+    const hwHigh = Number((baseModel * 0.82).toFixed(1));
+    const carTag = car ? (car.brand + ' ' + car.model) : eng.short;
     if (l100 <= hwHigh) {
-      box.textContent = 'ტრასის იდეალური წვა (' + eng.short + ' ტრასა: ' + hwLow + '–' + hwHigh + ' ლ)';
+      box.textContent = 'ტრასის იდეალური წვა (' + carTag + ': ' + hwLow + '–' + hwHigh + ' ლ)';
       box.className = 'bench-box badge-ok';
     } else if (l100 <= low) {
       box.textContent = 'შერეული / ეკონომიური წვა';
       box.className = 'bench-box badge-ok';
     } else if (l100 <= high) {
-      box.textContent = 'ქალაქის ნორმა ' + eng.short + '-სთვის (' + low + '–' + high + ' ლ)';
+      box.textContent = 'ქალაქის ნორმა ' + carTag + '-სთვის (' + low + '–' + high + ' ლ)';
       box.className = 'bench-box badge-info';
     } else {
       box.textContent = 'მომატებული წვა — შეამოწმე სვეჩები, ფილტრები ან საბურავის წნევა';
@@ -1640,7 +1651,7 @@ window.GP_APP = (function () {
               : ('დარჩა ' + U.fmtInt(topItem.health.rem) + ' ' + uShort));
         subEl.textContent = topItem.tracker.name + ' • ' + remTxt;
       } else {
-        subEl.textContent = 'დააკლიკე წერტილებს სტატუსის სანახავად';
+        subEl.textContent = '';
       }
     }
 
@@ -1882,11 +1893,12 @@ window.GP_APP = (function () {
     }
     const specsGrid = document.getElementById('garageSpecsGrid');
     if (specsGrid) {
+      const mBase = getEffectiveBaseConsumption(car).value;
       specsGrid.innerHTML = `
         <div class="spec-tile"><div class="spec-tile-k">ძრავის ზეთი</div><div class="spec-tile-v">${U.esc(car.specs.oilSpec || '—')}</div></div>
         <div class="spec-tile"><div class="spec-tile-k">საბურავები / წნევა</div><div class="spec-tile-v">${U.esc(car.specs.tires || '—')}</div></div>
         <div class="spec-tile"><div class="spec-tile-k">ანტიფრიზი</div><div class="spec-tile-v">${U.esc(car.specs.coolant || '—')}</div></div>
-        <div class="spec-tile"><div class="spec-tile-k">კოლოფი / ნორმა</div><div class="spec-tile-v">${U.esc(car.transmission)} • ${eng.normKm[0]}–${eng.normKm[1]} ${U.esc(eng.unitLabel)}</div></div>
+        <div class="spec-tile"><div class="spec-tile-k">კოლოფი / ნორმა</div><div class="spec-tile-v">${U.esc(car.transmission)} • ≈ ${mBase.toFixed(1)} ${U.esc(eng.unitLabel)}</div></div>
       `;
     }
     const tipEl = document.getElementById('carTipStrip');
@@ -1958,7 +1970,8 @@ window.GP_APP = (function () {
     const mpgCard = document.getElementById('mpgConverterCard');
     if (mpgCard) {
       mpgCard.style.display = eng.isEv ? 'none' : 'block';
-      document.getElementById('mpgCarBadge').textContent = eng.short + ' • ' + eng.normKm[0] + '–' + eng.normKm[1] + ' ლ/100კმ';
+      const mBase = getEffectiveBaseConsumption(car).value;
+      document.getElementById('mpgCarBadge').textContent = car.model + ' • ≈ ' + mBase.toFixed(1) + ' ლ/100კმ';
     }
 
     // Fill-up form labels

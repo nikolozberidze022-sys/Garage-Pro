@@ -373,3 +373,457 @@ window.GP_DATA.getPartsCatalogForEngine = function (engineType, unit) {
       };
     });
 };
+
+/* -------------------- LAYER 5: PER-MODEL INDIVIDUAL FUEL & MASS PHYSICS PROFILES -------------------- */
+/* Format: [refCombinedL100_or_kWh, refEngineType, refEngineL, massClass, aeroClass]
+   Covers all 300 catalog models individually for accurate per-car GPS fuel estimation */
+window.GP_DATA.MASS_FACTORS = {
+  micro: 0.78, compact: 0.88, sedan: 1.00, crossover: 1.12, suv: 1.26, heavy_suv: 1.42, sport: 1.02, van: 1.28
+};
+window.GP_DATA.AERO_FACTORS = {
+  sleek: 0.90, sedan: 0.98, hatch: 1.02, crossover: 1.09, boxy: 1.20
+};
+
+window.GP_DATA.MODEL_FUEL_DB = {
+  // Toyota
+  'Toyota|Prius': [4.7, 'hybrid', 1.8, 'compact', 'sleek'],
+  'Toyota|Aqua': [4.2, 'hybrid', 1.5, 'micro', 'hatch'],
+  'Toyota|Corolla': [7.2, 'petrol_na', 1.8, 'compact', 'sedan'],
+  'Toyota|Camry': [8.8, 'petrol_na', 2.5, 'sedan', 'sedan'],
+  'Toyota|RAV4': [8.6, 'petrol_na', 2.5, 'crossover', 'crossover'],
+  'Toyota|C-HR': [7.4, 'petrol_na', 2.0, 'compact', 'crossover'],
+  'Toyota|Highlander': [11.4, 'petrol_na', 3.5, 'suv', 'crossover'],
+  'Toyota|Land Cruiser Prado': [13.8, 'petrol_na', 4.0, 'heavy_suv', 'boxy'],
+  'Toyota|Yaris': [6.1, 'petrol_na', 1.5, 'micro', 'hatch'],
+  'Toyota|Sienna': [11.2, 'petrol_na', 3.5, 'van', 'crossover'],
+  // Mercedes-Benz
+  'Mercedes-Benz|C-Class': [8.6, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'Mercedes-Benz|E-Class': [9.6, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'Mercedes-Benz|S-Class': [12.4, 'petrol_turbo', 3.0, 'suv', 'sleek'],
+  'Mercedes-Benz|ML / GLE': [12.8, 'petrol_turbo', 3.0, 'heavy_suv', 'crossover'],
+  'Mercedes-Benz|GLA': [7.8, 'petrol_turbo', 2.0, 'compact', 'crossover'],
+  'Mercedes-Benz|GLC': [9.8, 'petrol_turbo', 2.0, 'crossover', 'crossover'],
+  'Mercedes-Benz|A-Class': [7.2, 'petrol_turbo', 1.6, 'compact', 'hatch'],
+  'Mercedes-Benz|B-Class': [7.5, 'petrol_turbo', 1.6, 'compact', 'hatch'],
+  'Mercedes-Benz|CLA': [7.4, 'petrol_turbo', 2.0, 'compact', 'sleek'],
+  'Mercedes-Benz|Vito / Sprinter': [10.4, 'diesel', 2.2, 'van', 'boxy'],
+  // BMW
+  'BMW|3 Series': [8.7, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'BMW|5 Series': [9.7, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'BMW|X5': [12.6, 'petrol_turbo', 3.0, 'heavy_suv', 'crossover'],
+  'BMW|X3': [10.2, 'petrol_turbo', 2.0, 'crossover', 'crossover'],
+  'BMW|X1': [8.3, 'petrol_turbo', 2.0, 'compact', 'crossover'],
+  'BMW|1 Series': [7.4, 'petrol_turbo', 1.5, 'compact', 'hatch'],
+  'BMW|4 Series': [8.9, 'petrol_turbo', 2.0, 'sport', 'sleek'],
+  'BMW|7 Series': [12.2, 'petrol_turbo', 3.0, 'suv', 'sleek'],
+  'BMW|X6': [13.0, 'petrol_turbo', 3.0, 'heavy_suv', 'crossover'],
+  'BMW|i3': [14.2, 'ev', 1.0, 'micro', 'hatch'],
+  // Volkswagen
+  'Volkswagen|Jetta': [7.4, 'petrol_turbo', 1.4, 'compact', 'sedan'],
+  'Volkswagen|Passat': [8.6, 'petrol_turbo', 1.8, 'sedan', 'sedan'],
+  'Volkswagen|Golf': [7.1, 'petrol_turbo', 1.4, 'compact', 'hatch'],
+  'Volkswagen|Tiguan': [9.6, 'petrol_turbo', 2.0, 'crossover', 'crossover'],
+  'Volkswagen|Touareg': [12.9, 'petrol_turbo', 3.0, 'heavy_suv', 'crossover'],
+  'Volkswagen|Polo': [6.3, 'petrol_na', 1.4, 'micro', 'hatch'],
+  'Volkswagen|CC / Arteon': [8.9, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'Volkswagen|Beetle': [7.9, 'petrol_turbo', 1.8, 'compact', 'hatch'],
+  'Volkswagen|Atlas': [12.4, 'petrol_na', 3.6, 'heavy_suv', 'boxy'],
+  'Volkswagen|ID.4': [18.0, 'ev', 1.0, 'crossover', 'crossover'],
+  // Ford
+  'Ford|Fusion': [8.6, 'petrol_na', 2.0, 'sedan', 'sedan'],
+  'Ford|Escape': [8.9, 'petrol_turbo', 1.5, 'crossover', 'crossover'],
+  'Ford|Focus': [7.4, 'petrol_na', 2.0, 'compact', 'hatch'],
+  'Ford|Fiesta': [6.4, 'petrol_na', 1.6, 'micro', 'hatch'],
+  'Ford|Mustang': [12.6, 'petrol_turbo', 2.3, 'sport', 'sleek'],
+  'Ford|Edge': [10.8, 'petrol_turbo', 2.0, 'suv', 'crossover'],
+  'Ford|Explorer': [12.4, 'petrol_turbo', 2.3, 'heavy_suv', 'boxy'],
+  'Ford|Transit': [10.6, 'diesel', 2.2, 'van', 'boxy'],
+  'Ford|EcoSport': [7.9, 'petrol_na', 1.5, 'compact', 'crossover'],
+  'Ford|Mondeo': [8.7, 'petrol_turbo', 2.0, 'sedan', 'sedan'],
+  // Honda
+  'Honda|Fit': [6.2, 'petrol_na', 1.5, 'micro', 'hatch'],
+  'Honda|CR-V': [8.7, 'petrol_turbo', 1.5, 'crossover', 'crossover'],
+  'Honda|Civic': [7.1, 'petrol_na', 2.0, 'compact', 'sleek'],
+  'Honda|Accord': [8.4, 'petrol_turbo', 1.5, 'sedan', 'sleek'],
+  'Honda|Insight': [4.8, 'hybrid', 1.5, 'compact', 'sleek'],
+  'Honda|HR-V': [7.6, 'petrol_na', 1.8, 'compact', 'crossover'],
+  'Honda|Odyssey': [11.6, 'petrol_na', 3.5, 'van', 'crossover'],
+  'Honda|Pilot': [12.1, 'petrol_na', 3.5, 'heavy_suv', 'boxy'],
+  'Honda|Freed': [6.8, 'petrol_na', 1.5, 'compact', 'boxy'],
+  'Honda|Stepwgn': [8.4, 'petrol_turbo', 1.5, 'van', 'boxy'],
+  // Hyundai
+  'Hyundai|Elantra': [7.4, 'petrol_na', 2.0, 'compact', 'sleek'],
+  'Hyundai|Sonata': [8.6, 'petrol_na', 2.4, 'sedan', 'sleek'],
+  'Hyundai|Tucson': [9.4, 'petrol_na', 2.0, 'crossover', 'crossover'],
+  'Hyundai|Santa Fe': [10.8, 'petrol_na', 2.4, 'suv', 'crossover'],
+  'Hyundai|Accent': [6.7, 'petrol_na', 1.6, 'micro', 'sedan'],
+  'Hyundai|Kona': [7.8, 'petrol_na', 2.0, 'compact', 'crossover'],
+  'Hyundai|Ioniq': [4.6, 'hybrid', 1.6, 'compact', 'sleek'],
+  'Hyundai|Veloster': [8.1, 'petrol_turbo', 1.6, 'compact', 'sport'],
+  'Hyundai|Palisade': [12.6, 'petrol_na', 3.8, 'heavy_suv', 'boxy'],
+  'Hyundai|i30': [7.1, 'petrol_na', 1.6, 'compact', 'hatch'],
+  // Kia
+  'Kia|Optima / K5': [8.7, 'petrol_na', 2.4, 'sedan', 'sleek'],
+  'Kia|Forte / Cerato': [7.4, 'petrol_na', 2.0, 'compact', 'sedan'],
+  'Kia|Sportage': [9.5, 'petrol_na', 2.0, 'crossover', 'crossover'],
+  'Kia|Sorento': [10.9, 'petrol_na', 2.4, 'suv', 'crossover'],
+  'Kia|Soul': [8.0, 'petrol_na', 2.0, 'compact', 'boxy'],
+  'Kia|Rio': [6.7, 'petrol_na', 1.6, 'micro', 'hatch'],
+  'Kia|Niro': [5.0, 'hybrid', 1.6, 'compact', 'crossover'],
+  'Kia|Seltos': [8.1, 'petrol_na', 2.0, 'compact', 'crossover'],
+  'Kia|Stinger': [11.4, 'petrol_turbo', 2.5, 'sport', 'sleek'],
+  'Kia|Carnival': [11.8, 'petrol_na', 3.5, 'van', 'boxy'],
+  // Lexus
+  'Lexus|CT 200h': [5.1, 'hybrid', 1.8, 'compact', 'hatch'],
+  'Lexus|RX': [11.6, 'petrol_na', 3.5, 'suv', 'crossover'],
+  'Lexus|ES': [9.2, 'petrol_na', 3.5, 'sedan', 'sleek'],
+  'Lexus|IS': [9.4, 'petrol_na', 2.5, 'sedan', 'sleek'],
+  'Lexus|NX': [9.6, 'petrol_turbo', 2.0, 'crossover', 'crossover'],
+  'Lexus|GX': [15.2, 'petrol_na', 4.6, 'heavy_suv', 'boxy'],
+  'Lexus|HS 250h': [6.2, 'hybrid', 2.4, 'sedan', 'sedan'],
+  'Lexus|GS': [10.6, 'petrol_na', 3.5, 'sedan', 'sleek'],
+  'Lexus|UX': [6.2, 'hybrid', 2.0, 'compact', 'crossover'],
+  'Lexus|LX': [16.8, 'petrol_na', 5.7, 'heavy_suv', 'boxy'],
+  // Audi
+  'Audi|A4': [8.5, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'Audi|A6': [9.8, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'Audi|Q5': [10.2, 'petrol_turbo', 2.0, 'crossover', 'crossover'],
+  'Audi|Q7': [13.0, 'petrol_turbo', 3.0, 'heavy_suv', 'crossover'],
+  'Audi|A3': [7.3, 'petrol_turbo', 1.8, 'compact', 'sedan'],
+  'Audi|A5': [8.7, 'petrol_turbo', 2.0, 'sport', 'sleek'],
+  'Audi|Q3': [8.8, 'petrol_turbo', 2.0, 'compact', 'crossover'],
+  'Audi|A7': [10.6, 'petrol_turbo', 3.0, 'sedan', 'sleek'],
+  'Audi|A8': [12.4, 'petrol_turbo', 3.0, 'suv', 'sleek'],
+  'Audi|e-tron': [23.2, 'ev', 1.0, 'heavy_suv', 'crossover'],
+  // Nissan
+  'Nissan|Rogue / X-Trail': [9.0, 'petrol_na', 2.5, 'crossover', 'crossover'],
+  'Nissan|Tiida': [7.1, 'petrol_na', 1.5, 'compact', 'hatch'],
+  'Nissan|Note': [5.9, 'petrol_na', 1.2, 'micro', 'hatch'],
+  'Nissan|Juke': [8.1, 'petrol_turbo', 1.6, 'compact', 'crossover'],
+  'Nissan|Altima': [8.3, 'petrol_na', 2.5, 'sedan', 'sleek'],
+  'Nissan|Sentra': [7.2, 'petrol_na', 1.8, 'compact', 'sedan'],
+  'Nissan|Leaf': [16.2, 'ev', 1.0, 'compact', 'hatch'],
+  'Nissan|Pathfinder': [12.0, 'petrol_na', 3.5, 'heavy_suv', 'boxy'],
+  'Nissan|March / Micra': [5.8, 'petrol_na', 1.2, 'micro', 'hatch'],
+  'Nissan|Murano': [11.2, 'petrol_na', 3.5, 'suv', 'crossover'],
+  // Subaru
+  'Subaru|Forester': [9.5, 'petrol_na', 2.5, 'crossover', 'boxy'],
+  'Subaru|Crosstrek / XV': [8.4, 'petrol_na', 2.0, 'compact', 'crossover'],
+  'Subaru|Impreza': [8.1, 'petrol_na', 2.0, 'compact', 'hatch'],
+  'Subaru|Outback': [9.4, 'petrol_na', 2.5, 'crossover', 'crossover'],
+  'Subaru|Legacy': [8.8, 'petrol_na', 2.5, 'sedan', 'sedan'],
+  'Subaru|WRX': [11.4, 'petrol_turbo', 2.0, 'sport', 'sedan'],
+  'Subaru|Ascent': [12.2, 'petrol_turbo', 2.4, 'heavy_suv', 'boxy'],
+  'Subaru|Levorg': [9.2, 'petrol_turbo', 1.6, 'sedan', 'sedan'],
+  'Subaru|BRZ': [9.2, 'petrol_na', 2.0, 'sport', 'sleek'],
+  'Subaru|Tribeca': [13.4, 'petrol_na', 3.6, 'suv', 'crossover'],
+  // Mazda
+  'Mazda|Mazda 3': [7.3, 'petrol_na', 2.0, 'compact', 'sleek'],
+  'Mazda|Mazda 6': [8.4, 'petrol_na', 2.5, 'sedan', 'sleek'],
+  'Mazda|CX-5': [9.0, 'petrol_na', 2.5, 'crossover', 'crossover'],
+  'Mazda|CX-3': [7.4, 'petrol_na', 2.0, 'compact', 'crossover'],
+  'Mazda|CX-30': [7.9, 'petrol_na', 2.0, 'compact', 'crossover'],
+  'Mazda|CX-9': [11.6, 'petrol_turbo', 2.5, 'heavy_suv', 'crossover'],
+  'Mazda|Demio / Mazda 2': [6.0, 'petrol_na', 1.5, 'micro', 'hatch'],
+  'Mazda|MX-5': [7.4, 'petrol_na', 2.0, 'micro', 'sleek'],
+  'Mazda|CX-7': [11.8, 'petrol_turbo', 2.3, 'suv', 'crossover'],
+  'Mazda|MPV': [11.0, 'petrol_na', 2.3, 'van', 'crossover'],
+  // Mitsubishi
+  'Mitsubishi|Outlander': [9.6, 'petrol_na', 2.4, 'crossover', 'crossover'],
+  'Mitsubishi|Lancer': [8.2, 'petrol_na', 2.0, 'compact', 'sedan'],
+  'Mitsubishi|Pajero / Montero': [14.2, 'petrol_na', 3.5, 'heavy_suv', 'boxy'],
+  'Mitsubishi|ASX / Outlander Sport': [8.4, 'petrol_na', 2.0, 'compact', 'crossover'],
+  'Mitsubishi|Colt': [6.3, 'petrol_na', 1.3, 'micro', 'hatch'],
+  'Mitsubishi|Mirage': [5.5, 'petrol_na', 1.2, 'micro', 'hatch'],
+  'Mitsubishi|Eclipse Cross': [8.8, 'petrol_turbo', 1.5, 'crossover', 'crossover'],
+  'Mitsubishi|L200': [10.2, 'diesel', 2.4, 'heavy_suv', 'boxy'],
+  'Mitsubishi|Airtrek': [10.8, 'petrol_na', 2.4, 'crossover', 'crossover'],
+  'Mitsubishi|Delica': [11.6, 'petrol_na', 2.4, 'van', 'boxy'],
+  // Opel
+  'Opel|Astra': [7.4, 'petrol_na', 1.6, 'compact', 'hatch'],
+  'Opel|Corsa': [6.4, 'petrol_na', 1.4, 'micro', 'hatch'],
+  'Opel|Zafira': [8.8, 'petrol_na', 1.8, 'van', 'crossover'],
+  'Opel|Vectra': [8.6, 'petrol_na', 1.8, 'sedan', 'sedan'],
+  'Opel|Insignia': [9.0, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'Opel|Mokka': [8.1, 'petrol_turbo', 1.4, 'compact', 'crossover'],
+  'Opel|Combo': [7.4, 'diesel', 1.6, 'van', 'boxy'],
+  'Opel|Meriva': [7.4, 'petrol_na', 1.4, 'compact', 'hatch'],
+  'Opel|Crossland': [7.0, 'petrol_turbo', 1.2, 'compact', 'crossover'],
+  'Opel|Antara': [10.8, 'petrol_na', 2.4, 'suv', 'crossover'],
+  // Chevrolet
+  'Chevrolet|Cruze': [7.8, 'petrol_turbo', 1.4, 'compact', 'sedan'],
+  'Chevrolet|Volt': [4.8, 'phev', 1.5, 'compact', 'sleek'],
+  'Chevrolet|Malibu': [8.5, 'petrol_turbo', 1.5, 'sedan', 'sleek'],
+  'Chevrolet|Equinox': [9.3, 'petrol_turbo', 1.5, 'crossover', 'crossover'],
+  'Chevrolet|Trax': [8.3, 'petrol_turbo', 1.4, 'compact', 'crossover'],
+  'Chevrolet|Spark': [6.1, 'petrol_na', 1.4, 'micro', 'hatch'],
+  'Chevrolet|Camaro': [12.4, 'petrol_na', 3.6, 'sport', 'sleek'],
+  'Chevrolet|Captiva': [10.8, 'petrol_na', 2.4, 'suv', 'crossover'],
+  'Chevrolet|Aveo': [7.1, 'petrol_na', 1.4, 'micro', 'hatch'],
+  'Chevrolet|Tahoe': [15.8, 'petrol_na', 5.3, 'heavy_suv', 'boxy'],
+  // Alfa Romeo
+  'Alfa Romeo|Tonale': [6.4, 'hybrid', 1.5, 'crossover', 'crossover'],
+  'Alfa Romeo|Giulia': [9.1, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'Alfa Romeo|Stelvio': [10.4, 'petrol_turbo', 2.0, 'crossover', 'crossover'],
+  'Alfa Romeo|Giulietta': [7.6, 'petrol_turbo', 1.4, 'compact', 'hatch'],
+  'Alfa Romeo|159': [9.5, 'petrol_na', 2.2, 'sedan', 'sleek'],
+  'Alfa Romeo|MiTo': [6.8, 'petrol_turbo', 1.4, 'micro', 'hatch'],
+  'Alfa Romeo|147': [8.4, 'petrol_na', 1.6, 'compact', 'hatch'],
+  'Alfa Romeo|Brera': [10.4, 'petrol_na', 2.2, 'sport', 'sleek'],
+  'Alfa Romeo|GT': [9.4, 'petrol_na', 2.0, 'sport', 'sleek'],
+  'Alfa Romeo|Spider': [10.0, 'petrol_na', 2.2, 'sport', 'sleek'],
+  // Porsche
+  'Porsche|Cayenne': [13.5, 'petrol_turbo', 3.0, 'heavy_suv', 'crossover'],
+  'Porsche|Macan': [11.2, 'petrol_turbo', 2.0, 'crossover', 'crossover'],
+  'Porsche|Panamera': [11.8, 'petrol_turbo', 2.9, 'suv', 'sleek'],
+  'Porsche|911': [11.8, 'petrol_turbo', 3.0, 'sport', 'sleek'],
+  'Porsche|Taycan': [22.4, 'ev', 1.0, 'suv', 'sleek'],
+  'Porsche|Boxster': [10.2, 'petrol_turbo', 2.0, 'sport', 'sleek'],
+  'Porsche|Cayman': [10.2, 'petrol_turbo', 2.0, 'sport', 'sleek'],
+  'Porsche|718': [10.2, 'petrol_turbo', 2.0, 'sport', 'sleek'],
+  'Porsche|Cayenne Coupe': [13.5, 'petrol_turbo', 3.0, 'heavy_suv', 'crossover'],
+  'Porsche|Carrera': [11.8, 'petrol_turbo', 3.0, 'sport', 'sleek'],
+  // Jeep
+  'Jeep|Grand Cherokee': [13.2, 'petrol_na', 3.6, 'heavy_suv', 'boxy'],
+  'Jeep|Wrangler': [13.6, 'petrol_na', 3.6, 'heavy_suv', 'boxy'],
+  'Jeep|Compass': [9.4, 'petrol_na', 2.4, 'crossover', 'crossover'],
+  'Jeep|Cherokee': [10.4, 'petrol_na', 2.4, 'crossover', 'crossover'],
+  'Jeep|Renegade': [9.2, 'petrol_na', 2.4, 'compact', 'boxy'],
+  'Jeep|Patriot': [9.8, 'petrol_na', 2.4, 'compact', 'boxy'],
+  'Jeep|Gladiator': [14.0, 'petrol_na', 3.6, 'heavy_suv', 'boxy'],
+  'Jeep|Liberty': [12.4, 'petrol_na', 3.7, 'suv', 'boxy'],
+  'Jeep|Commander': [14.2, 'petrol_na', 3.7, 'heavy_suv', 'boxy'],
+  'Jeep|Wagoneer': [15.4, 'petrol_turbo', 3.0, 'heavy_suv', 'boxy'],
+  // Land Rover
+  'Land Rover|Range Rover': [14.2, 'petrol_turbo', 3.0, 'heavy_suv', 'boxy'],
+  'Land Rover|Range Rover Sport': [13.8, 'petrol_turbo', 3.0, 'heavy_suv', 'crossover'],
+  'Land Rover|Evoque': [10.2, 'petrol_turbo', 2.0, 'crossover', 'crossover'],
+  'Land Rover|Discovery': [13.2, 'petrol_turbo', 3.0, 'heavy_suv', 'boxy'],
+  'Land Rover|Discovery Sport': [10.4, 'petrol_turbo', 2.0, 'crossover', 'crossover'],
+  'Land Rover|Velar': [11.2, 'petrol_turbo', 2.0, 'suv', 'sleek'],
+  'Land Rover|Freelander': [9.4, 'diesel', 2.2, 'crossover', 'boxy'],
+  'Land Rover|Defender': [13.6, 'petrol_turbo', 3.0, 'heavy_suv', 'boxy'],
+  'Land Rover|LR3': [14.6, 'petrol_na', 4.4, 'heavy_suv', 'boxy'],
+  'Land Rover|LR4': [15.0, 'petrol_na', 5.0, 'heavy_suv', 'boxy'],
+  // Volvo
+  'Volvo|XC60': [10.2, 'petrol_turbo', 2.0, 'crossover', 'crossover'],
+  'Volvo|XC90': [11.8, 'petrol_turbo', 2.0, 'heavy_suv', 'crossover'],
+  'Volvo|S60': [8.8, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'Volvo|XC40': [8.9, 'petrol_turbo', 2.0, 'compact', 'crossover'],
+  'Volvo|V60': [8.9, 'petrol_turbo', 2.0, 'sedan', 'sedan'],
+  'Volvo|S90': [9.5, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'Volvo|S40': [8.4, 'petrol_na', 2.0, 'compact', 'sedan'],
+  'Volvo|V40': [7.6, 'petrol_turbo', 1.6, 'compact', 'hatch'],
+  'Volvo|S80': [10.4, 'petrol_na', 2.5, 'sedan', 'sedan'],
+  'Volvo|C30': [8.0, 'petrol_na', 2.0, 'compact', 'hatch'],
+  // Skoda
+  'Skoda|Octavia': [7.1, 'petrol_turbo', 1.4, 'compact', 'sedan'],
+  'Skoda|Superb': [8.4, 'petrol_turbo', 2.0, 'sedan', 'sleek'],
+  'Skoda|Fabia': [6.2, 'petrol_na', 1.2, 'micro', 'hatch'],
+  'Skoda|Kodiaq': [9.6, 'petrol_turbo', 2.0, 'suv', 'crossover'],
+  'Skoda|Karoq': [8.0, 'petrol_turbo', 1.5, 'compact', 'crossover'],
+  'Skoda|Rapid': [6.8, 'petrol_turbo', 1.4, 'compact', 'sedan'],
+  'Skoda|Yeti': [8.3, 'petrol_turbo', 1.4, 'compact', 'boxy'],
+  'Skoda|Kamiq': [6.9, 'petrol_turbo', 1.0, 'compact', 'crossover'],
+  'Skoda|Scala': [6.8, 'petrol_turbo', 1.0, 'compact', 'hatch'],
+  'Skoda|Enyaq': [17.8, 'ev', 1.0, 'crossover', 'crossover'],
+  // Suzuki
+  'Suzuki|Swift': [5.9, 'petrol_na', 1.2, 'micro', 'hatch'],
+  'Suzuki|SX4': [7.4, 'petrol_na', 1.6, 'compact', 'crossover'],
+  'Suzuki|Grand Vitara': [10.6, 'petrol_na', 2.4, 'crossover', 'boxy'],
+  'Suzuki|Vitara': [7.2, 'petrol_na', 1.6, 'compact', 'crossover'],
+  'Suzuki|Jimny': [8.4, 'petrol_na', 1.5, 'micro', 'boxy'],
+  'Suzuki|Ignis': [5.6, 'petrol_na', 1.2, 'micro', 'hatch'],
+  'Suzuki|Alto': [5.0, 'petrol_na', 1.0, 'micro', 'hatch'],
+  'Suzuki|Baleno': [5.8, 'petrol_na', 1.2, 'micro', 'hatch'],
+  'Suzuki|Wagon R': [5.4, 'petrol_na', 1.0, 'micro', 'boxy'],
+  'Suzuki|Hustler': [5.2, 'petrol_na', 0.7, 'micro', 'boxy'],
+  // MINI
+  'MINI|Cooper': [7.1, 'petrol_turbo', 1.5, 'micro', 'hatch'],
+  'MINI|Countryman': [8.4, 'petrol_turbo', 2.0, 'compact', 'crossover'],
+  'MINI|Clubman': [7.8, 'petrol_turbo', 2.0, 'compact', 'hatch'],
+  'MINI|Cooper S': [8.2, 'petrol_turbo', 2.0, 'micro', 'hatch'],
+  'MINI|Paceman': [8.3, 'petrol_turbo', 1.6, 'compact', 'crossover'],
+  'MINI|Convertible': [7.4, 'petrol_turbo', 1.5, 'micro', 'hatch'],
+  'MINI|Coupe': [7.6, 'petrol_turbo', 1.6, 'micro', 'sleek'],
+  'MINI|Roadster': [7.6, 'petrol_turbo', 1.6, 'micro', 'sleek'],
+  'MINI|Cooper SE': [15.4, 'ev', 1.0, 'micro', 'hatch'],
+  'MINI|JCW': [9.2, 'petrol_turbo', 2.0, 'micro', 'hatch'],
+  // Tesla
+  'Tesla|Model 3': [14.8, 'ev', 1.0, 'sedan', 'sleek'],
+  'Tesla|Model Y': [16.5, 'ev', 1.0, 'crossover', 'sleek'],
+  'Tesla|Model S': [18.2, 'ev', 1.0, 'suv', 'sleek'],
+  'Tesla|Model X': [20.8, 'ev', 1.0, 'heavy_suv', 'crossover'],
+  'Tesla|Cybertruck': [26.5, 'ev', 1.0, 'heavy_suv', 'boxy'],
+  'Tesla|Model 3 Highland': [14.0, 'ev', 1.0, 'sedan', 'sleek'],
+  'Tesla|Model Y Juniper': [15.8, 'ev', 1.0, 'crossover', 'sleek'],
+  'Tesla|Model S Plaid': [19.4, 'ev', 1.0, 'suv', 'sleek'],
+  'Tesla|Model X Plaid': [21.6, 'ev', 1.0, 'heavy_suv', 'crossover'],
+  'Tesla|Roadster': [17.5, 'ev', 1.0, 'sport', 'sleek'],
+  // Dodge
+  'Dodge|Charger': [12.4, 'petrol_na', 3.6, 'suv', 'sedan'],
+  'Dodge|Challenger': [12.6, 'petrol_na', 3.6, 'suv', 'sedan'],
+  'Dodge|Journey': [11.4, 'petrol_na', 2.4, 'suv', 'crossover'],
+  'Dodge|Durango': [13.8, 'petrol_na', 3.6, 'heavy_suv', 'boxy'],
+  'Dodge|Dart': [8.2, 'petrol_na', 2.0, 'compact', 'sedan'],
+  'Dodge|Caliber': [8.9, 'petrol_na', 2.0, 'compact', 'hatch'],
+  'Dodge|Caravan': [12.2, 'petrol_na', 3.6, 'van', 'boxy'],
+  'Dodge|RAM 1500': [15.2, 'petrol_na', 5.7, 'heavy_suv', 'boxy'],
+  'Dodge|Avenger': [9.6, 'petrol_na', 2.4, 'sedan', 'sedan'],
+  'Dodge|Nitro': [13.0, 'petrol_na', 3.7, 'suv', 'boxy'],
+  // Infiniti
+  'Infiniti|Q50': [10.4, 'petrol_turbo', 3.0, 'sedan', 'sleek'],
+  'Infiniti|FX35 / QX70': [13.4, 'petrol_na', 3.5, 'suv', 'crossover'],
+  'Infiniti|G35 / G37': [12.2, 'petrol_na', 3.7, 'sport', 'sleek'],
+  'Infiniti|QX60': [11.8, 'petrol_na', 3.5, 'heavy_suv', 'crossover'],
+  'Infiniti|Q60': [10.6, 'petrol_turbo', 3.0, 'sport', 'sleek'],
+  'Infiniti|QX50': [9.8, 'petrol_turbo', 2.0, 'crossover', 'crossover'],
+  'Infiniti|QX80': [16.8, 'petrol_na', 5.6, 'heavy_suv', 'boxy'],
+  'Infiniti|EX35': [12.4, 'petrol_na', 3.5, 'crossover', 'crossover'],
+  'Infiniti|M35 / Q70': [12.0, 'petrol_na', 3.7, 'sedan', 'sleek'],
+  'Infiniti|QX30': [8.4, 'petrol_turbo', 2.0, 'compact', 'crossover'],
+  // Renault
+  'Renault|Megane': [7.0, 'petrol_turbo', 1.3, 'compact', 'hatch'],
+  'Renault|Clio': [6.1, 'petrol_na', 1.2, 'micro', 'hatch'],
+  'Renault|Captur': [6.9, 'petrol_turbo', 1.3, 'compact', 'crossover'],
+  'Renault|Duster': [8.4, 'petrol_na', 1.6, 'crossover', 'boxy'],
+  'Renault|Scenic': [7.6, 'petrol_turbo', 1.3, 'compact', 'crossover'],
+  'Renault|Kangoo': [7.2, 'diesel', 1.5, 'van', 'boxy'],
+  'Renault|Kadjar': [7.8, 'petrol_turbo', 1.3, 'crossover', 'crossover'],
+  'Renault|Fluence': [7.6, 'petrol_na', 1.6, 'compact', 'sedan'],
+  'Renault|Koleos': [9.4, 'petrol_na', 2.5, 'crossover', 'crossover'],
+  'Renault|Zoe': [15.2, 'ev', 1.0, 'micro', 'hatch'],
+  // Peugeot
+  'Peugeot|308': [6.8, 'petrol_turbo', 1.2, 'compact', 'hatch'],
+  'Peugeot|208': [5.9, 'petrol_na', 1.2, 'micro', 'hatch'],
+  'Peugeot|3008': [7.6, 'petrol_turbo', 1.6, 'crossover', 'crossover'],
+  'Peugeot|2008': [6.7, 'petrol_turbo', 1.2, 'compact', 'crossover'],
+  'Peugeot|206': [6.9, 'petrol_na', 1.4, 'micro', 'hatch'],
+  'Peugeot|207': [7.1, 'petrol_na', 1.4, 'micro', 'hatch'],
+  'Peugeot|407': [8.8, 'petrol_na', 2.0, 'sedan', 'sleek'],
+  'Peugeot|508': [8.0, 'petrol_turbo', 1.6, 'sedan', 'sleek'],
+  'Peugeot|5008': [8.3, 'petrol_turbo', 1.6, 'suv', 'crossover'],
+  'Peugeot|Partner': [7.0, 'diesel', 1.6, 'van', 'boxy'],
+  // Fiat
+  'Fiat|500': [6.0, 'petrol_na', 1.2, 'micro', 'hatch'],
+  'Fiat|500X': [7.8, 'petrol_turbo', 1.4, 'compact', 'crossover'],
+  'Fiat|500L': [7.6, 'petrol_turbo', 1.4, 'compact', 'boxy'],
+  'Fiat|Punto': [6.5, 'petrol_na', 1.4, 'micro', 'hatch'],
+  'Fiat|Panda': [5.8, 'petrol_na', 1.2, 'micro', 'boxy'],
+  'Fiat|Tipo': [7.0, 'petrol_na', 1.4, 'compact', 'sedan'],
+  'Fiat|Doblo': [7.2, 'diesel', 1.6, 'van', 'boxy'],
+  'Fiat|Bravo': [7.5, 'petrol_turbo', 1.4, 'compact', 'hatch'],
+  'Fiat|124 Spider': [7.8, 'petrol_turbo', 1.4, 'micro', 'sleek'],
+  'Fiat|500e': [14.5, 'ev', 1.0, 'micro', 'hatch']
+};
+
+window.GP_DATA.getVehicleFuelProfile = function (car) {
+  const et = (car && window.GP_DATA.ENGINE_TYPES[car.engineType]) ? car.engineType : 'petrol_na';
+  const eng = window.GP_DATA.ENGINE_TYPES[et];
+  const fallbackBase = Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1));
+  if (!car) {
+    return { baseCons: fallbackBase, massFactor: 1.0, aeroFactor: 1.0, matchedModel: false };
+  }
+
+  const db = window.GP_DATA.MODEL_FUEL_DB || {};
+  const b = String(car.brand || '').trim();
+  const m = String(car.model || '').trim();
+  let entry = db[b + '|' + m] || null;
+
+  // Case-insensitive & partial model fallback if custom typed
+  if (!entry && m && m.length >= 2) {
+    const ml = m.toLowerCase();
+    const bl = b.toLowerCase();
+    const keys = Object.keys(db);
+    for (let i = 0; i < keys.length; i++) {
+      const [kb, km] = keys[i].split('|');
+      if (kb.toLowerCase() === bl && (km.toLowerCase() === ml || km.toLowerCase().includes(ml) || ml.includes(km.toLowerCase()))) {
+        entry = db[keys[i]];
+        break;
+      }
+    }
+  }
+
+  // Parse car's actual engine liters (for non-EV)
+  let carL = 2.0;
+  const volMatch = String(car.engineVol || '').match(/(\d+(?:\.\d+)?)/);
+  if (volMatch) {
+    const parsedL = parseFloat(volMatch[1]);
+    if (!isNaN(parsedL) && parsedL >= 0.6 && parsedL <= 7.0) carL = parsedL;
+  }
+
+  const massMap = window.GP_DATA.MASS_FACTORS;
+  const aeroMap = window.GP_DATA.AERO_FACTORS;
+
+  if (!entry) {
+    // Intelligent fallback for custom models using engine type + displacement + transmission
+    let base = fallbackBase;
+    if (!eng.isEv) {
+      const refL = et === 'diesel' ? 2.2 : (et === 'hybrid' || et === 'phev' ? 1.8 : 2.0);
+      const dispScale = Math.min(1.48, Math.max(0.72, 1 + ((carL - refL) / refL) * 0.42));
+      base *= dispScale;
+    }
+    const tr = String(car.transmission || '');
+    if (!eng.isEv) {
+      if (tr.includes('მექანიკ') || /manual/i.test(tr)) base *= 0.96;
+      else if (tr.includes('DSG') || tr.includes('რობოტ') || /dct|dual/i.test(tr)) base *= 0.97;
+      else if (tr.includes('CVT') || tr.includes('ვარიატორ')) base *= 0.98;
+    }
+    const estMass = !eng.isEv ? Math.min(1.38, Math.max(0.84, 0.78 + carL * 0.11)) : 1.05;
+    const minC = eng.isEv ? 12.0 : (et === 'phev' ? 2.8 : (et === 'hybrid' ? 3.8 : 4.6));
+    const maxC = eng.isEv ? 30.0 : 22.0;
+    return {
+      baseCons: Number(Math.min(maxC, Math.max(minC, base)).toFixed(1)),
+      massFactor: Number(estMass.toFixed(2)),
+      aeroFactor: 1.0,
+      matchedModel: false
+    };
+  }
+
+  const [refBase, refType, refL, massCls, aeroCls] = entry;
+  const massFactor = massMap[massCls] || 1.0;
+  const aeroFactor = aeroMap[aeroCls] || 1.0;
+
+  let base = refBase;
+
+  if (eng.isEv) {
+    if (refType !== 'ev') {
+      base = 14.2 * massFactor * Math.sqrt(aeroFactor);
+    }
+    return {
+      baseCons: Number(Math.min(30.0, Math.max(12.5, base)).toFixed(1)),
+      massFactor,
+      aeroFactor,
+      matchedModel: true
+    };
+  }
+
+  // Convert model's reference consumption if user configured a different engineType on the same model
+  const typeRel = { petrol_na: 1.00, petrol_turbo: 0.97, diesel: 0.78, hybrid: 0.65, phev: 0.50, lpg: 1.18 };
+  if (refType === 'ev') {
+    base = 8.4 * massFactor * (typeRel[et] || 1.0);
+  } else if (refType !== et) {
+    base = refBase * ((typeRel[et] || 1.0) / (typeRel[refType] || 1.0));
+  }
+
+  // Scale for exact user engine displacement vs model reference displacement
+  if (refL > 0.5 && volMatch) {
+    const ratioDiff = (carL - refL) / refL;
+    const dispScale = Math.min(1.42, Math.max(0.76, 1 + ratioDiff * 0.42));
+    base *= dispScale;
+  }
+
+  // Scale slightly for transmission efficiency
+  const tr = String(car.transmission || '');
+  if (tr.includes('მექანიკ') || /manual/i.test(tr)) base *= 0.96;
+  else if (tr.includes('DSG') || tr.includes('რობოტ') || /dct|dual/i.test(tr)) base *= 0.97;
+  else if (tr.includes('CVT') || tr.includes('ვარიატორ')) base *= 0.98;
+
+  const minC = et === 'phev' ? 2.5 : (et === 'hybrid' ? 3.8 : 4.5);
+  return {
+    baseCons: Number(Math.min(22.0, Math.max(minC, base)).toFixed(1)),
+    massFactor,
+    aeroFactor,
+    matchedModel: true
+  };
+};

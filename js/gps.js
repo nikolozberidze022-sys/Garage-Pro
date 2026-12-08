@@ -105,10 +105,17 @@ window.GP_GPS = (function () {
     }
     const styleFactor = Number((0.94 + ((100 - score) / 85) * 0.16).toFixed(3));
 
+    // Per-model individual vehicle physics profile (base consumption, curb mass & aero drag)
+    const vProf = (window.GP_DATA && typeof window.GP_DATA.getVehicleFuelProfile === 'function' && car)
+      ? window.GP_DATA.getVehicleFuelProfile(car)
+      : { baseCons: Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1)), massFactor: 1.0, aeroFactor: 1.0 };
+    const massFactor = Number(vProf.massFactor || 1.0);
+    const aeroFactor = Number(vProf.aeroFactor || 1.0);
+
     // Physics-based ECU fuel estimation (idle 0-5 km/h separated from moving speed, cold start, elevation, calibration)
     const baseCons = (app && typeof app.getEffectiveBaseConsumption === 'function' && car)
       ? app.getEffectiveBaseConsumption(car).value
-      : Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1));
+      : vProf.baseCons;
 
     const tFrac = (trafficPct !== null ? trafficPct : 20) / 100;
     const isEv = !!eng.isEv;
@@ -141,15 +148,15 @@ window.GP_GPS = (function () {
       if (isEv) {
         const hvacKwh = idleHours * 0.85;
         let spdM = 1.0;
-        if (movingSpeed > 100) spdM = 1 + Math.min(0.32, (movingSpeed - 100) * 0.0075);
+        if (movingSpeed > 100) spdM = 1 + Math.min(0.36, (movingSpeed - 100) * 0.0075 * aeroFactor);
         else if (movingSpeed >= 28 && movingSpeed <= 65) spdM = 0.92;
         const driveKwh = (km / 100) * (baseCons * 0.94 * spdM * styleFactor);
         flatEstQty = Math.max(0.05, hvacKwh + driveKwh);
       } else if (isHybrid) {
         const idleL = idleHours * 0.22;
         const lowSpdBoost = movingSpeed < 18 ? (1 + Math.min(0.20, (18 - movingSpeed) * 0.014)) : 1.0;
-        const highSpdBoost = movingSpeed > 105 ? (1 + Math.min(0.28, (movingSpeed - 105) * 0.0065)) : 1.0;
-        const driveL = (km / 100) * (baseCons * 0.92 * lowSpdBoost * highSpdBoost * styleFactor) + (hardAccelL * 0.7);
+        const highSpdBoost = movingSpeed > 105 ? (1 + Math.min(0.32, (movingSpeed - 105) * 0.0065 * aeroFactor)) : 1.0;
+        const driveL = (km / 100) * (baseCons * 0.92 * lowSpdBoost * highSpdBoost * styleFactor) + (hardAccelL * 0.7 * massFactor);
         flatEstQty = Math.max(0.02, idleL + driveL + coldStartL);
       } else {
         const baseIdleLph = Math.min(1.55, Math.max(0.75, 0.54 + (engineL * 0.23)));
@@ -164,29 +171,29 @@ window.GP_GPS = (function () {
         } else if (movingSpeed >= 58 && movingSpeed <= 95) {
           speedMult = 0.86;
         } else if (movingSpeed > 105) {
-          speedMult = 1 + Math.min(0.32, (movingSpeed - 105) * 0.0065);
+          speedMult = 1 + Math.min(0.36, (movingSpeed - 105) * 0.0065 * aeroFactor);
         }
         if (isTurbo && movingSpeed > 115) {
           speedMult += Math.min(0.08, (movingSpeed - 115) * 0.0025);
         }
 
         const effStops = stopCount > 0 ? stopCount : Math.round(tFrac * km * 1.4);
-        const stopStartL = effStops * (0.011 * (0.75 + engineL * 0.15));
+        const stopStartL = effStops * (0.011 * (0.75 + engineL * 0.15) * massFactor);
 
-        const driveL = (km / 100) * (movingBaseRate * speedMult * styleFactor) + stopStartL + hardAccelL;
+        const driveL = (km / 100) * (movingBaseRate * speedMult * styleFactor) + stopStartL + (hardAccelL * massFactor);
         flatEstQty = Math.max(0.02, idleL + driveL + coldStartL);
       }
     }
 
-    // Filtered GPS elevation delta applied before calibration & clamping
+    // Filtered GPS elevation delta (scaled by vehicle mass class) applied before calibration & clamping
     let elevDelta = 0;
     if (km >= 0.15 && (altGainM > 0 || altLossM > 0)) {
       if (isEv) {
-        elevDelta = (altGainM / 100) * 0.38 - (altLossM / 100) * 0.22;
+        elevDelta = ((altGainM / 100) * 0.38 - (altLossM / 100) * 0.22) * massFactor;
       } else if (isHybrid) {
-        elevDelta = (altGainM / 100) * 0.045 - (altLossM / 100) * 0.030;
+        elevDelta = ((altGainM / 100) * 0.045 - (altLossM / 100) * 0.030) * massFactor;
       } else {
-        elevDelta = (altGainM / 100) * (0.045 + engineL * 0.012) - (altLossM / 100) * 0.025;
+        elevDelta = ((altGainM / 100) * (0.045 + engineL * 0.012) - (altLossM / 100) * 0.025) * massFactor;
       }
     }
 
@@ -567,7 +574,7 @@ window.GP_GPS = (function () {
       const health = getNativeAutoTripHealth();
       const statusHtml = carConn.connected
         ? `<div class="info-strip" style="margin-bottom:10px;padding:8px 10px;"><strong>დაკავშირებულია:</strong> ${U.esc(carConn.label || 'Android Auto')}</div>`
-        : `<div style="font-size:11px;color:var(--muted);background:var(--bg-input);border-radius:10px;padding:7px 10px;margin-bottom:10px;">სტატუსი: მზადაა • ამოიცნობს კაბელიან და უსადენო (SmartBox) Android Auto-ს და Bluetooth-ს</div>`;
+        : '';
 
       const errorHtml = (health && health.lastError)
         ? `<div style="margin-bottom:10px;padding:9px 10px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.34);font-size:11.5px;color:var(--amber-text);display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
@@ -582,31 +589,22 @@ window.GP_GPS = (function () {
       const lastDebug = getNativeAutoDebug() || (health && health.lastAutoEvent) || '';
       const healthHtml = (autoCfg.enabled && health)
         ? `<div id="autoGpsHealthBox" style="margin-top:8px;padding:9px 10px;border-radius:11px;background:var(--bg-input);border:1px solid var(--border);">
-            <div class="row" style="gap:6px;font-size:11px;font-weight:700;color:var(--text-soft);margin-bottom:7px;">${IC.shield(13)}<span>ფონური საიმედოობა (Android)</span></div>
+            <div class="row" style="gap:6px;font-size:11px;font-weight:700;color:var(--text-soft);margin-bottom:7px;">${IC.shield(13)}<span>ფონური საიმედოობა</span></div>
             <div class="row-between" style="gap:8px;margin-bottom:6px;">
-              <div style="min-width:0;">
-                <div style="font-size:11.5px;font-weight:600;">ფონური ლოკაცია</div>
-                <div style="font-size:10px;color:var(--muted);">„Allow all the time“ — ეკრანჩამქრალზე ათვლა</div>
-              </div>
+              <div style="font-size:12px;font-weight:600;">ფონური ლოკაცია</div>
               ${bgLocOk
                 ? `<span class="badge badge-ok" style="font-size:10px;">${IC.check(11)} მზადაა</span>`
                 : `<button type="button" class="btn btn-cyan btn-sm" style="padding:4px 9px;font-size:11px;" onclick="window.GP_GPS.requestNativePermissions()">ჩართვა</button>`}
             </div>
             <div class="row-between" style="gap:8px;${auxMissing ? 'margin-bottom:6px;' : ''}">
-              <div style="min-width:0;">
-                <div style="font-size:11.5px;font-weight:600;">ბატარეის შეზღუდვა (Doze)</div>
-                <div style="font-size:10px;color:var(--muted);">Android-მა რომ არ გააჩეროს სერვისი</div>
-              </div>
+              <div style="font-size:12px;font-weight:600;">ბატარეის შეზღუდვა</div>
               ${batOk
                 ? `<span class="badge badge-ok" style="font-size:10px;">${IC.check(11)} შეუზღუდავი</span>`
                 : `<button type="button" class="btn btn-cyan btn-sm" style="padding:4px 9px;font-size:11px;" onclick="window.GP_GPS.requestBatteryExemption()">მოხსნა</button>`}
             </div>
             ${auxMissing ? `
               <div class="row-between" style="gap:8px;">
-                <div style="min-width:0;">
-                  <div style="font-size:11.5px;font-weight:600;">Bluetooth / შეტყობინებები</div>
-                  <div style="font-size:10px;color:var(--muted);">საჭიროა ავტო-სტარტის დასტურისთვის</div>
-                </div>
+                <div style="font-size:12px;font-weight:600;">Bluetooth / შეტყობინებები</div>
                 <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 9px;font-size:11px;" onclick="window.GP_GPS.requestNativePermissions()">დაშვება</button>
               </div>
             ` : ''}
@@ -620,25 +618,18 @@ window.GP_GPS = (function () {
 
       U.openModal(`
         <div class="modal-head">
-          <h3 class="modal-title">${IC.bluetooth(17)} ავტო-გარბენის პარამეტრები</h3>
+          <h3 class="modal-title">${IC.bluetooth(17)} ავტო-გარბენი</h3>
           <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
         </div>
-        <p class="modal-sub">მანქანასთან დაკავშირებისას აპი ფონურად დაიწყებს ათვლას და დასრულებისას ოდომეტრს ავტომატურად განაახლებს.</p>
         ${errorHtml}
         ${statusHtml}
         <div class="toggle-row">
-          <div style="min-width:0;">
-            <div style="font-size:13px;font-weight:700;">ფონური ავტო-გარბენი</div>
-            <div style="font-size:11px;color:var(--muted);">${autoCfg.enabled ? 'აქტიურია • აპის გაუხსნელად იწერს' : 'გამორთულია • მხოლოდ ხელით'}</div>
-          </div>
+          <div style="font-size:13px;font-weight:700;">ფონური ავტო-გარბენი</div>
           <button type="button" class="toggle-switch ${autoCfg.enabled ? 'on' : ''}" onclick="window.GP_GPS.toggleAutoGpsEnabled(true)" aria-label="ავტო-გარბენი"></button>
         </div>
         ${autoCfg.enabled ? `
           <div class="toggle-row">
-            <div style="min-width:0;">
-              <div style="font-size:12.5px;font-weight:700;">Android Auto / Car Mode</div>
-              <div style="font-size:11px;color:var(--muted);">კაბელიანი და უსადენო (SmartBox) Android Auto ტრიგერი</div>
-            </div>
+            <div style="font-size:12.5px;font-weight:700;">Android Auto / Car Mode</div>
             <button type="button" class="toggle-switch ${autoCfg.androidAuto !== false ? 'on' : ''}" onclick="window.GP_GPS.toggleAndroidAutoTrigger(true)" aria-label="Android Auto"></button>
           </div>
           <button type="button" class="btn btn-ghost" style="width:100%;margin-top:6px;justify-content:space-between;" onclick="window.GP_GPS.openBluetoothPicker()">
@@ -988,7 +979,8 @@ window.GP_GPS = (function () {
     if (liveNative && hasNativeBridge() && typeof window.GarageProNative.stopBackgroundTrip === 'function') {
       try {
         window.GarageProNative.stopBackgroundTrip(true);
-        setTimeout(() => { syncNativeTrips(); renderUi(); }, 350);
+        setTimeout(() => { syncNativeTrips(); renderUi(); }, 450);
+        setTimeout(() => { syncNativeTrips(); renderUi(); }, 1300);
         return;
       } catch (e) {}
     }
@@ -1078,12 +1070,44 @@ window.GP_GPS = (function () {
     const app = window.GP_APP;
     const car = app.getActiveVehicle();
     if (!car) return;
+    const removed = (car.tripLogs || []).find(x => x.id === id);
     car.tripLogs = (car.tripLogs || []).filter(x => x.id !== id);
+    if (removed && removed.dashRateL100) {
+      recomputeCarCalibration(car);
+    }
     app.persist();
     renderUi();
   }
 
   /* ==================== PER-VEHICLE DASHBOARD AUTO-CALIBRATION ==================== */
+  function recomputeCarCalibration(car) {
+    if (!car) return;
+    const logs = Array.isArray(car.tripLogs) ? car.tripLogs : [];
+    const calibrated = logs
+      .filter(t => typeof t.dashRateL100 === 'number' && !isNaN(t.dashRateL100) && t.dashRateL100 > 0)
+      .slice()
+      .reverse(); // tripLogs is newest-first -> reverse iterates oldest to newest
+
+    if (calibrated.length === 0) {
+      car.fuelCalibration = 1.0;
+      car.fuelCalibrationCount = 0;
+      return;
+    }
+
+    let cal = 1.0;
+    calibrated.forEach((t, idx) => {
+      const an = computeTripAnalytics(t, car);
+      const rawRate = Math.max(0.1, Number(an.rawEstRate || an.baseCons || 8));
+      const tripRatio = Math.min(1.40, Math.max(0.70, t.dashRateL100 / rawRate));
+      cal = idx === 0
+        ? (0.5 * 1.0 + 0.5 * tripRatio)
+        : (0.7 * cal + 0.3 * tripRatio);
+      cal = Math.min(1.35, Math.max(0.75, cal));
+    });
+
+    car.fuelCalibration = Number(cal.toFixed(4));
+    car.fuelCalibrationCount = calibrated.length;
+  }
   function setCalInputMode(mode) {
     const inp = document.getElementById('calDashInput');
     const prevMode = calInputMode;
@@ -1145,7 +1169,6 @@ window.GP_GPS = (function () {
         <h3 class="modal-title">${IC.gauge(17)} დეშბორდით დაკალიბრება</h3>
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
-      <p class="modal-sub">შეიყვანე რა წვა აჩვენა მანქანის დეშბორდმა ამ თრიპზე — Garage PRO ავტომატურად მოერგება შენს მანქანას.</p>
       <div class="info-strip" style="margin-bottom:10px;padding:8px 10px;">
         <strong>Garage PRO-ს შეფასება:</strong> ${U.esc(estLabel)}
       </div>
@@ -1191,20 +1214,9 @@ window.GP_GPS = (function () {
       return;
     }
 
-    const baseRaw = Math.max(0.1, Number(an.rawEstRate || an.baseCons || 8));
-    const tripRatio = Math.min(1.40, Math.max(0.70, actualL100 / baseRaw));
-    const prevCount = Math.max(0, Math.round(Number(car.fuelCalibrationCount || 0)));
-    const prevCal = (car.fuelCalibration !== undefined && car.fuelCalibration !== null && !isNaN(Number(car.fuelCalibration)) && Number(car.fuelCalibration) > 0)
-      ? Math.min(1.35, Math.max(0.75, Number(car.fuelCalibration)))
-      : 1.0;
-
-    const nextCal = prevCount === 0
-      ? (0.5 * 1.0 + 0.5 * tripRatio)
-      : (0.7 * prevCal + 0.3 * tripRatio);
-
-    car.fuelCalibration = Number(Math.min(1.35, Math.max(0.75, nextCal)).toFixed(4));
-    car.fuelCalibrationCount = prevCount + 1;
+    // Save dashboard reading on this trip, then recompute cleanly from scratch (prevents double-counting on edits)
     tr.dashRateL100 = Number(actualL100.toFixed(1));
+    recomputeCarCalibration(car);
 
     app.persist();
     U.closeModal();
@@ -1219,6 +1231,11 @@ window.GP_GPS = (function () {
     const car = app.getActiveVehicle();
     if (!car) return;
 
+    (car.tripLogs || []).forEach(t => {
+      if (t && Object.prototype.hasOwnProperty.call(t, 'dashRateL100')) {
+        delete t.dashRateL100;
+      }
+    });
     car.fuelCalibration = 1.0;
     car.fuelCalibrationCount = 0;
     app.persist();
@@ -1454,7 +1471,8 @@ window.GP_GPS = (function () {
         const primary = car.unit === 'mi'
           ? ('+' + Number(tr.mi).toFixed(2) + ' mi <span style="color:var(--muted);font-weight:600;font-size:11px;">(' + Number(tr.km).toFixed(1) + ' კმ)</span>')
           : ('+' + Number(tr.km).toFixed(2) + ' კმ');
-        const autoTag = tr.auto ? ' <span class="badge badge-ok" style="padding:1px 5px;font-size:9px;">AUTO</span>' : '';
+        const isAaTrip = /android[\s_]?auto|car mode|automotive/i.test(String(tr.trigger || ''));
+        const autoTag = tr.auto ? (' <span class="badge badge-ok" style="padding:1px 5px;font-size:9px;">' + (isAaTrip ? 'AUTO • AA' : 'AUTO') + '</span>') : '';
         const trafChip = an.trafficPct !== null ? (' • ' + an.trafficPct + '% საცობი') : '';
         const chev = isOpen ? IC.chevUp(14) : IC.chevDown(14);
 

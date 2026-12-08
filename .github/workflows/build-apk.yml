@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - 'data/prices.json'
       - 'data/version.json'
+      - 'js/prices-config.js'
       - 'card.html'
       - 'download.html'
       - '_redirects'
@@ -230,26 +231,35 @@ jobs:
           files: GaragePRO.apk
           make_latest: true
 
-      - name: version.json-ის ავტომატური განახლება (აპში შეტყობინებისთვის)
+      - name: version.json და prices-config.js ავტომატური განახლება (APK + Web/iOS)
         run: |
           python3 -c '
-          import json, os
+          import json, os, re
           p = "data/version.json"
           d = json.load(open(p, "r", encoding="utf-8")) if os.path.exists(p) else {}
-          d["versionCode"] = int(os.environ["APP_VCODE"])
-          d["version"] = os.environ["APP_VNAME"]
+          vcode = int(os.environ["APP_VCODE"])
+          vname = os.environ["APP_VNAME"]
+          d["versionCode"] = vcode
+          d["version"] = vname
           d["apkUrl"] = "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk"
-          d["notes"] = "თეთრი რეჟიმი (Light), სრული KA/EN ენები, ფონური განახლების შეტყობინება, GPS წვის ფიზიკა (ცივი სტარტი/სიმაღლე/კალიბრაცია) და SmartBox 60-წმ დაცვა"
-          d["notesEn"] = "Pearl White Light Mode, full KA/EN languages, reliable background update alerts, upgraded GPS fuel physics & dashboard calibration, and 60s SmartBox guard"
+          d["notes"] = "ინდივიდუალური GPS წვის ფიზიკა ყველა მოდელზე, სუფთა მინიმალისტური დიზაინი და 5 ბაგის ფიქსი (Web/iOS, Watchdog, Calibration)"
+          d["notesEn"] = "Per-model individual GPS fuel physics, cleaner minimalist UI, AUTO • AA badge, and 5 reliability bug fixes"
           with open(p, "w", encoding="utf-8") as f:
               json.dump(d, f, ensure_ascii=False, indent=2)
               f.write("\n")
+
+          cfg_path = "js/prices-config.js"
+          if os.path.exists(cfg_path):
+              ctxt = open(cfg_path, "r", encoding="utf-8").read()
+              ctxt = re.sub(r"appVersionCode:\s*\d+", f"appVersionCode: {vcode}", ctxt)
+              ctxt = re.sub(r"appVersionName:\s*\x27[^\x27]*\x27", f"appVersionName: \x27{vname}\x27", ctxt)
+              open(cfg_path, "w", encoding="utf-8").write(ctxt)
           '
           git config user.name "Garage PRO Bot"
           git config user.email "bot@garagepro.local"
-          if ! git diff --quiet data/version.json; then
-            git add data/version.json
-            git commit -m "chore: bump version.json to v${APP_VNAME} [skip ci]"
+          if ! git diff --quiet data/version.json js/prices-config.js; then
+            git add data/version.json js/prices-config.js
+            git commit -m "chore: bump version.json & prices-config.js to v${APP_VNAME}"
             git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git push
           fi

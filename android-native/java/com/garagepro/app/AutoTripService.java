@@ -164,7 +164,7 @@ public class AutoTripService extends Service implements LocationListener {
                             AutoTripService.this,
                             "WATCHDOG_FINISH: 60s stationary -> save " + Math.round(totalMeters) + "m"
                         );
-                        finishTrip(true);
+                        finishTripFromWatchdog(now);
                         return;
                     }
                 }
@@ -261,7 +261,11 @@ public class AutoTripService extends Service implements LocationListener {
             return START_NOT_STICKY;
         }
         if (ACTION_TRIGGER_DISCONNECTED.equals(action)) {
-            if (isRunning && !"ხელით".equals(triggerName)) {
+            if (isRunning) {
+                if ("ხელით".equals(triggerName)) {
+                    AutoTripBridge.recordAutoEvent(this, "DISCONNECT_IGNORED: manual trip");
+                    return START_STICKY;
+                }
                 String trigType = intent.getStringExtra(EXTRA_TRIGGER_TYPE);
                 String trigLabel = intent.getStringExtra(EXTRA_TRIGGER_NAME);
                 if ("bluetooth".equals(trigType)) {
@@ -284,7 +288,7 @@ public class AutoTripService extends Service implements LocationListener {
                     );
                 }
                 saveLiveState(true);
-            } else if (!isRunning) {
+            } else {
                 stopSelf();
             }
             return isRunning ? START_STICKY : START_NOT_STICKY;
@@ -303,6 +307,14 @@ public class AutoTripService extends Service implements LocationListener {
         String incomingType = intent.getStringExtra(EXTRA_TRIGGER_TYPE);
 
         if (isRunning) {
+            // Keep manually started trips strictly manual — never overwrite with Android Auto / Bluetooth
+            if ("ხელით".equals(triggerName)) {
+                AutoTripBridge.recordAutoEvent(
+                    this,
+                    "START_IGNORED: manual trip preserved (" + (incomingTrig != null ? incomingTrig : "Auto") + ")"
+                );
+                return START_STICKY;
+            }
             // Reconnect of Bluetooth or Android Auto -> cancel pending stop & keep the same trip!
             if ("bluetooth".equals(incomingType)) {
                 btTriggerConnected = true;
@@ -551,7 +563,8 @@ public class AutoTripService extends Service implements LocationListener {
             // Filtered GPS elevation (uphill/downhill): only after moving & accepted horizontal step
             if (hasStartedMoving && loc.hasAltitude() && loc.hasAccuracy() && loc.getAccuracy() <= 30f) {
                 boolean vAccOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.O
-                    || (loc.hasVerticalAccuracy() && loc.getVerticalAccuracyMeters() <= 25f);
+                    || !loc.hasVerticalAccuracy()
+                    || loc.getVerticalAccuracyMeters() <= 25f;
                 if (vAccOk) {
                     double alt = loc.getAltitude();
                     if (Double.isNaN(lastRefAltM)) {
@@ -579,7 +592,7 @@ public class AutoTripService extends Service implements LocationListener {
         if (disconnectWatchdogActive) {
             if (evaluateWatchdogShouldStop(now, currentSpeedKmh)) {
                 AutoTripBridge.recordAutoEvent(this, "WATCHDOG_FINISH_GPS: 60s stationary -> save " + Math.round(totalMeters) + "m");
-                finishTrip(true);
+                finishTripFromWatchdog(now);
                 return;
             }
         }
@@ -637,7 +650,20 @@ public class AutoTripService extends Service implements LocationListener {
         saveLiveState(true);
     }
 
+    private void finishTripFromWatchdog(long now) {
+        long stopAt = (stationarySinceMs > 0L) ? stationarySinceMs : now;
+        long waitMs = Math.max(0L, now - stopAt);
+        activeMs = Math.max(0L, activeMs - waitMs);
+        trafficMs = Math.max(0L, trafficMs - waitMs);
+        idleMs = Math.max(0L, idleMs - waitMs);
+        finishTrip(true, stopAt);
+    }
+
     private void finishTrip(boolean saveTrip) {
+        finishTrip(saveTrip, System.currentTimeMillis());
+    }
+
+    private void finishTrip(boolean saveTrip, long customEndedAt) {
         tickerHandler.removeCallbacks(trafficTicker);
         disconnectWatchdogActive = false;
         stationarySinceMs = 0L;
@@ -651,8 +677,8 @@ public class AutoTripService extends Service implements LocationListener {
         }
 
         if (isRunning && saveTrip && totalMeters >= 80.0) {
-            long now = System.currentTimeMillis();
-            long effectiveMs = activeMs > 0L ? activeMs : Math.max(60000L, now - startedAt);
+            long endTs = (customEndedAt > 0L) ? customEndedAt : System.currentTimeMillis();
+            long effectiveMs = activeMs > 0L ? activeMs : Math.max(60000L, Math.max(0L, endTs - startedAt));
             long durMin = Math.max(1L, Math.round(effectiveMs / 60000.0));
             try {
                 SharedPreferences prefs = getSharedPreferences(AutoTripBridge.PREFS_NAME, Context.MODE_PRIVATE);
@@ -661,7 +687,7 @@ public class AutoTripService extends Service implements LocationListener {
                 item.put("vehicleId", vehicleId);
                 item.put("meters", Math.round(totalMeters));
                 item.put("startedAt", startedAt);
-                item.put("endedAt", now);
+                item.put("endedAt", endTs);
                 item.put("durMin", durMin);
                 item.put("activeMs", effectiveMs);
                 item.put("trafficMs", trafficMs);
