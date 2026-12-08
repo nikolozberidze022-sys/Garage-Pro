@@ -1,7 +1,7 @@
 {
-  "version": "1.0.21",
-  "versionCode": 121,
+  "version": "1.0.22",
+  "versionCode": 122,
   "apkUrl": "https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk",
-  "notes": "ინდივიდუალური GPS წვის ფიზიკა ყველა მოდელზე, სუფთა მინიმალისტური დიზაინი და 5 ბაგის ფიქსი (Web/iOS, Watchdog, Calibration)",
-  "notesEn": "Per-model individual GPS fuel physics, cleaner minimalist UI, AUTO • AA badge, and 5 reliability bug fixes"
+  "notes": "15-წუთიანი ფონური განახლების შეტყობინება სტატუს-ბარში, ტაიმერის ფიქსი, 1-კლიკიანი სატესტო შეტყობინება და 300-მოდელიანი GPS წვის ფიზიკა",
+  "notesEn": "15-min background status-bar update alerts, timer-reset fix, 1-tap test notification, and 300-model GPS fuel physics"
 }
