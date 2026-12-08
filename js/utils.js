@@ -44,17 +44,25 @@ window.GP_UTILS = (function () {
   }
 
   function unitLong(u) {
+    const isEn = window.GP_I18N && window.GP_I18N.isEn();
+    if (isEn) return u === 'mi' ? 'mi' : 'km';
     return u === 'mi' ? 'მილი' : 'კმ';
   }
 
   function unitShort(u) {
+    const isEn = window.GP_I18N && window.GP_I18N.isEn();
+    if (isEn) return u === 'mi' ? 'mi' : 'km';
     return u === 'mi' ? 'mi' : 'კმ';
   }
 
   function showToast(msg) {
     const el = document.getElementById('toast');
     if (!el) return;
-    el.textContent = msg || 'განახლდა ✓';
+    let txt = msg || 'განახლდა ✓';
+    if (window.GP_I18N && window.GP_I18N.isEn()) {
+      txt = window.GP_I18N.translateText(txt);
+    }
+    el.textContent = txt;
     el.classList.add('show');
     clearTimeout(window._gpToastTimer);
     window._gpToastTimer = setTimeout(() => el.classList.remove('show'), 1900);
@@ -65,6 +73,9 @@ window.GP_UTILS = (function () {
     const bg = document.getElementById('modalBackdrop');
     if (!body || !bg) return;
     body.innerHTML = html;
+    if (window.GP_I18N && window.GP_I18N.isEn()) {
+      window.GP_I18N.applyToDom(body);
+    }
     bg.classList.add('open');
   }
 

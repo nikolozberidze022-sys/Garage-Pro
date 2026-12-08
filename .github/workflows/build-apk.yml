@@ -148,11 +148,16 @@ jobs:
                           <action android:name="android.intent.action.DOCK_EVENT" />
                       </intent-filter>
                   </receiver>
+                  <service
+                      android:name=".UpdateCheckJobService"
+                      android:permission="android.permission.BIND_JOB_SERVICE"
+                      android:exported="false" />
                   <receiver
                       android:name=".UpdateCheckReceiver"
                       android:exported="false">
                       <intent-filter>
                           <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                           <action android:name="com.garagepro.app.ACTION_CHECK_UPDATE" />
                       </intent-filter>
                   </receiver>
@@ -234,7 +239,8 @@ jobs:
           d["versionCode"] = int(os.environ["APP_VCODE"])
           d["version"] = os.environ["APP_VNAME"]
           d["apkUrl"] = "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk"
-          d["notes"] = "ზუსტი GPS წვის ფიზიკა (ცივი სტარტი, აღმართი/დაღმართი, დეშბორდის კალიბრაცია) და SmartBox/Android Auto 60-წმ დაცვა"
+          d["notes"] = "თეთრი რეჟიმი (Light), სრული KA/EN ენები, ფონური განახლების შეტყობინება, GPS წვის ფიზიკა (ცივი სტარტი/სიმაღლე/კალიბრაცია) და SmartBox 60-წმ დაცვა"
+          d["notesEn"] = "Pearl White Light Mode, full KA/EN languages, reliable background update alerts, upgraded GPS fuel physics & dashboard calibration, and 60s SmartBox guard"
           with open(p, "w", encoding="utf-8") as f:
               json.dump(d, f, ensure_ascii=False, indent=2)
               f.write("\n")

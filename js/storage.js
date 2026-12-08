@@ -38,6 +38,8 @@ window.GP_STORAGE = (function () {
     return {
       schemaVersion: 3,
       theme: 'emerald',
+      lastDarkTheme: 'emerald',
+      lang: 'ka',
       fontScale: 1.05,
       activeVehicleId: null,
       plan: 'free',
@@ -135,7 +137,11 @@ window.GP_STORAGE = (function () {
 
   function hydrateRoot(parsed) {
     const root = createEmptyRootState();
-    root.theme = ['emerald', 'cockpit', 'swiss', 'silver'].includes(parsed.theme) ? parsed.theme : 'emerald';
+    root.theme = ['emerald', 'light', 'cockpit', 'swiss', 'silver'].includes(parsed.theme) ? parsed.theme : 'emerald';
+    root.lastDarkTheme = ['emerald', 'cockpit', 'swiss', 'silver'].includes(parsed.lastDarkTheme)
+      ? parsed.lastDarkTheme
+      : (root.theme !== 'light' ? root.theme : 'emerald');
+    root.lang = parsed.lang === 'en' ? 'en' : 'ka';
     root.fontScale = Number(parsed.fontScale || 1.05);
     root.plan = parsed.plan || 'free';
     root.cloudSync = parsed.cloudSync || null;

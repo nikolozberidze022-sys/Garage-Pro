@@ -3,6 +3,7 @@ package com.garagepro.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
@@ -226,6 +227,67 @@ public class AutoTripBridge {
             SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             prefs.edit().putString(KEY_LAST_ERROR, "").apply();
         } catch (Throwable ignored) {}
+    }
+
+    @JavascriptInterface
+    public void setAppLanguage(String lang) {
+        try {
+            String safe = "en".equalsIgnoreCase(lang) ? "en" : "ka";
+            SharedPreferences prefs = activity.getSharedPreferences(UpdateCheckReceiver.PREFS_UPDATE, Context.MODE_PRIVATE);
+            prefs.edit().putString(UpdateCheckReceiver.KEY_APP_LANG, safe).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    @JavascriptInterface
+    public boolean areNotificationsEnabled() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    return false;
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                NotificationManager nm = (NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null && !nm.areNotificationsEnabled()) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable e) {
+            return true;
+        }
+    }
+
+    @JavascriptInterface
+    public void requestNotificationPermission() {
+        activity.runOnUiThread(() -> {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                        && ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    if (ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)) {
+                        ActivityCompat.requestPermissions(activity, new String[]{ Manifest.permission.POST_NOTIFICATIONS }, REQ_PERMS + 2);
+                        return;
+                    }
+                    // Try system prompt first; if permanently denied, open channel settings
+                    ActivityCompat.requestPermissions(activity, new String[]{ Manifest.permission.POST_NOTIFICATIONS }, REQ_PERMS + 2);
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                    i.putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName());
+                    activity.startActivity(i);
+                }
+            } catch (Throwable e) {
+                try {
+                    Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + activity.getPackageName()));
+                    activity.startActivity(fallback);
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void triggerBackgroundUpdateCheck() {
+        UpdateCheckReceiver.schedulePeriodicCheck(activity);
+        UpdateCheckReceiver.checkNowInBackground(activity, true);
     }
 
     @JavascriptInterface

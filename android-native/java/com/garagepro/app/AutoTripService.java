@@ -677,6 +677,7 @@ public class AutoTripService extends Service implements LocationListener {
                 prefs.edit().putString(AutoTripBridge.KEY_PENDING_TRIPS, arr.toString()).apply();
 
                 showDoneNotification(totalMeters / 1000.0);
+                UpdateCheckReceiver.checkNowInBackground(this, false);
                 AutoTripBridge.recordAutoEvent(this, "TRIP_SAVED: +" + String.format(Locale.US, "%.2f", totalMeters / 1000.0) + "km (" + triggerName + ")");
             } catch (Throwable e) {
                 AutoTripBridge.recordAutoEvent(this, "TRIP_SAVE_ERR: " + e.getClass().getSimpleName());

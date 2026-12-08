@@ -29,10 +29,11 @@ window.GP_APP = (function () {
   let pickerCustomOpen = false;
 
   const THEMES = {
-    emerald: { label: 'Racing Emerald', dot: '#c9a96e', meta: '#0a0e0d' },
-    cockpit: { label: 'Cockpit Copper', dot: '#d4874d', meta: '#09090b' },
-    swiss:   { label: 'Swiss Ice Blue', dot: '#4c8df6', meta: '#000000' },
-    silver:  { label: 'Pure Silver',    dot: '#d4d8df', meta: '#0b0c0e' }
+    emerald: { label: 'Racing Emerald', dot: '#c9a96e', meta: '#0a0e0d', isLight: false },
+    light:   { label: 'Pearl White',    dot: '#f8faf9', meta: '#f3f5f4', isLight: true },
+    cockpit: { label: 'Cockpit Copper', dot: '#d4874d', meta: '#09090b', isLight: false },
+    swiss:   { label: 'Swiss Ice Blue', dot: '#4c8df6', meta: '#000000', isLight: false },
+    silver:  { label: 'Pure Silver',    dot: '#d4d8df', meta: '#0b0c0e', isLight: false }
   };
 
   const SECTION_IDS = ['dl', 'hud', 'gps', 'vin', 'qr', 'st', 'mpg', 'fill', 'flog', 'obddb', 'bat', 'myobd', 'pdf', 'mform', 'mlog', 'disp', 'bkp'];
@@ -140,6 +141,21 @@ window.GP_APP = (function () {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', THEMES[t].meta);
 
+    const isLight = !!THEMES[t].isLight;
+    const modeTopBtn = document.getElementById('themeModeTopBtn');
+    if (modeTopBtn) {
+      modeTopBtn.innerHTML = isLight ? IC.moon(15) : IC.sun(15);
+      modeTopBtn.title = isLight ? 'მუქი რეჟიმი' : 'თეთრი რეჟიმი';
+    }
+    const segD = document.getElementById('modeSegDark');
+    const segL = document.getElementById('modeSegLight');
+    if (segD) segD.classList.toggle('active', !isLight);
+    if (segL) segL.classList.toggle('active', isLight);
+    const mSegD = document.getElementById('modalModeDark');
+    const mSegL = document.getElementById('modalModeLight');
+    if (mSegD) mSegD.classList.toggle('active', !isLight);
+    if (mSegL) mSegL.classList.toggle('active', isLight);
+
     const grid = document.getElementById('themePickerGrid');
     if (grid) {
       grid.innerHTML = Object.entries(THEMES).map(([k, info]) => `
@@ -163,10 +179,28 @@ window.GP_APP = (function () {
 
   function setTheme(themeKey) {
     if (!THEMES[themeKey]) return;
+    if (!THEMES[themeKey].isLight) {
+      state.lastDarkTheme = themeKey;
+    }
     state.theme = themeKey;
     applyTheme();
     persist();
     U.showToast(THEMES[themeKey].label);
+  }
+
+  function setAppearanceMode(mode) {
+    if (mode === 'light') {
+      setTheme('light');
+    } else {
+      const darkTarget = (state.lastDarkTheme && THEMES[state.lastDarkTheme] && !THEMES[state.lastDarkTheme].isLight)
+        ? state.lastDarkTheme
+        : 'emerald';
+      setTheme(darkTarget);
+    }
+  }
+
+  function toggleLightDark() {
+    setAppearanceMode(state.theme === 'light' ? 'dark' : 'light');
   }
 
   function clampFontScale(val) {
@@ -218,10 +252,22 @@ window.GP_APP = (function () {
     const pct = Math.round(clampFontScale(state.fontScale) * 100);
     const car = getActiveVehicle();
     const previewCar = car ? (car.brand + ' ' + car.model) : 'Garage PRO';
+    const isLight = state.theme === 'light';
+    const isEn = window.GP_I18N && window.GP_I18N.isEn();
     U.openModal(`
       <div class="modal-head">
         <h3 class="modal-title">${IC.sliders(17)} დიზაინი და შრიფტი</h3>
         <span id="fsModalPct" style="color:var(--accent-text);font-weight:900;">${pct}%</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px;">ენა / Language</div>
+      <div class="seg-bar" style="margin-bottom:10px;">
+        <button type="button" class="seg-btn ${!isEn ? 'active' : ''}" id="modalLangKa" onclick="window.GP_I18N.setLang('ka')">ქართული (KA)</button>
+        <button type="button" class="seg-btn ${isEn ? 'active' : ''}" id="modalLangEn" onclick="window.GP_I18N.setLang('en')">English (EN)</button>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px;">რეჟიმი</div>
+      <div class="seg-bar" style="margin-bottom:10px;">
+        <button type="button" class="seg-btn ${!isLight ? 'active' : ''}" id="modalModeDark" onclick="window.GP_APP.setAppearanceMode('dark')">მუქი რეჟიმი</button>
+        <button type="button" class="seg-btn ${isLight ? 'active' : ''}" id="modalModeLight" onclick="window.GP_APP.setAppearanceMode('light')">თეთრი რეჟიმი</button>
       </div>
       <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px;">ფერთა პალიტრა</div>
       <div class="theme-grid" id="modalThemeGrid"></div>
@@ -2007,10 +2053,19 @@ window.GP_APP = (function () {
 
   function renderObdDb() {
     const inp = document.getElementById('obdSearch');
-    const q = (inp ? inp.value : '').trim().toLowerCase();
+    const qRaw = (inp ? inp.value : '').trim().toLowerCase();
+    const enAliases = {
+      ignition: 'აალება', misfire: 'აალება', coil: 'ბაბინ', spark: 'სვეჩ',
+      turbo: 'ტურბო', boost: 'ტურბო', hybrid: 'ჰიბრიდი', gearbox: 'კოლოფი',
+      transmission: 'კოლოფი', diesel: 'დიზელი', brands: 'მარკების', fuel: 'საწვავ',
+      lean: 'ღარიბი', rich: 'მდიდარი', brake: 'სამუხრუჭე', coolant: 'გაგრილ',
+      oil: 'ზეთ', catalyst: 'კატალიზ', battery: 'ბატარე'
+    };
+    const qAlt = enAliases[qRaw] || '';
     const list = D.OBD_DB.filter(item => {
-      if (!q) return true;
-      return (item.code + ' ' + item.cat + ' ' + item.title + ' ' + item.causes.join(' ') + ' ' + item.diy).toLowerCase().includes(q);
+      if (!qRaw) return true;
+      const hay = (item.code + ' ' + item.cat + ' ' + item.title + ' ' + item.causes.join(' ') + ' ' + item.diy).toLowerCase();
+      return hay.includes(qRaw) || (qAlt && hay.includes(qAlt));
     });
     const cntEl = document.getElementById('obdCountBadge');
     if (cntEl) cntEl.textContent = list.length + ' / ' + D.OBD_DB.length;
@@ -2023,7 +2078,7 @@ window.GP_APP = (function () {
     }
 
     // Show up to 35 matching collapsed rows (if unfiltered, show first 25 + hint to search/filter)
-    const shown = (!q && list.length > 25) ? list.slice(0, 25) : list;
+    const shown = (!qRaw && list.length > 25) ? list.slice(0, 25) : list;
     container.innerHTML = shown.map(item => {
       const opened = openObdCode === item.code;
       const bCls = item.urgency === 'red' ? 'badge-red' : (item.urgency === 'warn' ? 'badge-warn' : 'badge-ok');
@@ -2057,7 +2112,7 @@ window.GP_APP = (function () {
           ` : ''}
         </div>
       `;
-    }).join('') + (!q && list.length > 25 ? `<div class="empty-msg" style="padding:8px 0;">ნაჩვენებია პირველი 25 კოდი ${D.OBD_DB.length}-დან — გამოიყენე ძებნა ან კატეგორიის ფილტრი</div>` : '');
+    }).join('') + (!qRaw && list.length > 25 ? `<div class="empty-msg" style="padding:8px 0;">ნაჩვენებია პირველი 25 კოდი ${D.OBD_DB.length}-დან — გამოიყენე ძებნა ან კატეგორიის ფილტრი</div>` : '');
   }
 
   function openExternalLink(url) {
@@ -2204,11 +2259,17 @@ window.GP_APP = (function () {
       window.GP_QR_CARD.syncForCar();
     }
     applyAllCollapsed();
+    if (window.GP_I18N && window.GP_I18N.isEn()) {
+      window.GP_I18N.applyToDom();
+    }
   }
 
   /* ==================== INIT & PWA / SHORTCUTS HOOKS ==================== */
   function init() {
     injectStaticIcons();
+    if (window.GP_I18N && typeof window.GP_I18N.init === 'function') {
+      window.GP_I18N.init(state.lang || 'ka');
+    }
     applyTheme();
     applyFontScale();
     renderAll();
@@ -2288,6 +2349,8 @@ window.GP_APP = (function () {
     openSection,
     toggleOdoDrawer,
     setTheme,
+    setAppearanceMode,
+    toggleLightDark,
     setFontScale,
     stepFontScale,
     openFontModal,

@@ -95,6 +95,84 @@
   --accent-tint: rgba(212, 216, 223, 0.14);
 }
 
+/* Executive Pearl White Light Theme */
+[data-theme="light"] {
+  --bg: #f3f5f4;
+  --bg-card: #ffffff;
+  --bg-hero: #ffffff;
+  --bg-elev: #e9eeec;
+  --bg-input: #eff3f1;
+  --topbar-bg: rgba(255, 255, 255, 0.92);
+  --hairline: rgba(15, 26, 22, 0.09);
+
+  --text: #101815;
+  --text-soft: #36453f;
+  --muted: #64756e;
+
+  --accent: #9a7432;
+  --accent-text: #835f21;
+  --accent-on: #ffffff;
+  --accent-strong: #78561c;
+  --accent-tint: rgba(154, 116, 50, 0.13);
+
+  --green: #1d8a5e;
+  --green-text: #14734d;
+  --green-tint: rgba(29, 138, 94, 0.12);
+
+  --amber: #c27d18;
+  --amber-text: #9c610d;
+  --amber-tint: rgba(194, 125, 24, 0.13);
+
+  --red: #cc3a3a;
+  --red-text: #b42828;
+  --red-tint: rgba(204, 58, 58, 0.12);
+
+  --cyan: var(--accent-text);
+  --blue: var(--accent-strong);
+  --border: rgba(15, 26, 22, 0.09);
+}
+
+[data-theme="light"] .card {
+  box-shadow: 0 2px 10px rgba(15, 26, 22, 0.055);
+  border: 1px solid rgba(15, 26, 22, 0.06);
+}
+[data-theme="light"] .hero-card {
+  box-shadow: 0 6px 20px rgba(15, 26, 22, 0.08);
+  border: 1px solid rgba(15, 26, 22, 0.075);
+}
+[data-theme="light"] .car-pill {
+  border: 1px solid rgba(15, 26, 22, 0.07);
+}
+[data-theme="light"] input[type="date"] { color-scheme: light; }
+[data-theme="light"] .btn-green,
+[data-theme="light"] .gps-act-stop,
+[data-theme="light"] .gps-act-save { color: #ffffff; }
+[data-theme="light"] .warn-strip { color: #7c4d08; }
+[data-theme="light"] .pbar,
+[data-theme="light"] .hud-track,
+[data-theme="light"] .trip-ribbon-bar,
+[data-theme="light"] .trip-traffic-bar { background: rgba(15, 26, 22, 0.10); }
+[data-theme="light"] .trip-grp { background: #f8faf9; }
+[data-theme="light"] .trip-mini-cell { background: #edf2f0; }
+[data-theme="light"] .hud-zone-chip { background: rgba(15, 26, 22, 0.045); }
+[data-theme="light"] .gps-console {
+  background: linear-gradient(180deg, #ffffff 0%, #f5f8f7 100%);
+  border-color: rgba(15, 26, 22, 0.10);
+}
+[data-theme="light"] .gps-con-top { background: rgba(15, 26, 22, 0.025); }
+[data-theme="light"] .modal-backdrop { background: rgba(15, 26, 22, 0.45); }
+[data-theme="light"] .modal-box {
+  box-shadow: 0 20px 50px rgba(15, 26, 22, 0.22);
+  border: 1px solid rgba(15, 26, 22, 0.08);
+}
+[data-theme="light"] .onboard-card {
+  box-shadow: 0 10px 28px rgba(15, 26, 22, 0.09);
+  border: 1px solid rgba(15, 26, 22, 0.07);
+}
+[data-theme="light"] .trip-arc-svg path:first-of-type { stroke: rgba(15, 26, 22, 0.11); }
+[data-theme="light"] #toast { box-shadow: 0 10px 28px rgba(15, 26, 22, 0.22); }
+[data-theme="light"] .theme-dot { box-shadow: inset 0 0 0 1px rgba(15, 26, 22, 0.18); }
+
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
 html, body {
@@ -148,18 +226,25 @@ body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-.topbar-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+.topbar-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .font-btn {
   background: var(--bg-elev); border: none; color: var(--text-soft);
-  border-radius: 11px; height: 35px; padding: 0 10px;
-  font-weight: 800; font-size: 13px; cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center; font-family: inherit;
+  border-radius: 10px; height: 32px; padding: 0 8px;
+  font-weight: 800; font-size: 11.5px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-family: inherit;
 }
 .font-btn:active { transform: scale(0.95); }
+.icon-top-btn {
+  background: var(--bg-elev); border: none; color: var(--text-soft);
+  border-radius: 10px; height: 32px; width: 32px;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  font-family: inherit;
+}
+.icon-top-btn:active { transform: scale(0.95); }
 
 .add-car-top-btn {
   background: var(--accent); color: var(--accent-on); border: none;
-  border-radius: 11px; height: 35px; width: 35px;
+  border-radius: 10px; height: 32px; width: 32px;
   cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
   font-family: inherit;
 }

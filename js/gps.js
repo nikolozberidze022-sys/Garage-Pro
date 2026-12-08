@@ -1513,6 +1513,9 @@ window.GP_GPS = (function () {
         `;
       }).join('');
     }
+    if (window.GP_I18N && window.GP_I18N.isEn()) {
+      window.GP_I18N.applyToDom(card);
+    }
   }
 
   return {

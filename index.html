@@ -34,6 +34,10 @@
       </div>
     </button>
     <div class="topbar-right">
+      <button type="button" class="font-btn" id="langTopBtn" onclick="window.GP_I18N && window.GP_I18N.toggleLang()" title="ენის შეცვლა (KA / EN)">KA</button>
+      <button type="button" class="icon-top-btn" id="themeModeTopBtn" onclick="window.GP_APP.toggleLightDark()" title="თეთრი / მუქი რეჟიმი" aria-label="თეთრი / მუქი რეჟიმი">
+        <svg class="gp-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      </button>
       <button type="button" class="font-btn" onclick="window.GP_APP.openFontModal()" title="დიზაინი და შრიფტის ზომა">Aa</button>
       <button type="button" class="add-car-top-btn" onclick="window.GP_WIZARD.openAddWizard()" title="ახალი მანქანის დამატება" aria-label="ახალი მანქანის დამატება">
         <svg class="gp-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
@@ -688,6 +692,18 @@
           </button>
 
           <div id="secBody-disp" class="acc-body" style="display:none;">
+            <div style="font-size:calc(11.5px * var(--fs)); color:var(--muted); font-weight:700; margin-bottom:7px;">ენა / Language</div>
+            <div class="seg-bar" style="margin-bottom:12px;">
+              <button type="button" class="seg-btn active" id="langSegKa" onclick="window.GP_I18N.setLang('ka')">ქართული (KA)</button>
+              <button type="button" class="seg-btn" id="langSegEn" onclick="window.GP_I18N.setLang('en')">English (EN)</button>
+            </div>
+
+            <div style="font-size:calc(11.5px * var(--fs)); color:var(--muted); font-weight:700; margin-bottom:7px;">რეჟიმი</div>
+            <div class="seg-bar" style="margin-bottom:12px;">
+              <button type="button" class="seg-btn active" id="modeSegDark" onclick="window.GP_APP.setAppearanceMode('dark')">მუქი რეჟიმი</button>
+              <button type="button" class="seg-btn" id="modeSegLight" onclick="window.GP_APP.setAppearanceMode('light')">თეთრი რეჟიმი</button>
+            </div>
+
             <div style="font-size:calc(11.5px * var(--fs)); color:var(--muted); font-weight:700; margin-bottom:7px;">ფერთა პალიტრა</div>
             <div class="theme-grid" id="themePickerGrid"></div>
 
@@ -720,6 +736,7 @@
           </button>
 
           <div id="secBody-bkp" class="acc-body" style="display:none;">
+            <div id="updateNotifStatusRow"></div>
             <button type="button" id="checkUpdateBtn" class="btn btn-ghost" style="width:100%;" onclick="window.GP_UPDATER.check(true)">განახლების შემოწმება</button>
           </div>
         </div>
@@ -769,6 +786,7 @@
   <script src="./data/obd.js"></script>
   <script src="./data/guide.js"></script>
   <script src="./js/icons.js"></script>
+  <script src="./js/i18n.js"></script>
   <script src="./js/prices-config.js"></script>
   <script src="./js/utils.js"></script>
   <script src="./js/vin.js"></script>

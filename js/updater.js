@@ -20,12 +20,59 @@ window.GP_UPDATER = (function () {
     );
   }
 
+  function renderNotifStatus() {
+    const row = document.getElementById('updateNotifStatusRow');
+    if (!row) return;
+    const nat = window.GarageProNative;
+    if (!nat || typeof nat.areNotificationsEnabled !== 'function') {
+      row.innerHTML = '';
+      return;
+    }
+    const IC = window.GP_ICONS;
+    let enabled = true;
+    try { enabled = !!nat.areNotificationsEnabled(); } catch (e) {}
+    row.innerHTML = `
+      <div class="toggle-row" style="margin-bottom:8px;">
+        <div class="row" style="gap:8px;min-width:0;">
+          <span style="color:${enabled ? 'var(--green-text)' : 'var(--amber-text)'};">${IC.bell ? IC.bell(15) : ''}</span>
+          <div style="min-width:0;">
+            <div style="font-size:12px;font-weight:700;">ფონური შეტყობინებები</div>
+            <div style="font-size:10.5px;color:var(--muted);">ახალი ვერსიის შეტყობინება აპის გაუხსნელად</div>
+          </div>
+        </div>
+        ${enabled
+          ? `<span class="badge badge-ok" style="font-size:10.5px;">${IC.check(11)} ჩართულია</span>`
+          : `<button type="button" class="btn btn-cyan btn-sm" style="padding:5px 10px;font-size:11px;white-space:nowrap;" onclick="window.GP_UPDATER.requestNotifPerm()">ჩართვა</button>`}
+      </div>
+    `;
+    if (window.GP_I18N && window.GP_I18N.isEn()) {
+      window.GP_I18N.applyToDom(row);
+    }
+  }
+
+  function requestNotifPerm() {
+    try {
+      if (window.GarageProNative && typeof window.GarageProNative.requestNotificationPermission === 'function') {
+        window.GarageProNative.requestNotificationPermission();
+      }
+    } catch (e) {}
+  }
+
   function renderVersionLabel() {
     const el = document.getElementById('appVersionLabel');
-    if (!el) return;
-    const cfg = getCurrentConfig();
-    el.textContent = 'ვერსია v' + cfg.appVersionName;
+    if (el) {
+      const cfg = getCurrentConfig();
+      el.textContent = 'ვერსია v' + cfg.appVersionName;
+      if (window.GP_I18N && window.GP_I18N.isEn()) {
+        window.GP_I18N.applyToDom(el);
+      }
+    }
+    renderNotifStatus();
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') renderNotifStatus();
+  });
 
   function showBanner(remote) {
     const ban = document.getElementById('updateBanner');
@@ -34,13 +81,22 @@ window.GP_UPDATER = (function () {
 
     const titleEl = document.getElementById('updateBannerTitle');
     const subEl = document.getElementById('updateBannerSub');
+    const isEn = window.GP_I18N && window.GP_I18N.isEn();
     if (titleEl) {
-      titleEl.textContent = 'დაემატა ახალი ვერსია (v' + (remote.version || '') + ')';
+      titleEl.textContent = isEn
+        ? ('New Version Available (v' + (remote.version || '') + ')')
+        : ('დაემატა ახალი ვერსია (v' + (remote.version || '') + ')');
     }
     if (subEl) {
-      subEl.textContent = remote.notes
-        ? (remote.notes + ' • მონაცემები უცვლელად დარჩება')
-        : 'განაახლე აპლიკაცია — შენი მონაცემები უცვლელად დარჩება';
+      if (isEn) {
+        subEl.textContent = remote.notesEn
+          ? (remote.notesEn + ' • Your data stays safe')
+          : 'New features & improvements • Your data stays safe';
+      } else {
+        subEl.textContent = remote.notes
+          ? (remote.notes + ' • მონაცემები უცვლელად დარჩება')
+          : 'განაახლე აპლიკაცია — შენი მონაცემები უცვლელად დარჩება';
+      }
     }
     ban.classList.add('show');
   }
@@ -156,6 +212,9 @@ window.GP_UPDATER = (function () {
     renderVersionLabel();
     const cfg = getCurrentConfig();
     const IC = window.GP_ICONS;
+    if (manualClick && window.GarageProNative && typeof window.GarageProNative.triggerBackgroundUpdateCheck === 'function') {
+      try { window.GarageProNative.triggerBackgroundUpdateCheck(); } catch (e) {}
+    }
     const btn = document.getElementById('checkUpdateBtn');
     if (btn && manualClick) {
       btn.innerHTML = 'მოწმდება...';
@@ -211,6 +270,8 @@ window.GP_UPDATER = (function () {
     onInstallPermissionNeeded,
     onDownloadDone,
     onDownloadError,
-    renderVersionLabel
+    renderVersionLabel,
+    renderNotifStatus,
+    requestNotifPerm
   };
 })();

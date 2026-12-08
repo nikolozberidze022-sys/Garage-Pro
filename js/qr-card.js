@@ -187,19 +187,20 @@ window.GP_QR_CARD = (function () {
       headlineY = 325;
     }
 
-    // Georgian Call-To-Action Headline
+    // Bilingual Call-To-Action Headline (KA / EN)
+    const isEnCard = !!(window.GP_I18N && window.GP_I18N.isEn());
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isLight ? '#0d1512' : '#f4f8f6';
     ctx.font = '900 48px ' + FONT;
-    ctx.fillText('თუ ხელს გიშლით,', 92, headlineY);
+    ctx.fillText(isEnCard ? 'If my car blocks you,' : 'თუ ხელს გიშლით,', 92, headlineY);
     ctx.fillStyle = isLight ? '#8f6b2c' : '#e7cb95';
-    ctx.fillText('დაასკანერეთ QR', 92, headlineY + 66);
+    ctx.fillText(isEnCard ? 'Scan the QR Code' : 'დაასკანერეთ QR', 92, headlineY + 66);
 
     ctx.fillStyle = isLight ? '#3d4f48' : '#a9bbb3';
     ctx.font = '600 26px ' + FONT;
-    ctx.fillText('მიუშვირეთ ტელეფონის კამერა — 1 კლიკით', 92, headlineY + 144);
-    ctx.fillText('პირდაპირი დარეკვა, WhatsApp ან SMS', 92, headlineY + 184);
+    ctx.fillText(isEnCard ? 'Point your camera — 1-tap contact' : 'მიუშვირეთ ტელეფონის კამერა — 1 კლიკით', 92, headlineY + 144);
+    ctx.fillText(isEnCard ? 'Direct Call, WhatsApp, or SMS' : 'პირდაპირი დარეკვა, WhatsApp ან SMS', 92, headlineY + 184);
 
     // Privacy-First Pill (NEVER displays raw phone number on the windshield!)
     const pillY = 648;
@@ -225,7 +226,7 @@ window.GP_QR_CARD = (function () {
     ctx.fillStyle = isLight ? '#145c42' : '#5cd6a0';
     ctx.font = '800 26px ' + FONT;
     ctx.textAlign = 'left';
-    ctx.fillText('ნომერი დაფარულია • 1 კლიკით კავშირი', 158, pillY + 41, 386);
+    ctx.fillText(isEnCard ? 'Number Hidden • 1-Tap Contact' : 'ნომერი დაფარულია • 1 კლიკით კავშირი', 158, pillY + 41, 386);
 
     // Right side: Crisp High-Contrast QR Box
     const qBox = 580, qx = W - 92 - qBox, qy = (H - qBox) / 2 - 20;
@@ -270,7 +271,7 @@ window.GP_QR_CARD = (function () {
     ctx.fillStyle = isLight ? '#52665e' : '#8fa39b';
     ctx.font = '700 21px ' + FONT;
     ctx.textAlign = 'center';
-    ctx.fillText('სამუდამო QR ბარათი • Garage PRO', qx + qBox / 2, qy + qBox + 42);
+    ctx.fillText(isEnCard ? 'Permanent QR Card • Garage PRO' : 'სამუდამო QR ბარათი • Garage PRO', qx + qBox / 2, qy + qBox + 42);
     return true;
   }
 

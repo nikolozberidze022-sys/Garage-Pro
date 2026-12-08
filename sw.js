@@ -1,4 +1,4 @@
-const CACHE_NAME = 'garage-pro-v26';
+const CACHE_NAME = 'garage-pro-v27';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const ASSETS = [
   './data/prices.json',
   './data/version.json',
   './js/icons.js',
+  './js/i18n.js',
   './js/prices-config.js',
   './js/utils.js',
   './js/vin.js',
