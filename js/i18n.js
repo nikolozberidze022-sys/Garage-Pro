@@ -59,6 +59,9 @@ window.GP_I18N = (function () {
     'განახლებისას შენი ყველა მანქანა და ისტორია უცვლელად შენარჩუნდება.': 'All your vehicles and history will be preserved during update.',
     'GaragePRO.apk ჩამოტვირთვა': 'Download GaragePRO.apk',
     'ფონური შეტყობინებები': 'Background Update Alerts',
+    'ტესტი': 'Test',
+    'სატესტო შეტყობინება გაიგზავნა — შეამოწმე ტელეფონის ზედა ბარი': 'Test notification sent — check your top status bar',
+    'ჯერ ჩართე შეტყობინებების ნებართვა': 'Enable notification permission first',
     'ახალი ვერსიის შეტყობინება აპის გაუხსნელად': 'Get notified of updates without opening the app',
 
     // Tab 1: Hero Odometer, Deadlines, Consumption

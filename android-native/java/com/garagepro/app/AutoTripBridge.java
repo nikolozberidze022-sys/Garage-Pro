@@ -264,12 +264,18 @@ public class AutoTripBridge {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                         && ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                    if (ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)) {
+                    SharedPreferences mPrefs = activity.getSharedPreferences("garage_pro_main", Context.MODE_PRIVATE);
+                    boolean askedBefore = mPrefs.getBoolean("asked_notif_perm", false);
+                    boolean showRationale = ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS);
+                    if (!askedBefore || showRationale) {
+                        mPrefs.edit().putBoolean("asked_notif_perm", true).apply();
                         ActivityCompat.requestPermissions(activity, new String[]{ Manifest.permission.POST_NOTIFICATIONS }, REQ_PERMS + 2);
                         return;
                     }
-                    // Try system prompt first; if permanently denied, open channel settings
-                    ActivityCompat.requestPermissions(activity, new String[]{ Manifest.permission.POST_NOTIFICATIONS }, REQ_PERMS + 2);
+                    // Permanently denied previously -> open Android notification settings directly
+                    Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                    i.putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName());
+                    activity.startActivity(i);
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
                     i.putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName());
@@ -285,8 +291,19 @@ public class AutoTripBridge {
     }
 
     @JavascriptInterface
+    public boolean sendTestUpdateNotification() {
+        UpdateCheckReceiver.schedulePeriodicCheck(activity, false);
+        return UpdateCheckReceiver.postTestNotification(activity);
+    }
+
+    @JavascriptInterface
+    public String getUpdateCheckDebug() {
+        return UpdateCheckReceiver.getLastStatus(activity);
+    }
+
+    @JavascriptInterface
     public void triggerBackgroundUpdateCheck() {
-        UpdateCheckReceiver.schedulePeriodicCheck(activity);
+        UpdateCheckReceiver.schedulePeriodicCheck(activity, false);
         UpdateCheckReceiver.checkNowInBackground(activity, true);
     }
 

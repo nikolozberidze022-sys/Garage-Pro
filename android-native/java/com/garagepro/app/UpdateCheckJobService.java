@@ -5,7 +5,7 @@ import android.app.job.JobService;
 
 /**
  * Persisted Periodic JobService for Background App Update Notifications.
- * Runs automatically via Android JobScheduler every ~2 hours whenever network is available,
+ * Runs automatically via Android JobScheduler every ~15 minutes whenever network is available,
  * even when Garage PRO is completely closed, swiped from Recents, or after device reboot.
  */
 public class UpdateCheckJobService extends JobService {
@@ -14,6 +14,7 @@ public class UpdateCheckJobService extends JobService {
         final JobParameters jobParams = params;
         new Thread(() -> {
             try {
+                UpdateCheckReceiver.ensureAlarmArmed(getApplicationContext());
                 UpdateCheckReceiver.performCheckSync(getApplicationContext(), false);
             } catch (Throwable ignored) {
             } finally {

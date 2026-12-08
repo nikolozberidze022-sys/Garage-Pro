@@ -119,7 +119,7 @@ public class MainActivity extends BridgeActivity {
             getBridge().getWebView().post(() -> {
                 if (getBridge() != null && getBridge().getWebView() != null) {
                     getBridge().getWebView().evaluateJavascript(
-                        "if (window.GP_GPS && window.GP_GPS.syncNativeTrips) { window.GP_GPS.syncNativeTrips(); }",
+                        "if (window.GP_GPS && window.GP_GPS.syncNativeTrips) { window.GP_GPS.syncNativeTrips(); } if (window.GP_UPDATER && window.GP_UPDATER.renderNotifStatus) { window.GP_UPDATER.renderNotifStatus(); }",
                         null
                     );
                 }

@@ -37,9 +37,12 @@ window.GP_UPDATER = (function () {
           <span style="color:${enabled ? 'var(--green-text)' : 'var(--amber-text)'};">${IC.bell ? IC.bell(15) : ''}</span>
           <div style="font-size:12.5px;font-weight:700;">ფონური შეტყობინებები</div>
         </div>
-        ${enabled
-          ? `<span class="badge badge-ok" style="font-size:10.5px;">${IC.check(11)} ჩართულია</span>`
-          : `<button type="button" class="btn btn-cyan btn-sm" style="padding:5px 10px;font-size:11px;white-space:nowrap;" onclick="window.GP_UPDATER.requestNotifPerm()">ჩართვა</button>`}
+        <div class="row" style="gap:6px;flex-shrink:0;">
+          ${enabled
+            ? `<span class="badge badge-ok" style="font-size:10.5px;">${IC.check(11)} ჩართულია</span>
+               <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 9px;font-size:11px;white-space:nowrap;" onclick="window.GP_UPDATER.sendTestNotif()">ტესტი</button>`
+            : `<button type="button" class="btn btn-cyan btn-sm" style="padding:5px 10px;font-size:11px;white-space:nowrap;" onclick="window.GP_UPDATER.requestNotifPerm()">ჩართვა</button>`}
+        </div>
       </div>
     `;
     if (window.GP_I18N && window.GP_I18N.isEn()) {
@@ -51,6 +54,24 @@ window.GP_UPDATER = (function () {
     try {
       if (window.GarageProNative && typeof window.GarageProNative.requestNotificationPermission === 'function') {
         window.GarageProNative.requestNotificationPermission();
+        setTimeout(() => { renderNotifStatus(); }, 1200);
+      }
+    } catch (e) {}
+  }
+
+  function sendTestNotif() {
+    const U = window.GP_UTILS;
+    try {
+      const nat = window.GarageProNative;
+      if (nat && typeof nat.sendTestUpdateNotification === 'function') {
+        const ok = !!nat.sendTestUpdateNotification();
+        if (ok) {
+          U.showToast('სატესტო შეტყობინება გაიგზავნა — შეამოწმე ტელეფონის ზედა ბარი');
+        } else {
+          U.showToast('ჯერ ჩართე შეტყობინებების ნებართვა');
+          requestNotifPerm();
+        }
+        renderNotifStatus();
       }
     } catch (e) {}
   }
@@ -270,6 +291,7 @@ window.GP_UPDATER = (function () {
     onDownloadError,
     renderVersionLabel,
     renderNotifStatus,
-    requestNotifPerm
+    requestNotifPerm,
+    sendTestNotif
   };
 })();
