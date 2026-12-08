@@ -234,7 +234,7 @@ jobs:
           d["versionCode"] = int(os.environ["APP_VCODE"])
           d["version"] = os.environ["APP_VNAME"]
           d["apkUrl"] = "https://github.com/${{ github.repository }}/releases/download/latest/GaragePRO.apk"
-          d["notes"] = "გამყარებული SmartBox/Android Auto ავტო-გარბენი, ბატარეის დაცვა და ფონური სტაბილურობა"
+          d["notes"] = "ზუსტი GPS წვის ფიზიკა (ცივი სტარტი, აღმართი/დაღმართი, დეშბორდის კალიბრაცია) და SmartBox/Android Auto 60-წმ დაცვა"
           with open(p, "w", encoding="utf-8") as f:
               json.dump(d, f, ensure_ascii=False, indent=2)
               f.write("\n")

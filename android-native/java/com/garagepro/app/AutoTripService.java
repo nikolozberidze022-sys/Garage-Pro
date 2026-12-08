@@ -101,6 +101,9 @@ public class AutoTripService extends Service implements LocationListener {
     private long prevSpeedAt = 0L;
     private int hardAccelCount = 0;
     private int hardBrakeCount = 0;
+    private double altGainM = 0.0;
+    private double altLossM = 0.0;
+    private double lastRefAltM = Double.NaN;
 
     private final Runnable trafficTicker = new Runnable() {
         @Override
@@ -351,6 +354,9 @@ public class AutoTripService extends Service implements LocationListener {
         prevSpeedAt = 0L;
         hardAccelCount = 0;
         hardBrakeCount = 0;
+        altGainM = 0.0;
+        altLossM = 0.0;
+        lastRefAltM = Double.NaN;
         isRunning = true;
 
         if (!promoteToForeground()) {
@@ -414,6 +420,9 @@ public class AutoTripService extends Service implements LocationListener {
             maxSpeedKmh = (float) obj.optDouble("maxSpeedKmh", 0.0);
             hardAccelCount = obj.optInt("hardAccelCount", 0);
             hardBrakeCount = obj.optInt("hardBrakeCount", 0);
+            altGainM = obj.optDouble("altGainM", 0.0);
+            altLossM = obj.optDouble("altLossM", 0.0);
+            lastRefAltM = Double.NaN;
             btTriggerConnected = obj.optBoolean("btTriggerConnected", false);
             trackedByCarProjection = obj.optBoolean("trackedByCarProjection", CarModeDetector.isCarConnected(this));
             hasStartedMoving = totalMeters >= 40.0 || activeMs > 0L;
@@ -539,6 +548,27 @@ public class AutoTripService extends Service implements LocationListener {
             if (!loc.hasSpeed()) {
                 currentSpeedKmh = (float) impliedKmh;
             }
+            // Filtered GPS elevation (uphill/downhill): only after moving & accepted horizontal step
+            if (hasStartedMoving && loc.hasAltitude() && loc.hasAccuracy() && loc.getAccuracy() <= 30f) {
+                boolean vAccOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                    || (loc.hasVerticalAccuracy() && loc.getVerticalAccuracyMeters() <= 25f);
+                if (vAccOk) {
+                    double alt = loc.getAltitude();
+                    if (Double.isNaN(lastRefAltM)) {
+                        lastRefAltM = alt;
+                    } else {
+                        double dAlt = alt - lastRefAltM;
+                        if (Math.abs(dAlt) >= 7.0 && Math.abs(dAlt) <= Math.max(25.0, distM * 0.28)) {
+                            if (dAlt > 0.0) {
+                                altGainM += dAlt;
+                            } else {
+                                altLossM += Math.abs(dAlt);
+                            }
+                            lastRefAltM = alt;
+                        }
+                    }
+                }
+            }
             lastAccepted = loc;
             updateNotification();
         } else if (distM < minStep && (!loc.hasSpeed() || loc.getSpeed() < 1.0f)) {
@@ -640,6 +670,8 @@ public class AutoTripService extends Service implements LocationListener {
                 item.put("maxSpeedKmh", Math.round(maxSpeedKmh));
                 item.put("hardAccelCount", hardAccelCount);
                 item.put("hardBrakeCount", hardBrakeCount);
+                item.put("altGainM", Math.round(altGainM));
+                item.put("altLossM", Math.round(altLossM));
                 item.put("triggerName", triggerName);
                 arr.put(item);
                 prefs.edit().putString(AutoTripBridge.KEY_PENDING_TRIPS, arr.toString()).apply();
@@ -677,6 +709,8 @@ public class AutoTripService extends Service implements LocationListener {
             obj.put("maxSpeedKmh", Math.round(maxSpeedKmh));
             obj.put("hardAccelCount", hardAccelCount);
             obj.put("hardBrakeCount", hardBrakeCount);
+            obj.put("altGainM", Math.round(altGainM));
+            obj.put("altLossM", Math.round(altLossM));
             obj.put("triggerName", triggerName);
             obj.put("btTriggerConnected", btTriggerConnected);
             obj.put("trackedByCarProjection", trackedByCarProjection);

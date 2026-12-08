@@ -75,6 +75,10 @@ window.GP_STORAGE = (function () {
       customConsumption: (v.customConsumption !== null && v.customConsumption !== undefined && !isNaN(Number(v.customConsumption)) && Number(v.customConsumption) > 0)
         ? Number(Number(v.customConsumption).toFixed(1))
         : null,
+      fuelCalibration: (v.fuelCalibration !== null && v.fuelCalibration !== undefined && !isNaN(Number(v.fuelCalibration)) && Number(v.fuelCalibration) > 0)
+        ? Math.min(1.35, Math.max(0.75, Number(v.fuelCalibration)))
+        : 1.0,
+      fuelCalibrationCount: Math.max(0, Math.round(Number(v.fuelCalibrationCount || 0))),
       btAddress: String(v.btAddress || ''),
       btName: String(v.btName || ''),
       specs: {

@@ -13,10 +13,34 @@ window.GP_GPS = (function () {
   let nativePollInterval = null;
   let openTripId = null;
   let showAllTrips = false;
+  let calInputMode = 'l100';
 
   /* ==================== SMART TRIP ANALYTICS ENGINE (ECU PHYSICS MODEL) ==================== */
   const TRAFFIC_MAX_KMH = 7;
   const IDLE_MAX_KMH = 5;
+  const MPG_FACTOR = 235.214583;
+  const COLD_START_GAP_MS = 7200000;
+
+  function parseTripEndedMs(tr) {
+    if (!tr) return 0;
+    if (tr.endedAt !== undefined && tr.endedAt !== null && !isNaN(Number(tr.endedAt)) && Number(tr.endedAt) > 0) {
+      return Number(tr.endedAt);
+    }
+    if (tr.date && /^\d{4}-\d{2}-\d{2}$/.test(String(tr.date))) {
+      const hhmm = (tr.time && /^\d{2}:\d{2}/.test(String(tr.time))) ? String(tr.time).slice(0, 5) : '12:00';
+      const parsed = Date.parse(tr.date + 'T' + hhmm + ':00');
+      if (!isNaN(parsed) && parsed > 0) return parsed;
+    }
+    return 0;
+  }
+
+  function detectColdStart(targetCar, startedAtMs) {
+    const logs = (targetCar && Array.isArray(targetCar.tripLogs)) ? targetCar.tripLogs : [];
+    if (logs.length === 0) return true;
+    const prevEnded = parseTripEndedMs(logs[0]);
+    if (!prevEnded || !startedAtMs) return true;
+    return (startedAtMs - prevEnded) >= COLD_START_GAP_MS;
+  }
 
   function parseEngineLiters(car) {
     if (!car || !car.engineVol) return 2.0;
@@ -58,7 +82,7 @@ window.GP_GPS = (function () {
     const hardBrake = Math.max(0, Math.round(Number(tr.hardBrakeCount || 0)));
     const stopCount = Math.max(0, Math.round(Number(tr.stopCount || 0)));
 
-    // Official Driving Style Score (0-100)
+    // Official Driving Style Score (0-100) & Georgian Labels (preserved) + smooth styleFactor curve
     const kmNorm = Math.max(1, km);
     const eventsPer10Km = ((hardAccel * 1.15) + (hardBrake * 1.0)) / kmNorm * 10;
     const speedPenalty = maxSpeed > 130 ? Math.min(18, Math.round((maxSpeed - 130) * 0.5)) : 0;
@@ -66,26 +90,22 @@ window.GP_GPS = (function () {
 
     let styleLabel = 'ეკონომიური';
     let styleBadge = 'badge-ok';
-    let styleFactor = 0.94;
     if (score >= 85) {
       styleLabel = 'ეკონომიური';
       styleBadge = 'badge-ok';
-      styleFactor = 0.94;
     } else if (score >= 65) {
       styleLabel = 'დაბალანსებული';
       styleBadge = 'badge-info';
-      styleFactor = 1.0;
     } else if (score >= 45) {
       styleLabel = 'დინამიკური';
       styleBadge = 'badge-warn';
-      styleFactor = 1.12;
     } else {
       styleLabel = 'ინტენსიური';
       styleBadge = 'badge-red';
-      styleFactor = 1.24;
     }
+    const styleFactor = Number((0.94 + ((100 - score) / 85) * 0.16).toFixed(3));
 
-    // Physics-based ECU fuel estimation synced to Page 1 saved consumption + real idle/stop-go burn!
+    // Physics-based ECU fuel estimation (idle 0-5 km/h separated from moving speed, cold start, elevation, calibration)
     const baseCons = (app && typeof app.getEffectiveBaseConsumption === 'function' && car)
       ? app.getEffectiveBaseConsumption(car).value
       : Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1));
@@ -94,64 +114,120 @@ window.GP_GPS = (function () {
     const isEv = !!eng.isEv;
     const isHybrid = !!(car && (car.engineType === 'hybrid' || car.engineType === 'phev'));
     const isDiesel = !!(car && car.engineType === 'diesel');
+    const isLpg = !!(car && car.engineType === 'lpg');
+    const isTurbo = !!(car && /turbo|ტურბო|\d\.\d\s*t\b/i.test(
+      String(car.engineVol || '') + ' ' + String(car.model || '') + ' ' + String(car.engineType || '')
+    ));
     const engineL = parseEngineLiters(car);
 
-    let estRate = baseCons;
-    let estQty = (km / 100) * baseCons;
+    const idleHours = activeMs > 0 ? (idleMs / 3600000) : (durHours * tFrac * 0.72);
+    const movingHours = Math.max(0.002, durHours - idleHours);
+    const movingSpeed = Math.min(Math.max(maxSpeed || 0, avgSpeedExact, 12), km / movingHours);
+
+    let hardAccelL = hardAccel * (0.016 * (0.75 + engineL * 0.16));
+    if (isTurbo) hardAccelL *= 1.08;
+
+    const isColdStart = tr.coldStart === true;
+    const coldStartL = (isColdStart && !isEv)
+      ? ((Math.min(km, 3.0) / 100) * baseCons * (isHybrid ? 0.16 : (isDiesel ? 0.20 : 0.24)))
+      : 0;
+
+    const altGainM = Math.max(0, Math.round(Number(tr.altGainM || 0)));
+    const altLossM = Math.max(0, Math.round(Number(tr.altLossM || 0)));
+
+    let flatEstQty = (km / 100) * baseCons;
 
     if (km >= 0.15) {
-      const trafficHours = activeMs > 0 ? (trafficMs / 3600000) : (durHours * tFrac);
       if (isEv) {
-        // EVs sip minimal HVAC power at idle (~0.8 kW) and regen in slow city traffic
-        const hvacKwh = trafficHours * 0.85;
+        const hvacKwh = idleHours * 0.85;
         let spdM = 1.0;
-        if (avgSpeedExact > 100) spdM = 1 + Math.min(0.32, (avgSpeedExact - 100) * 0.0075);
-        else if (avgSpeedExact >= 28 && avgSpeedExact <= 65) spdM = 0.92;
+        if (movingSpeed > 100) spdM = 1 + Math.min(0.32, (movingSpeed - 100) * 0.0075);
+        else if (movingSpeed >= 28 && movingSpeed <= 65) spdM = 0.92;
         const driveKwh = (km / 100) * (baseCons * 0.94 * spdM * styleFactor);
-        estQty = Math.max(0.05, hvacKwh + driveKwh);
-        estRate = Math.min(42, Math.max(8, (estQty / km) * 100));
+        flatEstQty = Math.max(0.05, hvacKwh + driveKwh);
       } else if (isHybrid) {
-        // Hybrids turn off ICE at idle (minimal ~0.22 L/h average warmup/AC recharge)
-        const idleL = trafficHours * 0.22;
-        const lowSpdBoost = avgSpeedExact < 18 ? (1 + Math.min(0.24, (18 - avgSpeedExact) * 0.016)) : 1.0;
-        const highSpdBoost = avgSpeedExact > 105 ? (1 + Math.min(0.28, (avgSpeedExact - 105) * 0.0065)) : 1.0;
-        const driveL = (km / 100) * (baseCons * 0.92 * lowSpdBoost * highSpdBoost * styleFactor);
-        estQty = Math.max(0.02, idleL + driveL);
-        estRate = Math.min(18, Math.max(2.8, (estQty / km) * 100));
+        const idleL = idleHours * 0.22;
+        const lowSpdBoost = movingSpeed < 18 ? (1 + Math.min(0.20, (18 - movingSpeed) * 0.014)) : 1.0;
+        const highSpdBoost = movingSpeed > 105 ? (1 + Math.min(0.28, (movingSpeed - 105) * 0.0065)) : 1.0;
+        const driveL = (km / 100) * (baseCons * 0.92 * lowSpdBoost * highSpdBoost * styleFactor) + (hardAccelL * 0.7);
+        flatEstQty = Math.max(0.02, idleL + driveL + coldStartL);
       } else {
-        // ICE / Turbo / Diesel / LPG: real 2-component ECU model (Idle L/h + Moving/Stop-Go burn)
         const baseIdleLph = Math.min(1.55, Math.max(0.75, 0.54 + (engineL * 0.23)));
-        const idleLph = isDiesel ? (baseIdleLph * 0.72) : baseIdleLph;
-        const idleL = trafficHours * idleLph;
+        let idleLph = isDiesel ? (baseIdleLph * 0.72) : baseIdleLph;
+        if (isLpg) idleLph *= 1.18;
+        const idleL = idleHours * idleLph;
 
-        // Moving fuel: unobstructed rolling cruise is ~76% of mixed city baseline
         const movingBaseRate = baseCons * 0.76;
-        // Low average speed (1st-2nd gear stop-and-go) increases per-km burn sharply
         let speedMult = 1.0;
-        if (avgSpeedExact > 0 && avgSpeedExact < 26) {
-          speedMult = 1 + Math.min(0.62, ((26 - avgSpeedExact) / 34));
-        } else if (avgSpeedExact >= 60 && avgSpeedExact <= 95 && tFrac < 0.14) {
-          speedMult = 0.88;
-        } else if (avgSpeedExact > 105) {
-          speedMult = 1 + Math.min(0.32, (avgSpeedExact - 105) * 0.006);
+        if (movingSpeed > 0 && movingSpeed < 28) {
+          speedMult = 1 + Math.min(0.35, (28 - movingSpeed) / 50);
+        } else if (movingSpeed >= 58 && movingSpeed <= 95) {
+          speedMult = 0.86;
+        } else if (movingSpeed > 105) {
+          speedMult = 1 + Math.min(0.32, (movingSpeed - 105) * 0.0065);
+        }
+        if (isTurbo && movingSpeed > 115) {
+          speedMult += Math.min(0.08, (movingSpeed - 115) * 0.0025);
         }
 
-        // Extra acceleration fuel per stop-and-go restart (estimated if older trip lacks stopCount)
         const effStops = stopCount > 0 ? stopCount : Math.round(tFrac * km * 1.4);
-        const stopStartL = effStops * (0.014 * (0.75 + engineL * 0.18));
+        const stopStartL = effStops * (0.011 * (0.75 + engineL * 0.15));
 
-        const driveL = (km / 100) * (movingBaseRate * speedMult * styleFactor) + stopStartL;
-        estQty = Math.max(0.02, idleL + driveL);
-        estRate = Math.min(28.0, Math.max(3.5, (estQty / km) * 100));
+        const driveL = (km / 100) * (movingBaseRate * speedMult * styleFactor) + stopStartL + hardAccelL;
+        flatEstQty = Math.max(0.02, idleL + driveL + coldStartL);
       }
     }
 
+    // Filtered GPS elevation delta applied before calibration & clamping
+    let elevDelta = 0;
+    if (km >= 0.15 && (altGainM > 0 || altLossM > 0)) {
+      if (isEv) {
+        elevDelta = (altGainM / 100) * 0.38 - (altLossM / 100) * 0.22;
+      } else if (isHybrid) {
+        elevDelta = (altGainM / 100) * 0.045 - (altLossM / 100) * 0.030;
+      } else {
+        elevDelta = (altGainM / 100) * (0.045 + engineL * 0.012) - (altLossM / 100) * 0.025;
+      }
+    }
+
+    let rawEstQty = (km >= 0.15) ? Math.max(flatEstQty * 0.60, flatEstQty + elevDelta) : flatEstQty;
+    let rawEstRate = baseCons;
+    if (km >= 0.15) {
+      const rUnclamped = (rawEstQty / km) * 100;
+      if (isEv) rawEstRate = Math.min(45, Math.max(8, rUnclamped));
+      else if (isHybrid) rawEstRate = Math.min(20, Math.max(2.5, rUnclamped));
+      else rawEstRate = Math.min(35, Math.max(2.5, rUnclamped));
+      rawEstQty = (km / 100) * rawEstRate;
+    }
+
+    // Per-vehicle Dashboard Auto-Calibration (applied strictly after raw physics result)
+    const calCount = Math.max(0, Math.round(Number((car && car.fuelCalibrationCount) || 0)));
+    const calVal = (car && car.fuelCalibration !== undefined && car.fuelCalibration !== null && !isNaN(Number(car.fuelCalibration)) && Number(car.fuelCalibration) > 0)
+      ? Number(car.fuelCalibration)
+      : 1.0;
+    const calFactor = Math.min(1.35, Math.max(0.75, calVal));
+
+    let estQty = rawEstQty * calFactor;
+    let estRate = baseCons * calFactor;
+    if (km >= 0.15) {
+      const cUnclamped = (estQty / km) * 100;
+      if (isEv) estRate = Math.min(45, Math.max(8, cUnclamped));
+      else if (isHybrid) estRate = Math.min(20, Math.max(2.5, cUnclamped));
+      else estRate = Math.min(35, Math.max(2.5, cUnclamped));
+      estQty = (km / 100) * estRate;
+    }
+
+    rawEstRate = Number(rawEstRate.toFixed(1));
+    rawEstQty = Number(rawEstQty.toFixed(2));
     estRate = Number(estRate.toFixed(1));
     estQty = Number(estQty.toFixed(2));
     const unitPrice = (window.GP_PRICES && typeof window.GP_PRICES.getReferenceUnitPrice === 'function')
       ? window.GP_PRICES.getReferenceUnitPrice(car)
       : (eng.isEv ? 0.55 : 4.05);
     const estGel = Number((estQty * unitPrice).toFixed(2));
+    const dashRateL100 = (typeof tr.dashRateL100 === 'number' && !isNaN(tr.dashRateL100) && tr.dashRateL100 > 0)
+      ? Number(tr.dashRateL100.toFixed(1))
+      : null;
 
     return {
       hasTelemetry,
@@ -169,6 +245,14 @@ window.GP_GPS = (function () {
       styleLabel,
       styleBadge,
       baseCons,
+      isColdStart,
+      altGainM,
+      altLossM,
+      rawEstRate,
+      rawEstQty,
+      calFactor,
+      calCount,
+      dashRateL100,
       estRate,
       estQty,
       estGel,
@@ -383,19 +467,26 @@ window.GP_GPS = (function () {
         targetCar.odometerExact = Number((baseExact + deltaInUnit).toFixed(3));
         targetCar.odometer = Math.round(targetCar.odometerExact);
 
-        const endDate = tr.endedAt ? new Date(Number(tr.endedAt)) : new Date();
-        const isoDate = endDate.getFullYear() + '-' + String(endDate.getMonth() + 1).padStart(2, '0') + '-' + String(endDate.getDate()).padStart(2, '0');
-        const hhmm = endDate.toTimeString().slice(0, 5);
-
+        const trEndedAt = tr.endedAt ? Number(tr.endedAt) : Date.now();
         const aMs = Number(tr.activeMs || 0);
         const tMs = Number(tr.trafficMs || 0);
+        const trStartedAt = tr.startedAt
+          ? Number(tr.startedAt)
+          : Math.max(0, trEndedAt - (aMs > 0 ? aMs : Math.max(1, Number(tr.durMin || 1)) * 60000));
+        const endDate = new Date(trEndedAt);
+        const isoDate = endDate.getFullYear() + '-' + String(endDate.getMonth() + 1).padStart(2, '0') + '-' + String(endDate.getDate()).padStart(2, '0');
+        const hhmm = endDate.toTimeString().slice(0, 5);
         const tPct = aMs > 0 ? Math.min(100, Math.max(0, Math.round((tMs / aMs) * 100))) : 0;
 
         targetCar.tripLogs = targetCar.tripLogs || [];
+        const isCold = detectColdStart(targetCar, trStartedAt);
         targetCar.tripLogs.unshift({
           id: window.GP_UTILS.makeId('tr_auto'),
           date: isoDate,
           time: hhmm,
+          startedAt: trStartedAt,
+          endedAt: trEndedAt,
+          coldStart: isCold,
           mi: Number(mi.toFixed(2)),
           km: Number(km.toFixed(2)),
           durMin: Math.max(1, Number(tr.durMin || 1)),
@@ -407,6 +498,8 @@ window.GP_GPS = (function () {
           maxSpeedKmh: Math.round(Number(tr.maxSpeedKmh || 0)),
           hardAccelCount: Math.round(Number(tr.hardAccelCount || 0)),
           hardBrakeCount: Math.round(Number(tr.hardBrakeCount || 0)),
+          altGainM: Math.max(0, Math.round(Number(tr.altGainM || 0))),
+          altLossM: Math.max(0, Math.round(Number(tr.altLossM || 0))),
           newOdo: targetCar.odometer,
           auto: true,
           trigger: tr.triggerName || 'Auto'
@@ -709,7 +802,10 @@ window.GP_GPS = (function () {
           prevSpeedKmh: -1,
           prevSpeedAt: 0,
           hardAccelCount: 0,
-          hardBrakeCount: 0
+          hardBrakeCount: 0,
+          altGainM: 0,
+          altLossM: 0,
+          lastRefAltM: null
         };
       }
     }
@@ -756,7 +852,7 @@ window.GP_GPS = (function () {
   function onPosition(pos) {
     const app = window.GP_APP;
     if (!app.state.activeTrip) return;
-    const { latitude, longitude, accuracy, speed } = pos.coords;
+    const { latitude, longitude, accuracy, speed, altitude, altitudeAccuracy } = pos.coords;
     const ts = pos.timestamp || Date.now();
     currentAccuracyM = Math.round(accuracy || 0);
 
@@ -780,12 +876,29 @@ window.GP_GPS = (function () {
     const dtSec = Math.max(0.5, (ts - lastAcceptedPos.ts) / 1000);
     const impliedKmh = (distM / dtSec) * 3.6;
 
+    const tr = app.state.activeTrip;
     const minStep = (typeof speed === 'number' && !isNaN(speed) && speed >= 1.5) ? 10 : 22;
     if (distM >= minStep && impliedKmh <= 240) {
-      app.state.activeTrip.meters += distM;
-      app.state.activeTrip.points = (app.state.activeTrip.points || 0) + 1;
+      tr.meters += distM;
+      tr.points = (tr.points || 0) + 1;
       if (typeof speed !== 'number' || isNaN(speed) || speed < 0) {
         currentSpeedKmh = Math.round(impliedKmh);
+      }
+      // Filtered GPS elevation (uphill/downhill): only after moving & accepted horizontal step
+      if (tr.hasStartedMoving && typeof altitude === 'number' && !isNaN(altitude) &&
+          typeof accuracy === 'number' && !isNaN(accuracy) && accuracy <= 30 &&
+          (altitudeAccuracy === null || altitudeAccuracy === undefined ||
+            (typeof altitudeAccuracy === 'number' && !isNaN(altitudeAccuracy) && altitudeAccuracy <= 25))) {
+        if (typeof tr.lastRefAltM !== 'number' || isNaN(tr.lastRefAltM)) {
+          tr.lastRefAltM = altitude;
+        } else {
+          const dAlt = altitude - tr.lastRefAltM;
+          if (Math.abs(dAlt) >= 7.0 && Math.abs(dAlt) <= Math.max(25.0, distM * 0.28)) {
+            if (dAlt > 0) tr.altGainM = (tr.altGainM || 0) + dAlt;
+            else tr.altLossM = (tr.altLossM || 0) + Math.abs(dAlt);
+            tr.lastRefAltM = altitude;
+          }
+        }
       }
       lastAcceptedPos = { lat: latitude, lon: longitude, ts };
     } else if (distM < minStep && (typeof speed !== 'number' || isNaN(speed) || speed < 1.0)) {
@@ -793,7 +906,6 @@ window.GP_GPS = (function () {
     }
 
     // Track traffic (0-7 km/h) & stop-and-go cycles only after the vehicle actually starts moving
-    const tr = app.state.activeTrip;
     tr.lastLocationAt = ts;
     if (!tr.hasStartedMoving && (currentSpeedKmh >= 8 || tr.meters >= 40)) {
       tr.hasStartedMoving = true;
@@ -903,10 +1015,16 @@ window.GP_GPS = (function () {
       targetCar.odometer = Math.round(targetCar.odometerExact);
 
       targetCar.tripLogs = targetCar.tripLogs || [];
+      const trEndedAt = Date.now();
+      const trStartedAt = Number(trip.startedAt || (trEndedAt - effectiveMs));
+      const isCold = detectColdStart(targetCar, trStartedAt);
       targetCar.tripLogs.unshift({
         id: window.GP_UTILS.makeId('tr'),
         date: window.GP_UTILS.todayIso(),
-        time: new Date().toTimeString().slice(0, 5),
+        time: new Date(trEndedAt).toTimeString().slice(0, 5),
+        startedAt: trStartedAt,
+        endedAt: trEndedAt,
+        coldStart: isCold,
         mi: Number(mi.toFixed(2)),
         km: Number(km.toFixed(2)),
         durMin: durMin,
@@ -918,6 +1036,8 @@ window.GP_GPS = (function () {
         maxSpeedKmh: Math.round(Number(trip.maxSpeedKmh || 0)),
         hardAccelCount: Math.round(Number(trip.hardAccelCount || 0)),
         hardBrakeCount: Math.round(Number(trip.hardBrakeCount || 0)),
+        altGainM: Math.max(0, Math.round(Number(trip.altGainM || 0))),
+        altLossM: Math.max(0, Math.round(Number(trip.altLossM || 0))),
         newOdo: targetCar.odometer
       });
       if (targetCar.tripLogs.length > 60) targetCar.tripLogs = targetCar.tripLogs.slice(0, 60);
@@ -961,6 +1081,151 @@ window.GP_GPS = (function () {
     car.tripLogs = (car.tripLogs || []).filter(x => x.id !== id);
     app.persist();
     renderUi();
+  }
+
+  /* ==================== PER-VEHICLE DASHBOARD AUTO-CALIBRATION ==================== */
+  function setCalInputMode(mode) {
+    const inp = document.getElementById('calDashInput');
+    const prevMode = calInputMode;
+    calInputMode = mode;
+
+    const btnMpg = document.getElementById('calModeMpg');
+    const btnL100 = document.getElementById('calModeL100');
+    if (btnMpg) btnMpg.className = 'btn btn-sm ' + (mode === 'mpg' ? 'btn-cyan' : 'btn-ghost');
+    if (btnL100) btnL100.className = 'btn btn-sm ' + (mode === 'l100' ? 'btn-cyan' : 'btn-ghost');
+
+    if (inp) {
+      inp.placeholder = mode === 'mpg' ? 'მაგ: 26.5 MPG' : (mode === 'kwh100' ? 'მაგ: 16.5 კვტ/100' : 'მაგ: 9.2 ლ/100');
+      const curVal = parseFloat(String(inp.value || '').replace(',', '.'));
+      if (!isNaN(curVal) && curVal > 0 && prevMode !== mode && ((prevMode === 'mpg' && mode === 'l100') || (prevMode === 'l100' && mode === 'mpg'))) {
+        inp.value = (MPG_FACTOR / curVal).toFixed(1);
+      }
+    }
+  }
+
+  function openCalibrationModal(tripId) {
+    const U = window.GP_UTILS;
+    const IC = window.GP_ICONS;
+    const app = window.GP_APP;
+    const car = app.getActiveVehicle();
+    if (!car) return;
+    const tr = (car.tripLogs || []).find(x => x.id === tripId);
+    if (!tr) return;
+
+    const an = computeTripAnalytics(tr, car);
+    calInputMode = an.isEv ? 'kwh100' : (car.unit === 'mi' ? 'mpg' : 'l100');
+
+    const estMpgStr = (!an.isEv && car.unit === 'mi' && an.estRate > 0)
+      ? (' (' + (MPG_FACTOR / an.estRate).toFixed(1) + ' MPG)')
+      : '';
+    const estLabel = '≈ ' + an.estRate.toFixed(1) + ' ' + (an.isEv ? 'კვტ/100კმ' : 'ლ/100კმ') + estMpgStr;
+
+    let prefillVal = '';
+    if (an.dashRateL100 && an.dashRateL100 > 0) {
+      prefillVal = (calInputMode === 'mpg')
+        ? (MPG_FACTOR / an.dashRateL100).toFixed(1)
+        : an.dashRateL100.toFixed(1);
+    }
+
+    const calStatusHtml = an.calCount > 0
+      ? `<div style="font-size:11px;color:var(--muted);margin-bottom:10px;">მიმდინარე კალიბრაცია: <strong style="color:var(--accent-text);">×${an.calFactor.toFixed(2)}</strong> (${an.calCount} თრიპიდან)</div>`
+      : '';
+
+    const unitToggleHtml = an.isEv
+      ? `<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">ერთეული: <strong style="color:var(--text-soft);">კვტ/100კმ</strong></div>`
+      : `<div class="row" style="gap:6px;margin-bottom:8px;">
+          <button type="button" id="calModeMpg" class="btn btn-sm ${calInputMode === 'mpg' ? 'btn-cyan' : 'btn-ghost'}" style="flex:1;" onclick="window.GP_GPS.setCalInputMode('mpg')">MPG</button>
+          <button type="button" id="calModeL100" class="btn btn-sm ${calInputMode === 'l100' ? 'btn-cyan' : 'btn-ghost'}" style="flex:1;" onclick="window.GP_GPS.setCalInputMode('l100')">ლ/100</button>
+        </div>`;
+
+    const placeholder = calInputMode === 'mpg' ? 'მაგ: 26.5 MPG' : (calInputMode === 'kwh100' ? 'მაგ: 16.5 კვტ/100' : 'მაგ: 9.2 ლ/100');
+
+    U.openModal(`
+      <div class="modal-head">
+        <h3 class="modal-title">${IC.gauge(17)} დეშბორდით დაკალიბრება</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
+      </div>
+      <p class="modal-sub">შეიყვანე რა წვა აჩვენა მანქანის დეშბორდმა ამ თრიპზე — Garage PRO ავტომატურად მოერგება შენს მანქანას.</p>
+      <div class="info-strip" style="margin-bottom:10px;padding:8px 10px;">
+        <strong>Garage PRO-ს შეფასება:</strong> ${U.esc(estLabel)}
+      </div>
+      ${calStatusHtml}
+      ${unitToggleHtml}
+      <div class="field" style="margin-bottom:10px;">
+        <label class="field-label" for="calDashInput">დეშბორდის მაჩვენებელი</label>
+        <input id="calDashInput" class="input" type="number" step="0.1" inputmode="decimal" value="${U.esc(prefillVal)}" placeholder="${U.esc(placeholder)}" />
+      </div>
+      <div class="modal-actions" style="gap:8px;">
+        ${an.calCount > 0 ? `<button type="button" class="btn btn-ghost" onclick="window.GP_GPS.resetFuelCalibration()">განულება (1.00)</button>` : ''}
+        <button type="button" class="btn btn-cyan" style="flex:1;" onclick="window.GP_GPS.applyTripCalibration('${U.esc(tr.id)}')">შენახვა</button>
+      </div>
+    `);
+  }
+
+  function applyTripCalibration(tripId) {
+    const U = window.GP_UTILS;
+    const app = window.GP_APP;
+    const car = app.getActiveVehicle();
+    if (!car) return;
+    const tr = (car.tripLogs || []).find(x => x.id === tripId);
+    if (!tr) return;
+
+    const inp = document.getElementById('calDashInput');
+    const rawStr = inp ? String(inp.value || '').trim().replace(',', '.') : '';
+    const val = parseFloat(rawStr);
+    if (isNaN(val) || val <= 0) {
+      U.showToast('შეიყვანე სწორი რიცხვი');
+      return;
+    }
+
+    const an = computeTripAnalytics(tr, car);
+    let actualL100 = val;
+    if (!an.isEv && calInputMode === 'mpg') {
+      actualL100 = MPG_FACTOR / val;
+    }
+
+    const minBound = an.isEv ? 8 : 2.5;
+    const maxBound = an.isEv ? 45 : 35;
+    if (actualL100 < minBound || actualL100 > maxBound) {
+      U.showToast(an.isEv ? 'შეიყვანე რეალური წვა (8–45 კვტ/100)' : 'შეიყვანე რეალური წვა (2.5–35 ლ/100)');
+      return;
+    }
+
+    const baseRaw = Math.max(0.1, Number(an.rawEstRate || an.baseCons || 8));
+    const tripRatio = Math.min(1.40, Math.max(0.70, actualL100 / baseRaw));
+    const prevCount = Math.max(0, Math.round(Number(car.fuelCalibrationCount || 0)));
+    const prevCal = (car.fuelCalibration !== undefined && car.fuelCalibration !== null && !isNaN(Number(car.fuelCalibration)) && Number(car.fuelCalibration) > 0)
+      ? Math.min(1.35, Math.max(0.75, Number(car.fuelCalibration)))
+      : 1.0;
+
+    const nextCal = prevCount === 0
+      ? (0.5 * 1.0 + 0.5 * tripRatio)
+      : (0.7 * prevCal + 0.3 * tripRatio);
+
+    car.fuelCalibration = Number(Math.min(1.35, Math.max(0.75, nextCal)).toFixed(4));
+    car.fuelCalibrationCount = prevCount + 1;
+    tr.dashRateL100 = Number(actualL100.toFixed(1));
+
+    app.persist();
+    U.closeModal();
+    if (typeof app.renderAll === 'function') app.renderAll();
+    else renderUi();
+    U.showToast('დაკალიბრდა • კოეფიციენტი ×' + car.fuelCalibration.toFixed(2));
+  }
+
+  function resetFuelCalibration() {
+    const U = window.GP_UTILS;
+    const app = window.GP_APP;
+    const car = app.getActiveVehicle();
+    if (!car) return;
+
+    car.fuelCalibration = 1.0;
+    car.fuelCalibrationCount = 0;
+    app.persist();
+    U.closeModal();
+    if (typeof app.renderAll === 'function') app.renderAll();
+    else renderUi();
+    U.showToast('კალიბრაცია განულდა (1.00)');
   }
 
   function renderAutoPanel(car) {
@@ -1227,8 +1492,19 @@ window.GP_GPS = (function () {
                   </div>
                 </div>
 
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:7px 9px;border-radius:9px;background:var(--bg-input);border:1px solid var(--border);font-size:11px;">
+                  <span style="color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                    ${an.dashRateL100
+                      ? ('დეშბორდი: <strong style="color:var(--text-soft);">' + (!an.isEv && car.unit === 'mi' ? ((MPG_FACTOR / an.dashRateL100).toFixed(1) + ' MPG') : (an.dashRateL100.toFixed(1) + ' ' + an.rateUnit)) + '</strong>' + (an.calCount > 0 ? (' • ×' + an.calFactor.toFixed(2)) : ''))
+                      : (an.calCount > 0
+                        ? ('კალიბრაცია: <strong style="color:var(--accent-text);">×' + an.calFactor.toFixed(2) + '</strong> (' + an.calCount + ')')
+                        : 'შეადარე დეშბორდის წვას')}
+                  </span>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 9px;font-size:11px;white-space:nowrap;flex-shrink:0;" onclick="window.GP_GPS.openCalibrationModal('${U.esc(tr.id)}')">${an.dashRateL100 ? 'შეცვლა' : 'დეშბორდით დაკალიბრება'}</button>
+                </div>
+
                 <div class="trip-style-row">
-                  <span style="font-size:11px; color:var(--muted);">მაქს: <strong style="color:var(--text-soft);">${an.maxSpeed > 0 ? an.maxSpeed + ' კმ/სთ' : '—'}</strong> • მკვ. აჩქ/მუხრ: <strong style="color:var(--text-soft);">${an.hardAccel}/${an.hardBrake}</strong> • ოდო: <strong style="color:var(--text-soft);">${U.fmtInt(tr.newOdo)}</strong></span>
+                  <span style="font-size:11px; color:var(--muted);">მაქს: <strong style="color:var(--text-soft);">${an.maxSpeed > 0 ? an.maxSpeed + ' კმ/სთ' : '—'}</strong> • მკვ. აჩქ/მუხრ: <strong style="color:var(--text-soft);">${an.hardAccel}/${an.hardBrake}</strong> • ოდო: <strong style="color:var(--text-soft);">${U.fmtInt(tr.newOdo)}</strong>${an.isColdStart ? ' • ცივი სტარტი' : ''}${(an.altGainM >= 10 || an.altLossM >= 10) ? (' • ↗ +' + an.altGainM + 'მ ↘ -' + an.altLossM + 'მ') : ''}</span>
                   <button type="button" class="btn btn-danger btn-sm" style="padding:4px 8px;" onclick="window.GP_GPS.deleteTripLog('${U.esc(tr.id)}')" aria-label="წაშლა">${IC.trash(12)}</button>
                 </div>
               </div>
@@ -1248,6 +1524,10 @@ window.GP_GPS = (function () {
     deleteTripLog,
     toggleTripDetail,
     computeTripAnalytics,
+    openCalibrationModal,
+    applyTripCalibration,
+    resetFuelCalibration,
+    setCalInputMode,
     syncNativeTrips,
     pushNativeAutoConfig,
     getNativeCarConnection,
