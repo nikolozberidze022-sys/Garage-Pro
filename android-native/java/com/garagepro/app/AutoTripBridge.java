@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -24,8 +25,11 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -35,7 +39,22 @@ public class AutoTripBridge {
     public static final String KEY_CONFIG = "auto_config_json";
     public static final String KEY_PENDING_TRIPS = "pending_trips_json";
     public static final String KEY_LIVE_TRIP = "live_trip_json";
+    public static final String KEY_LAST_ERROR = "auto_last_error";
+    public static final String KEY_LAST_AUTO_EVENT = "lastAutoEvent";
     private static final int REQ_PERMS = 4041;
+
+    public static void recordAutoEvent(Context context, String message) {
+        if (context == null || message == null) return;
+        try {
+            String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+            String entry = ts + " | " + message;
+            if (entry.length() > 260) {
+                entry = entry.substring(0, 260);
+            }
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit().putString(KEY_LAST_AUTO_EVENT, entry).apply();
+        } catch (Throwable ignored) {}
+    }
 
     private final Activity activity;
     private final WebView webView;
@@ -131,6 +150,85 @@ public class AutoTripBridge {
     }
 
     @JavascriptInterface
+    public String getAutoTripHealth() {
+        try {
+            boolean fineLoc = ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            boolean bgLoc = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                ? fineLoc
+                : ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            boolean btConnect = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || ContextCompat.checkSelfPermission(activity, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+            boolean notifs = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+
+            boolean batteryUnrestricted = true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PowerManager pm = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    batteryUnrestricted = pm.isIgnoringBatteryOptimizations(activity.getPackageName());
+                }
+            }
+
+            SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String lastError = prefs.getString(KEY_LAST_ERROR, "");
+            String lastEvent = prefs.getString(KEY_LAST_AUTO_EVENT, "");
+
+            JSONObject obj = new JSONObject();
+            obj.put("available", true);
+            obj.put("fineLocation", fineLoc);
+            obj.put("backgroundLocation", bgLoc);
+            obj.put("bluetoothConnect", btConnect);
+            obj.put("notifications", notifs);
+            obj.put("batteryUnrestricted", batteryUnrestricted);
+            obj.put("lastError", lastError != null ? lastError : "");
+            obj.put("lastAutoEvent", lastEvent != null ? lastEvent : "");
+            return obj.toString();
+        } catch (Throwable e) {
+            return "{\"available\":true,\"fineLocation\":false,\"backgroundLocation\":false,\"bluetoothConnect\":true,\"notifications\":true,\"batteryUnrestricted\":false,\"lastError\":\"\",\"lastAutoEvent\":\"\"}";
+        }
+    }
+
+    @JavascriptInterface
+    public String getLastAutoDebug() {
+        try {
+            SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String ev = prefs.getString(KEY_LAST_AUTO_EVENT, "");
+            return ev != null ? ev : "";
+        } catch (Throwable e) {
+            return "debug_read_error: " + e.getClass().getSimpleName();
+        }
+    }
+
+    @JavascriptInterface
+    public void requestIgnoreBatteryOptimizations() {
+        activity.runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+            try {
+                PowerManager pm = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
+                if (pm != null && pm.isIgnoringBatteryOptimizations(activity.getPackageName())) {
+                    return;
+                }
+                Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                intent.setData(Uri.parse("package:" + activity.getPackageName()));
+                activity.startActivity(intent);
+            } catch (Throwable e) {
+                try {
+                    Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                    activity.startActivity(fallback);
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void clearAutoTripError() {
+        try {
+            SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit().putString(KEY_LAST_ERROR, "").apply();
+        } catch (Throwable ignored) {}
+    }
+
+    @JavascriptInterface
     public String getAutoTripConfig() {
         SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         return prefs.getString(KEY_CONFIG, "{}");
@@ -154,19 +252,34 @@ public class AutoTripBridge {
 
     @JavascriptInterface
     public void startManualBackgroundTrip(String vehicleId, String carName) {
-        Intent i = new Intent(activity, AutoTripService.class);
-        i.setAction(AutoTripService.ACTION_START);
-        i.putExtra(AutoTripService.EXTRA_VEHICLE_ID, vehicleId != null ? vehicleId : "");
-        i.putExtra(AutoTripService.EXTRA_CAR_NAME, carName != null ? carName : "Garage PRO");
-        i.putExtra(AutoTripService.EXTRA_TRIGGER_NAME, "ხელით");
-        ContextCompat.startForegroundService(activity, i);
+        try {
+            Intent i = new Intent(activity, AutoTripService.class);
+            i.setAction(AutoTripService.ACTION_START);
+            i.putExtra(AutoTripService.EXTRA_VEHICLE_ID, vehicleId != null ? vehicleId : "");
+            i.putExtra(AutoTripService.EXTRA_CAR_NAME, carName != null ? carName : "Garage PRO");
+            i.putExtra(AutoTripService.EXTRA_TRIGGER_NAME, "ხელით");
+            i.putExtra(AutoTripService.EXTRA_TRIGGER_TYPE, "manual");
+            ContextCompat.startForegroundService(activity, i);
+            recordAutoEvent(activity, "MANUAL_START: " + (carName != null ? carName : "Garage PRO"));
+        } catch (Throwable e) {
+            recordAutoEvent(activity, "MANUAL_START_ERR: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            try {
+                SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit().putString(KEY_LAST_ERROR, "ფონური GPS ვერ გაეშვა — შეამოწმე ლოკაციის და ბატარეის ნებართვები.").apply();
+            } catch (Throwable ignored) {}
+        }
     }
 
     @JavascriptInterface
     public void stopBackgroundTrip(boolean saveTrip) {
-        Intent i = new Intent(activity, AutoTripService.class);
-        i.setAction(saveTrip ? AutoTripService.ACTION_STOP_SAVE : AutoTripService.ACTION_STOP_CANCEL);
-        activity.startService(i);
+        try {
+            Intent i = new Intent(activity, AutoTripService.class);
+            i.setAction(saveTrip ? AutoTripService.ACTION_STOP_SAVE : AutoTripService.ACTION_STOP_CANCEL);
+            activity.startService(i);
+            recordAutoEvent(activity, saveTrip ? "MANUAL_STOP_SAVE" : "MANUAL_STOP_CANCEL");
+        } catch (Throwable e) {
+            recordAutoEvent(activity, "MANUAL_STOP_ERR: " + e.getClass().getSimpleName());
+        }
     }
 
     @JavascriptInterface

@@ -224,6 +224,11 @@ window.GP_GPS = (function () {
     if (document.visibilityState === 'visible') {
       if (gpsWatchId !== null) requestWakeLock();
       syncNativeTrips();
+      if (document.getElementById('autoGpsHealthBox')) {
+        openAutoGpsModal();
+      } else {
+        renderUi();
+      }
     }
   });
 
@@ -288,6 +293,64 @@ window.GP_GPS = (function () {
     } catch (e) {
       return fallback;
     }
+  }
+
+  /* Safe native auto-trip health diagnostics — returns null on Web/PWA/iOS or older APK */
+  function getNativeAutoTripHealth() {
+    if (!hasNativeBridge() || typeof window.GarageProNative.getAutoTripHealth !== 'function') {
+      return null;
+    }
+    try {
+      const raw = window.GarageProNative.getAutoTripHealth();
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      return {
+        available: !!parsed.available,
+        fineLocation: !!parsed.fineLocation,
+        backgroundLocation: !!parsed.backgroundLocation,
+        bluetoothConnect: !!parsed.bluetoothConnect,
+        notifications: !!parsed.notifications,
+        batteryUnrestricted: !!parsed.batteryUnrestricted,
+        lastError: String(parsed.lastError || ''),
+        lastAutoEvent: String(parsed.lastAutoEvent || '')
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function getNativeAutoDebug() {
+    if (!hasNativeBridge() || typeof window.GarageProNative.getLastAutoDebug !== 'function') {
+      return '';
+    }
+    try {
+      return String(window.GarageProNative.getLastAutoDebug() || '');
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function requestNativePermissions() {
+    if (!hasNativeBridge() || typeof window.GarageProNative.requestAutoTripPermissions !== 'function') return;
+    try {
+      window.GarageProNative.requestAutoTripPermissions();
+    } catch (e) {}
+  }
+
+  function requestBatteryExemption() {
+    if (!hasNativeBridge() || typeof window.GarageProNative.requestIgnoreBatteryOptimizations !== 'function') return;
+    try {
+      window.GarageProNative.requestIgnoreBatteryOptimizations();
+    } catch (e) {}
+  }
+
+  function dismissNativeError(reopenModal) {
+    if (hasNativeBridge() && typeof window.GarageProNative.clearAutoTripError === 'function') {
+      try { window.GarageProNative.clearAutoTripError(); } catch (e) {}
+    }
+    renderUi();
+    if (reopenModal) openAutoGpsModal();
   }
 
   function syncNativeTrips() {
@@ -408,9 +471,59 @@ window.GP_GPS = (function () {
 
     if (hasNativeBridge()) {
       const carConn = getNativeCarConnection();
+      const health = getNativeAutoTripHealth();
       const statusHtml = carConn.connected
         ? `<div class="info-strip" style="margin-bottom:10px;padding:8px 10px;"><strong>დაკავშირებულია:</strong> ${U.esc(carConn.label || 'Android Auto')}</div>`
         : `<div style="font-size:11px;color:var(--muted);background:var(--bg-input);border-radius:10px;padding:7px 10px;margin-bottom:10px;">სტატუსი: მზადაა • ამოიცნობს კაბელიან და უსადენო (SmartBox) Android Auto-ს და Bluetooth-ს</div>`;
+
+      const errorHtml = (health && health.lastError)
+        ? `<div style="margin-bottom:10px;padding:9px 10px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.34);font-size:11.5px;color:var(--amber-text);display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+            <span class="row" style="gap:7px;align-items:flex-start;line-height:1.4;">${IC.alert(15)}<span>${U.esc(health.lastError)}</span></span>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;flex-shrink:0;" onclick="window.GP_GPS.dismissNativeError(true)" aria-label="გასუფთავება">${IC.x(12)}</button>
+          </div>`
+        : '';
+
+      const bgLocOk = !!(health && health.fineLocation && health.backgroundLocation);
+      const batOk = !!(health && health.batteryUnrestricted);
+      const auxMissing = !!(health && (!health.bluetoothConnect || !health.notifications));
+      const lastDebug = getNativeAutoDebug() || (health && health.lastAutoEvent) || '';
+      const healthHtml = (autoCfg.enabled && health)
+        ? `<div id="autoGpsHealthBox" style="margin-top:8px;padding:9px 10px;border-radius:11px;background:var(--bg-input);border:1px solid var(--border);">
+            <div class="row" style="gap:6px;font-size:11px;font-weight:700;color:var(--text-soft);margin-bottom:7px;">${IC.shield(13)}<span>ფონური საიმედოობა (Android)</span></div>
+            <div class="row-between" style="gap:8px;margin-bottom:6px;">
+              <div style="min-width:0;">
+                <div style="font-size:11.5px;font-weight:600;">ფონური ლოკაცია</div>
+                <div style="font-size:10px;color:var(--muted);">„Allow all the time“ — ეკრანჩამქრალზე ათვლა</div>
+              </div>
+              ${bgLocOk
+                ? `<span class="badge badge-ok" style="font-size:10px;">${IC.check(11)} მზადაა</span>`
+                : `<button type="button" class="btn btn-cyan btn-sm" style="padding:4px 9px;font-size:11px;" onclick="window.GP_GPS.requestNativePermissions()">ჩართვა</button>`}
+            </div>
+            <div class="row-between" style="gap:8px;${auxMissing ? 'margin-bottom:6px;' : ''}">
+              <div style="min-width:0;">
+                <div style="font-size:11.5px;font-weight:600;">ბატარეის შეზღუდვა (Doze)</div>
+                <div style="font-size:10px;color:var(--muted);">Android-მა რომ არ გააჩეროს სერვისი</div>
+              </div>
+              ${batOk
+                ? `<span class="badge badge-ok" style="font-size:10px;">${IC.check(11)} შეუზღუდავი</span>`
+                : `<button type="button" class="btn btn-cyan btn-sm" style="padding:4px 9px;font-size:11px;" onclick="window.GP_GPS.requestBatteryExemption()">მოხსნა</button>`}
+            </div>
+            ${auxMissing ? `
+              <div class="row-between" style="gap:8px;">
+                <div style="min-width:0;">
+                  <div style="font-size:11.5px;font-weight:600;">Bluetooth / შეტყობინებები</div>
+                  <div style="font-size:10px;color:var(--muted);">საჭიროა ავტო-სტარტის დასტურისთვის</div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 9px;font-size:11px;" onclick="window.GP_GPS.requestNativePermissions()">დაშვება</button>
+              </div>
+            ` : ''}
+            ${lastDebug ? `
+              <div style="margin-top:7px;padding-top:7px;border-top:1px solid var(--border);font-size:10px;color:var(--muted);font-family:monospace;word-break:break-word;">
+                <strong style="color:var(--text-soft);font-family:inherit;">ბოლო მოვლენა:</strong> ${U.esc(lastDebug)}
+              </div>
+            ` : ''}
+          </div>`
+        : '';
 
       U.openModal(`
         <div class="modal-head">
@@ -418,6 +531,7 @@ window.GP_GPS = (function () {
           <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
         </div>
         <p class="modal-sub">მანქანასთან დაკავშირებისას აპი ფონურად დაიწყებს ათვლას და დასრულებისას ოდომეტრს ავტომატურად განაახლებს.</p>
+        ${errorHtml}
         ${statusHtml}
         <div class="toggle-row">
           <div style="min-width:0;">
@@ -438,6 +552,7 @@ window.GP_GPS = (function () {
             <span class="row" style="gap:7px;">${IC.bluetooth(15)} <span>${car.btName ? ('მიბმული: ' + U.esc(car.btName)) : 'მანქანის Bluetooth-ის არჩევა'}</span></span>
             <span style="color:var(--accent-text);">${car.btName ? 'შეცვლა' : 'არჩევა'}</span>
           </button>
+          ${healthHtml}
         ` : ''}
         <div class="modal-actions">
           <button type="button" class="btn btn-cyan" onclick="window.GP_UTILS.closeModal()">მზადაა</button>
@@ -944,12 +1059,16 @@ window.GP_GPS = (function () {
 
     const autoOn = hasNativeBridge() && app.state.autoGps && app.state.autoGps.enabled;
     const carConn = getNativeCarConnection();
+    const nativeHealth = autoOn ? getNativeAutoTripHealth() : null;
 
     if (autoChip) {
       if (carConn.connected) {
         const aaLbl = carConn.transport === 'wired' ? 'AA კაბელი' : 'AA უსადენო';
         autoChip.className = 'gps-auto-chip on';
         autoChip.innerHTML = `<span class="gps-auto-dot"></span><span>${aaLbl}</span>${IC.settings(11)}`;
+      } else if (autoOn && nativeHealth && nativeHealth.lastError) {
+        autoChip.className = 'gps-auto-chip';
+        autoChip.innerHTML = `<span style="color:var(--amber-text);display:inline-flex;">${IC.alert(12)}</span><span style="color:var(--amber-text);">შეამოწმე AUTO</span>${IC.settings(11)}`;
       } else if (autoOn) {
         const btLbl = car.btName ? (car.btName.length > 11 ? car.btName.slice(0, 10) + '…' : car.btName) : 'AUTO';
         autoChip.className = 'gps-auto-chip on';
@@ -1132,6 +1251,11 @@ window.GP_GPS = (function () {
     syncNativeTrips,
     pushNativeAutoConfig,
     getNativeCarConnection,
+    getNativeAutoTripHealth,
+    getNativeAutoDebug,
+    requestNativePermissions,
+    requestBatteryExemption,
+    dismissNativeError,
     toggleAutoGpsEnabled,
     toggleAndroidAutoTrigger,
     openAutoGpsModal,
