@@ -249,7 +249,7 @@ public class AutoTripService extends Service implements LocationListener {
         float distM = lastAccepted.distanceTo(loc);
         double dtSec = Math.max(0.5, (loc.getTime() - lastAccepted.getTime()) / 1000.0);
         double impliedKmh = (distM / dtSec) * 3.6;
-        float minStep = (loc.hasSpeed() && loc.getSpeed() < 1.0f) ? 25f : 15f;
+        float minStep = (loc.hasSpeed() && loc.getSpeed() >= 1.5f) ? 10f : 22f;
 
         if (distM >= minStep && impliedKmh <= 240.0) {
             totalMeters += distM;

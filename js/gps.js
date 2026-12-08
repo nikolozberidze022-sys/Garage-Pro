@@ -665,7 +665,7 @@ window.GP_GPS = (function () {
     const dtSec = Math.max(0.5, (ts - lastAcceptedPos.ts) / 1000);
     const impliedKmh = (distM / dtSec) * 3.6;
 
-    const minStep = (typeof speed === 'number' && speed !== null && speed < 1.0) ? 25 : 15;
+    const minStep = (typeof speed === 'number' && !isNaN(speed) && speed >= 1.5) ? 10 : 22;
     if (distM >= minStep && impliedKmh <= 240) {
       app.state.activeTrip.meters += distM;
       app.state.activeTrip.points = (app.state.activeTrip.points || 0) + 1;
