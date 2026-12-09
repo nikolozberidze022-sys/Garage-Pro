@@ -1,31 +1,33 @@
 /* ==========================================================================
-   Garage PRO — Top 7 Georgian Fuel Stations Calculator & Daily Sync (v1.0.4)
-   Real per-station Self-Service tariffs + Individual Per-Station Loyalty Cards
-   Zero system emojis • 100% offline cache fallback
+   Garage PRO — Top 7 Georgian Fuel Stations, Cheapest Hero & Nearest Finder
+   Real per-station Self-Service tariffs + Personal Loyalty Cards + Offline
+   614-Station Georgia Geolocation Finder (Google Maps / Waze navigation)
+   Zero system emojis • 100% offline cache fallback • Formal KA/EN copy
    ========================================================================== */
 
 window.GP_PRICES = (function () {
   const CACHE_KEY = 'garage_pro_prices_cache_v3';
+  const STATIONS_CACHE_KEY = 'garage_pro_stations_cache_v1';
 
   const FUEL_GRADES = {
-    reg: { label: 'რეგულარი 92', short: '92' },
-    prem: { label: 'პრემიუმი 95', short: '95' },
-    sup: { label: 'სუპერი 98', short: '98' },
-    diesel: { label: 'ევრო დიზელი', short: 'დიზელი' },
-    lpg: { label: 'გაზი (LPG)', short: 'LPG' }
+    reg: { label: 'რეგულარი 92', labelEn: 'Regular 92', short: '92' },
+    prem: { label: 'პრემიუმი 95', labelEn: 'Premium 95', short: '95' },
+    sup: { label: 'სუპერი 98', labelEn: 'Super 98', short: '98' },
+    diesel: { label: 'ევრო დიზელი', labelEn: 'Euro Diesel', short: 'დიზელი' },
+    lpg: { label: 'გაზი (LPG)', labelEn: 'LPG Gas', short: 'LPG' }
   };
 
   const EV_CHARGERS = [
-    { id: 'home', name: 'სახლის დენი (ღამე)', color: '#39a57a', price: 0.26 },
-    { id: 'ac_pub', name: 'ქალაქის AC დამტენი', color: '#4c8df6', price: 0.55 },
-    { id: 'espace', name: 'E-Space (სწრაფი DC)', color: '#d49642', price: 0.85 },
-    { id: 'fast_dc', name: 'ტრასის Ultra-Fast DC', color: '#dc5252', price: 1.05 }
+    { id: 'home', name: 'სახლის დამტენი (ღამე)', nameEn: 'Home Charger (Night)', color: '#39a57a', price: 0.26 },
+    { id: 'ac_pub', name: 'ქალაქის AC დამტენი', nameEn: 'City AC Charger', color: '#4c8df6', price: 0.55 },
+    { id: 'espace', name: 'E-Space (სწრაფი DC)', nameEn: 'E-Space (Fast DC)', color: '#d49642', price: 0.85 },
+    { id: 'fast_dc', name: 'მაგისტრალის Ultra-Fast DC', nameEn: 'Highway Ultra-Fast DC', color: '#dc5252', price: 1.05 }
   ];
 
-  // Offline bundled snapshot (synced with data/prices.json — includes real selfPrices!)
+  // Offline bundled snapshot (synced with data/prices.json — includes real selfPrices)
   const FALLBACK_DATA = {
     updatedAt: '2026-12-06',
-    source: 'ოფიციალური ლაივ ტარიფები (სტანდარტული + თვითმომსახურება)',
+    source: 'ოფიციალური მიმდინარე ტარიფები (სტანდარტული + თვითმომსახურება)',
     stations: [
       { id: 'connect', name: 'Connect', color: '#a855f7', prices: { reg: 3.70, prem: 3.90, sup: 4.10, diesel: 4.55, lpg: 1.85 }, selfPrices: { reg: 3.50, prem: 3.70, sup: 4.00, diesel: 4.40 } },
       { id: 'portal', name: 'Portal', color: '#38bdf8', prices: { reg: 3.74, prem: 3.94, sup: 4.04, diesel: 4.64, lpg: 1.85 }, selfPrices: { reg: 3.44, prem: 3.64, sup: 3.74, diesel: 4.34 } },
@@ -38,8 +40,14 @@ window.GP_PRICES = (function () {
   };
 
   let priceData = loadCachedPrices();
+  let stationsDb = loadCachedStationsDb();
+  let stationsDbPromise = null;
   let customConsOverride = null;
   let syncing = false;
+
+  function isEn() {
+    return !!(window.GP_I18N && window.GP_I18N.isEn());
+  }
 
   function mergeWithFallback(incoming) {
     if (!incoming || !Array.isArray(incoming.stations)) return JSON.parse(JSON.stringify(FALLBACK_DATA));
@@ -76,6 +84,41 @@ window.GP_PRICES = (function () {
     } catch (e) {}
   }
 
+  function loadCachedStationsDb() {
+    try {
+      const raw = localStorage.getItem(STATIONS_CACHE_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && Array.isArray(p.stations) && p.stations.length > 0) return p;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  async function loadStationsDb() {
+    if (stationsDb && Array.isArray(stationsDb.stations) && stationsDb.stations.length > 0) {
+      return stationsDb;
+    }
+    if (stationsDbPromise) return stationsDbPromise;
+    stationsDbPromise = (async () => {
+      try {
+        const res = await fetch('./data/stations.json');
+        if (res.ok) {
+          const json = await res.json();
+          if (json && Array.isArray(json.stations) && json.stations.length > 0) {
+            stationsDb = json;
+            try { localStorage.setItem(STATIONS_CACHE_KEY, JSON.stringify(json)); } catch (e) {}
+            return stationsDb;
+          }
+        }
+      } catch (e) {}
+      return stationsDb || { stations: [] };
+    })();
+    const result = await stationsDbPromise;
+    stationsDbPromise = null;
+    return result;
+  }
+
   function getPriceData() {
     return priceData;
   }
@@ -95,7 +138,7 @@ window.GP_PRICES = (function () {
     const IC = window.GP_ICONS;
     const btn = document.getElementById('syncPricesBtn');
     if (btn && manualClick) {
-      btn.innerHTML = 'იტვირთება...';
+      btn.innerHTML = isEn() ? 'Loading...' : 'იტვირთება...';
       btn.disabled = true;
     }
 
@@ -118,21 +161,26 @@ window.GP_PRICES = (function () {
       } catch (e) {}
     }
 
+    // Warm offline station database in parallel (non-blocking)
+    loadStationsDb().catch(() => {});
+
     syncing = false;
     if (btn) {
-      btn.innerHTML = IC.refresh(13) + ' განახლება';
+      btn.innerHTML = IC.refresh(13) + (isEn() ? ' Refresh' : ' განახლება');
       btn.disabled = false;
     }
 
     if (loaded) {
       priceData = loaded;
       saveCachedPrices(loaded);
-      if (manualClick) window.GP_UTILS.showToast('7 ბენზინის სადგურის ფასები განახლდა');
+      if (manualClick) {
+        window.GP_UTILS.showToast(isEn() ? 'Fuel prices updated for 7 chains' : '7 ავტოგასამართი ქსელის ფასები განახლდა');
+      }
       if (window.GP_APP && typeof window.GP_APP.renderFuelTab === 'function') {
         window.GP_APP.renderFuelTab();
       }
     } else if (manualClick) {
-      window.GP_UTILS.showToast('ოფლაინ რეჟიმი — ნაჩვენებია ბოლო შენახული ფასები');
+      window.GP_UTILS.showToast(isEn() ? 'Offline mode — showing last saved prices' : 'ოფლაინ რეჟიმი — ნაჩვენებია ბოლო შენახული ფასები');
     }
   }
 
@@ -159,9 +207,10 @@ window.GP_PRICES = (function () {
     if (hasCustom) {
       return {
         effP: Math.max(0.5, Number(app.state.customPrices[key].toFixed(2))),
-        tag: 'ხელით შეცვლილი',
+        tag: isEn() ? 'Custom' : 'ხელით მითითებული',
         tagMuted: false,
-        isCustom: true
+        isCustom: true,
+        hasCard: cardDisc > 0
       };
     }
 
@@ -171,35 +220,39 @@ window.GP_PRICES = (function () {
         const diff = Math.max(0, stdPrice - sp);
         return {
           effP: Number(sp.toFixed(2)),
-          tag: diff >= 0.01 ? ('თვითმომს. −' + diff.toFixed(2) + ' ₾') : 'თვითმომსახურება',
+          tag: diff >= 0.01
+            ? ((isEn() ? 'Self −' : 'თვითმომს. −') + diff.toFixed(2) + ' ₾')
+            : (isEn() ? 'Self-Service' : 'თვითმომსახურება'),
           tagMuted: false,
-          isCustom: false
+          isCustom: false,
+          hasCard: cardDisc > 0
         };
       }
-      // No self-service at this station: apply user's personal loyalty card if configured
       if (cardDisc > 0) {
         return {
           effP: Math.max(0.5, Number((stdPrice - cardDisc).toFixed(2))),
-          tag: 'ბარათი −' + cardDisc.toFixed(2) + ' ₾',
+          tag: (isEn() ? 'Card −' : 'ბარათი −') + cardDisc.toFixed(2) + ' ₾',
           tagMuted: false,
-          isCustom: false
+          isCustom: false,
+          hasCard: true
         };
       }
       return {
         effP: Number(stdPrice.toFixed(2)),
-        tag: 'სტანდარტული',
+        tag: isEn() ? 'Standard' : 'სტანდარტული',
         tagMuted: true,
-        isCustom: false
+        isCustom: false,
+        hasCard: false
       };
     }
 
-    // Standard mode: apply individual station loyalty card discount if configured
     if (cardDisc > 0) {
       return {
         effP: Math.max(0.5, Number((stdPrice - cardDisc).toFixed(2))),
-        tag: 'ბარათი −' + cardDisc.toFixed(2) + ' ₾',
+        tag: (isEn() ? 'Card −' : 'ბარათი −') + cardDisc.toFixed(2) + ' ₾',
         tagMuted: false,
-        isCustom: false
+        isCustom: false,
+        hasCard: true
       };
     }
 
@@ -207,14 +260,235 @@ window.GP_PRICES = (function () {
       effP: Number(stdPrice.toFixed(2)),
       tag: '',
       tagMuted: false,
-      isCustom: false
+      isCustom: false,
+      hasCard: false
     };
   }
 
-  /* Modal 1: Configure Personal Loyalty Card Discounts for All 7 Stations at once */
+  /* Helper for Refuels form: auto-calculate effective unit price for a chosen station name or id */
+  function getStationUnitPrice(stationNameOrId, grade, mode) {
+    const app = window.GP_APP;
+    const g = grade || (app && app.state && app.state.fuelCalc && app.state.fuelCalc.grade) || 'prem';
+    const m = mode || (app && app.state && app.state.fuelCalc && app.state.fuelCalc.mode) || 'std';
+    const stations = priceData.stations || FALLBACK_DATA.stations;
+    const q = String(stationNameOrId || '').trim().toLowerCase();
+    const st = stations.find(s => s.id === q || s.name.toLowerCase() === q);
+    if (!st) return null;
+    const pr = resolveStationPricing(st, g, m);
+    return pr ? pr.effP : null;
+  }
+
+  /* ==================== OFFLINE NEAREST FUEL STATION FINDER ==================== */
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    if (window.GP_DISTRICTS && typeof window.GP_DISTRICTS.haversineKm === 'function') {
+      return window.GP_DISTRICTS.haversineKm(lat1, lng1, lat2, lng2);
+    }
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLng = (lng2 - lng1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function openExternalUrl(url) {
+    try {
+      if (window.GarageProNative && typeof window.GarageProNative.openExternalUrl === 'function') {
+        window.GarageProNative.openExternalUrl(url);
+        return;
+      }
+    } catch (e) {}
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  function navigateToStation(lat, lng, provider) {
+    const la = Number(lat);
+    const lo = Number(lng);
+    if (isNaN(la) || isNaN(lo)) return;
+    if (provider === 'waze') {
+      openExternalUrl('https://waze.com/ul?ll=' + la.toFixed(6) + ',' + lo.toFixed(6) + '&navigate=yes');
+      return;
+    }
+    openExternalUrl('https://www.google.com/maps/dir/?api=1&destination=' + la.toFixed(6) + ',' + lo.toFixed(6) + '&travelmode=driving');
+  }
+
+  function openBrandSearchOnMaps(brandName, userLat, userLng) {
+    const q = encodeURIComponent(String(brandName || 'Fuel') + ' gas station');
+    if (typeof userLat === 'number' && typeof userLng === 'number' && !isNaN(userLat) && !isNaN(userLng)) {
+      openExternalUrl('https://www.google.com/maps/search/' + q + '/@' + userLat.toFixed(5) + ',' + userLng.toFixed(5) + ',13z');
+      return;
+    }
+    openExternalUrl('https://www.google.com/maps/search/?api=1&query=' + q);
+  }
+
+  function formatDistLabel(km) {
+    const en = isEn();
+    if (km < 1) return Math.round(km * 1000) + (en ? ' m' : ' მ');
+    return (km < 10 ? km.toFixed(1) : Math.round(km)) + (en ? ' km' : ' კმ');
+  }
+
+  function getForegroundPositionOnce() {
+    return new Promise((resolve, reject) => {
+      if (!('geolocation' in navigator)) {
+        reject(new Error('unsupported'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        err => reject(err),
+        { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 }
+      );
+    });
+  }
+
+  function renderNearestResultsModal(stMeta, mode, userPos, db, errReason) {
+    const U = window.GP_UTILS;
+    const IC = window.GP_ICONS;
+    const en = isEn();
+    const allBrand = (db && Array.isArray(db.stations) ? db.stations : []).filter(s => s.brand === stMeta.id);
+
+    const title = en
+      ? ('Nearest ' + stMeta.name + ' Stations')
+      : ('უახლოესი ' + stMeta.name + ' სადგურები');
+
+    let bodyHtml = '';
+    if (userPos && allBrand.length > 0) {
+      let pool = allBrand;
+      let fallbackNote = '';
+      if (mode === 'self') {
+        const selfOnly = allBrand.filter(s => s.self === true);
+        if (selfOnly.length > 0) {
+          pool = selfOnly;
+        } else {
+          fallbackNote = en
+            ? 'No self-service station is tagged nearby for this brand — showing the nearest standard stations.'
+            : 'ამ ქსელის თვითმომსახურების სადგური მახლობლად არ მოიძებნა — ნაჩვენებია ყველა უახლოესი სადგური.';
+        }
+      }
+
+      const ranked = pool.map(s => ({
+        ...s,
+        distKm: haversineKm(userPos.lat, userPos.lng, Number(s.lat), Number(s.lng))
+      })).sort((a, b) => a.distKm - b.distKm);
+
+      // If self-service pool exists but closest self-service is > 40km away, fall back to all brand stations with clear note
+      let top3 = ranked.slice(0, 3);
+      if (mode === 'self' && !fallbackNote && top3.length > 0 && top3[0].distKm > 40) {
+        fallbackNote = en
+          ? 'No self-service station found within 40 km — showing the nearest stations of this chain.'
+          : '40 კმ რადიუსში თვითმომსახურების სადგური არ მოიძებნა — ნაჩვენებია ამ ქსელის ყველა უახლოესი სადგური.';
+        top3 = allBrand.map(s => ({
+          ...s,
+          distKm: haversineKm(userPos.lat, userPos.lng, Number(s.lat), Number(s.lng))
+        })).sort((a, b) => a.distKm - b.distKm).slice(0, 3);
+      }
+
+      bodyHtml = `
+        ${fallbackNote ? `<div class="info-strip" style="margin-bottom:10px;padding:8px 10px;font-size:11.5px;">${U.esc(fallbackNote)}</div>` : ''}
+        <div class="nearest-list">
+          ${top3.map((s, i) => {
+            const addrLine = [s.address, s.city].filter(Boolean).join(', ') || (en ? 'Georgia' : 'საქართველო');
+            return `
+              <div class="nearest-item">
+                <div class="nearest-item-top">
+                  <div style="min-width:0;flex:1;">
+                    <div class="nearest-name">
+                      <span class="nearest-rank">${i + 1}</span>
+                      <span>${U.esc(s.name || stMeta.name)}</span>
+                      ${s.self ? `<span class="badge badge-ok" style="font-size:9.5px;padding:1px 6px;">${en ? 'Self' : 'თვითმომს.'}</span>` : ''}
+                    </div>
+                    <div class="nearest-addr">${U.esc(addrLine)}</div>
+                  </div>
+                  <div class="nearest-dist tnum">${U.esc(formatDistLabel(s.distKm))}</div>
+                </div>
+                <div class="nearest-actions">
+                  <button type="button" class="btn btn-cyan btn-sm" style="flex:1;" onclick="window.GP_PRICES.navigateToStation(${Number(s.lat)}, ${Number(s.lng)}, 'gmaps')">
+                    ${IC.nav(13)} ${en ? 'Navigate' : 'ნავიგაცია'}
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_PRICES.navigateToStation(${Number(s.lat)}, ${Number(s.lng)}, 'waze')">
+                    Waze
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    } else {
+      const msg = errReason === 'denied'
+        ? (en
+          ? 'Location access is disabled. Enable location permissions in device settings, or open Google Maps directly to see nearby stations.'
+          : 'ლოკაციის წვდომა გამორთულია. გააქტიურეთ GPS მოწყობილობის პარამეტრებში ან გახსენით Google Maps პირდაპირ.')
+        : (en
+          ? 'Could not determine your current GPS position right now. Make sure Location is enabled or view stations directly on Google Maps.'
+          : 'მიმდინარე GPS კოორდინატების განსაზღვრა ვერ მოხერხდა. შეამოწმეთ, ჩართულია თუ არა ლოკაცია, ან იხილეთ სადგურები Google Maps-ზე.');
+
+      bodyHtml = `
+        <div class="info-strip" style="margin-bottom:12px;padding:10px 12px;line-height:1.5;font-size:12.5px;">
+          ${U.esc(msg)}
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-bottom:8px;" onclick="window.GP_PRICES.openNearestStationsModal('${U.esc(stMeta.id)}')">
+          ${IC.refresh(13)} ${en ? 'Try GPS again' : 'ხელახლა ცდა'}
+        </button>
+      `;
+    }
+
+    const latArg = userPos ? userPos.lat : 'null';
+    const lngArg = userPos ? userPos.lng : 'null';
+
+    U.openModal(`
+      <div class="modal-head">
+        <h3 class="modal-title"><span class="station-dot" style="background:${stMeta.color};"></span> ${U.esc(title)}</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
+      </div>
+      ${bodyHtml}
+      <div class="modal-actions" style="margin-top:10px;flex-direction:column;gap:8px;">
+        <button type="button" class="btn btn-ghost" style="width:100%;" onclick="window.GP_PRICES.openBrandSearchOnMaps('${U.esc(stMeta.name)}', ${latArg}, ${lngArg})">
+          ${IC.externalLink(14)} ${en ? 'View all on Google Maps' : 'ყველას ნახვა Google Maps-ზე'}
+        </button>
+      </div>
+    `);
+  }
+
+  async function openNearestStationsModal(brandId, ev) {
+    if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    const U = window.GP_UTILS;
+    const IC = window.GP_ICONS;
+    const app = window.GP_APP;
+    const en = isEn();
+    const stations = priceData.stations || FALLBACK_DATA.stations;
+    const stMeta = stations.find(s => s.id === brandId) || { id: brandId, name: brandId, color: 'var(--accent)' };
+    const mode = (app && app.state && app.state.fuelCalc && app.state.fuelCalc.mode) || 'std';
+
+    // Strict foreground-only geolocation — NEVER triggers ACCESS_BACKGROUND_LOCATION
+    U.openModal(`
+      <div class="modal-head">
+        <h3 class="modal-title">${IC.mapPin(17)} ${U.esc(en ? ('Finding nearest ' + stMeta.name) : ('იძებნება უახლოესი ' + stMeta.name))}</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
+      </div>
+      <div style="text-align:center;padding:22px 10px;color:var(--muted);font-size:13px;">
+        ${en ? 'Determining your current location...' : 'მიმდინარე ლოკაციის განსაზღვრა...'}
+      </div>
+    `);
+
+    const dbPromise = loadStationsDb();
+    let userPos = null;
+    let errReason = '';
+    try {
+      userPos = await getForegroundPositionOnce();
+    } catch (err) {
+      errReason = (err && err.code === 1) ? 'denied' : 'unavailable';
+    }
+    const db = await dbPromise;
+    renderNearestResultsModal(stMeta, mode, userPos, db, errReason);
+  }
+
+  /* ==================== LOYALTY CARD & PRICE MODALS ==================== */
   function openAllDiscountsModal() {
     const U = window.GP_UTILS;
     const IC = window.GP_ICONS;
+    const en = isEn();
     const stations = priceData.stations || FALLBACK_DATA.stations;
 
     const rowsHtml = stations.map(st => {
@@ -236,14 +510,16 @@ window.GP_PRICES = (function () {
 
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">${IC.tag(17)} ჩემი ფასდაკლების ბარათები</h3>
+        <h3 class="modal-title">${IC.tag(17)} ${en ? 'My Loyalty Discount Cards' : 'ფასდაკლების ბარათები'}</h3>
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
-      <p class="modal-sub">ჩაწერე შენი ბარათის ფასდაკლება თითოეულ ბენზინის სადგურზე (მაგ: Gulf 0.25, Rompetrol 0.08) — აპი დაიმახსოვრებს და ყოველდღიურ ფასს ავტომატურად გამოაკლებს.</p>
+      <p class="modal-sub">${en
+        ? 'Enter your per-liter card discount for each fuel chain (e.g. Gulf 0.25, Rompetrol 0.08). Daily tariffs will adjust automatically.'
+        : 'მიუთითეთ თქვენი ბარათის ფასდაკლება თითოეულ ქსელზე (მაგ: Gulf 0.25, Rompetrol 0.08) — დღის ტარიფს ავტომატურად გამოაკლდება.'}</p>
       <div style="margin-bottom:8px;">${rowsHtml}</div>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" onclick="window.GP_PRICES.clearAllCardDiscounts()">განულება</button>
-        <button type="button" class="btn btn-cyan" onclick="window.GP_PRICES.saveAllCardDiscounts()">შენახვა</button>
+        <button type="button" class="btn btn-ghost" onclick="window.GP_PRICES.clearAllCardDiscounts()">${en ? 'Reset' : 'განულება'}</button>
+        <button type="button" class="btn btn-cyan" onclick="window.GP_PRICES.saveAllCardDiscounts()">${en ? 'Save' : 'შენახვა'}</button>
       </div>
     `);
   }
@@ -265,7 +541,7 @@ window.GP_PRICES = (function () {
     app.persist();
     window.GP_UTILS.closeModal();
     app.renderFuelTab();
-    window.GP_UTILS.showToast('ბარათის ფასდაკლებები შენახულია');
+    window.GP_UTILS.showToast(isEn() ? 'Card discounts saved' : 'ფასდაკლების ბარათები შენახულია');
   }
 
   function clearAllCardDiscounts() {
@@ -274,10 +550,9 @@ window.GP_PRICES = (function () {
     app.persist();
     window.GP_UTILS.closeModal();
     app.renderFuelTab();
-    window.GP_UTILS.showToast('ბარათის ფასდაკლებები განულდა');
+    window.GP_UTILS.showToast(isEn() ? 'Card discounts reset' : 'ფასდაკლების ბარათები განულდა');
   }
 
-  /* Modal 2: Edit Individual Station Card Discount & Optional Price Override */
   function openEditStationPriceModal(stationId) {
     const app = window.GP_APP;
     const grade = app.state.fuelCalc.grade || 'prem';
@@ -286,7 +561,9 @@ window.GP_PRICES = (function () {
     if (!st) return;
     const U = window.GP_UTILS;
     const IC = window.GP_ICONS;
-    const gradeLabel = (FUEL_GRADES[grade] && FUEL_GRADES[grade].label) || grade;
+    const en = isEn();
+    const gradeObj = FUEL_GRADES[grade];
+    const gradeLabel = gradeObj ? (en ? gradeObj.labelEn : gradeObj.label) : grade;
     const stdP = Number((st.prices && st.prices[grade]) || 3.90);
     const selfP = st.selfPrices && typeof st.selfPrices[grade] === 'number' ? Number(st.selfPrices[grade]) : null;
     const cardDisc = getStationCardDiscount(st.id);
@@ -296,24 +573,26 @@ window.GP_PRICES = (function () {
 
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">${IC.fuel(17)} ${U.esc(st.name)} — ტარიფი და ბარათი</h3>
+        <h3 class="modal-title">${IC.fuel(17)} ${U.esc(st.name)} — ${en ? 'Tariff & Card' : 'ტარიფი და ბარათი'}</h3>
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
       <div style="background:var(--bg-input);border-radius:11px;padding:9px 11px;margin-bottom:11px;font-size:12px;color:var(--text-soft);">
-        <div>${U.esc(gradeLabel)} • სტანდარტული: <strong class="tnum">${stdP.toFixed(2)} ₾/ლ</strong></div>
-        ${selfP ? `<div style="margin-top:3px;color:var(--green-text);">თვითმომსახურება: <strong class="tnum">${selfP.toFixed(2)} ₾/ლ</strong> (−${(stdP - selfP).toFixed(2)} ₾)</div>` : `<div style="margin-top:3px;color:var(--muted);">ამ სადგურზე თვითმომსახურების ცალკე ტარიფი არ ფიქსირდება</div>`}
+        <div>${U.esc(gradeLabel)} • ${en ? 'Standard' : 'სტანდარტული'}: <strong class="tnum">${stdP.toFixed(2)} ₾/ლ</strong></div>
+        ${selfP
+          ? `<div style="margin-top:3px;color:var(--green-text);">${en ? 'Self-Service' : 'თვითმომსახურება'}: <strong class="tnum">${selfP.toFixed(2)} ₾/ლ</strong> (−${(stdP - selfP).toFixed(2)} ₾)</div>`
+          : `<div style="margin-top:3px;color:var(--muted);">${en ? 'No separate self-service tariff listed for this chain' : 'ამ ქსელზე თვითმომსახურების ცალკე ტარიფი არ ფიქსირდება'}</div>`}
       </div>
       <div class="field" style="margin-bottom:10px;">
-        <label>ჩემი ბარათის ფასდაკლება ${U.esc(st.name)}-ზე (₾/ლ)</label>
-        <input type="number" id="mStCardDisc" value="${cardDisc > 0 ? cardDisc.toFixed(2) : ''}" placeholder="მაგ: 0.15 ან 0.25 (ცარიელი = 0)" step="0.01" min="0" max="2" inputmode="decimal" />
+        <label>${en ? ('My card discount at ' + st.name + ' (GEL/L)') : ('ფასდაკლების ბარათი ' + st.name + '-ზე (₾/ლ)')}</label>
+        <input type="number" id="mStCardDisc" value="${cardDisc > 0 ? cardDisc.toFixed(2) : ''}" placeholder="${en ? 'e.g. 0.15 or 0.25' : 'მაგ: 0.15 ან 0.25 (ცარიელი = 0)'}" step="0.01" min="0" max="2" inputmode="decimal" />
       </div>
       <div class="field">
-        <label>ან ზუსტი ფასის ხელით ჩაწერა (${U.esc(gradeLabel)}, არასავალდ.)</label>
+        <label>${en ? ('Or manual exact price (' + gradeLabel + ', optional)') : ('ან ზუსტი ფასის ხელით მითითება (' + gradeLabel + ', არასავალდებულო)')}</label>
         <input type="number" id="mStPrice" value="${customVal}" placeholder="${mode === 'self' && selfP ? selfP.toFixed(2) : stdP.toFixed(2)}" step="0.01" inputmode="decimal" />
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" onclick="window.GP_PRICES.resetStationPrice('${U.esc(st.id)}')">სტანდარტული</button>
-        <button type="button" class="btn btn-cyan" onclick="window.GP_PRICES.saveStationPrice('${U.esc(st.id)}')">შენახვა</button>
+        <button type="button" class="btn btn-ghost" onclick="window.GP_PRICES.resetStationPrice('${U.esc(st.id)}')">${en ? 'Default' : 'სტანდარტული'}</button>
+        <button type="button" class="btn btn-cyan" onclick="window.GP_PRICES.saveStationPrice('${U.esc(st.id)}')">${en ? 'Save' : 'შენახვა'}</button>
       </div>
     `);
   }
@@ -345,7 +624,7 @@ window.GP_PRICES = (function () {
     app.persist();
     window.GP_UTILS.closeModal();
     app.renderFuelTab();
-    window.GP_UTILS.showToast('სადგურის ტარიფი განახლდა');
+    window.GP_UTILS.showToast(isEn() ? 'Station tariff updated' : 'სადგურის ტარიფი განახლდა');
   }
 
   function resetStationPrice(stationId) {
@@ -356,9 +635,10 @@ window.GP_PRICES = (function () {
     app.persist();
     window.GP_UTILS.closeModal();
     app.renderFuelTab();
-    window.GP_UTILS.showToast('დაბრუნდა ოფიციალური ფასი');
+    window.GP_UTILS.showToast(isEn() ? 'Official tariff restored' : 'დაბრუნდა ოფიციალური ფასი');
   }
 
+  /* ==================== CONSUMPTION & STATION LIST / HERO ==================== */
   function getActiveConsumption(car, avgReal) {
     if (customConsOverride !== null && customConsOverride > 0) return customConsOverride;
     if (car && typeof car.customConsumption === 'number' && car.customConsumption > 0) return Number(car.customConsumption.toFixed(1));
@@ -385,40 +665,136 @@ window.GP_PRICES = (function () {
     return cnt > 0 ? Number((sum / cnt).toFixed(2)) : 4.05;
   }
 
-  function getBestStationSummary(car, avgReal) {
+  function getRankedFuelRows(car, avgReal) {
     const app = window.GP_APP;
-    const eng = window.GP_DATA.ENGINE_TYPES[car.engineType] || window.GP_DATA.ENGINE_TYPES.petrol_na;
-    const budget = Math.max(0, Number((app && app.state.fuelCalc.budgetGel) || 55));
+    const budget = Math.max(0, Number((app && app.state.fuelCalc.budgetGel) || 50));
     const cons = getActiveConsumption(car, avgReal);
-    if (budget <= 0 || cons <= 0) return 'თანხით მანძილის შედარება';
-    if (eng.isEv) {
-      const best = EV_CHARGERS[0];
-      const km = Math.round(((budget / best.price) / cons) * 100);
-      return budget + ' ₾ • საუკეთესო: ' + best.name + ' (' + km + ' კმ)';
-    }
     const grade = (app && app.state.fuelCalc.grade) || 'prem';
     const mode = (app && app.state.fuelCalc.mode) || 'std';
     const stations = priceData.stations || FALLBACK_DATA.stations;
-    let bestRow = null;
-    stations.forEach(st => {
+
+    return stations.map(st => {
       const pr = resolveStationPricing(st, grade, mode);
-      const km = ((budget / pr.effP) / cons) * 100;
-      if (!bestRow || km > bestRow.km) bestRow = { name: st.name, km: Math.round(km), effP: pr.effP };
-    });
-    if (!bestRow) return 'თანხით მანძილის შედარება';
-    return budget + ' ₾ • საუკეთესო: ' + bestRow.name + ' (' + bestRow.km + ' კმ • ' + bestRow.effP.toFixed(2) + ' ₾)';
+      const liters = budget > 0 ? (budget / pr.effP) : 0;
+      const km = (liters > 0 && cons > 0) ? ((liters / cons) * 100) : 0;
+      const mi = km / window.GP_DATA.MI_TO_KM;
+      return { ...st, effP: pr.effP, tag: pr.tag, tagMuted: pr.tagMuted, isCustom: pr.isCustom, hasCard: pr.hasCard, liters, km, mi };
+    }).sort((a, b) => a.effP - b.effP);
+  }
+
+  function getBestStationSummary(car, avgReal) {
+    const app = window.GP_APP;
+    const eng = window.GP_DATA.ENGINE_TYPES[car.engineType] || window.GP_DATA.ENGINE_TYPES.petrol_na;
+    const budget = Math.max(0, Number((app && app.state.fuelCalc.budgetGel) || 50));
+    const cons = getActiveConsumption(car, avgReal);
+    const en = isEn();
+    if (budget <= 0 || cons <= 0) return en ? 'Compare distance by budget' : 'თანხით მანძილის შედარება';
+    if (eng.isEv) {
+      const best = EV_CHARGERS[0];
+      const km = Math.round(((budget / best.price) / cons) * 100);
+      return budget + ' ₾ • ' + (en ? best.nameEn : best.name) + ' (' + km + (en ? ' km)' : ' კმ)');
+    }
+    const rows = getRankedFuelRows(car, avgReal);
+    const best = rows[0];
+    if (!best) return en ? 'Compare distance by budget' : 'თანხით მანძილის შედარება';
+    return budget + ' ₾ • ' + best.name + ' (' + Math.round(best.km) + (en ? ' km • ' : ' კმ • ') + best.effP.toFixed(2) + ' ₾)';
+  }
+
+  /* Studio Tab 2 Cheapest Station Hero Card */
+  function buildCheapestHeroHtml(car, avgReal) {
+    const U = window.GP_UTILS;
+    const IC = window.GP_ICONS;
+    const app = window.GP_APP;
+    const en = isEn();
+    const eng = window.GP_DATA.ENGINE_TYPES[car.engineType] || window.GP_DATA.ENGINE_TYPES.petrol_na;
+    const budget = Math.max(10, Number((app && app.state.fuelCalc.budgetGel) || 50));
+    const cons = getActiveConsumption(car, avgReal);
+
+    if (eng.isEv) {
+      const best = EV_CHARGERS[0];
+      const kwh = budget / best.price;
+      const km = (kwh / Math.max(1, cons)) * 100;
+      const mi = km / window.GP_DATA.MI_TO_KM;
+      const distTxt = car.unit === 'mi' ? (U.fmtInt(mi) + ' mi') : (U.fmtInt(km) + (en ? ' km' : ' კმ'));
+      return `
+        <div class="cheapest-hero">
+          <div class="cheapest-hero-top">
+            <span class="badge badge-ok">${IC.award(12)} ${en ? 'Most Economical Tariff' : 'ყველაზე ხელმისაწვდომი'}</span>
+            <span class="cheapest-hero-price tnum">${best.price.toFixed(2)} <span>₾/${en ? 'kWh' : 'კვტ·სთ'}</span></span>
+          </div>
+          <div class="cheapest-hero-name">
+            <span class="station-dot" style="background:${best.color};"></span>
+            <strong>${U.esc(en ? best.nameEn : best.name)}</strong>
+          </div>
+          <div class="cheapest-hero-meta tnum">
+            <span>${budget} ₾ → <strong>${kwh.toFixed(1)} ${en ? 'kWh' : 'კვტ·სთ'}</strong></span>
+            <span>•</span>
+            <strong>${distTxt}</strong>
+          </div>
+        </div>
+      `;
+    }
+
+    const rows = getRankedFuelRows(car, avgReal);
+    if (!rows.length) return '';
+    const best = rows[0];
+    const worst = rows[rows.length - 1];
+    const extraKm = Math.round(best.km - worst.km);
+    const extraMi = Math.round(extraKm / window.GP_DATA.MI_TO_KM);
+    const extraLiters = best.liters - worst.liters;
+    const distTxt = car.unit === 'mi'
+      ? (U.fmtInt(best.mi) + ' mi')
+      : (U.fmtInt(best.km) + (en ? ' km' : ' კმ'));
+    const saveTxt = extraKm > 0
+      ? (car.unit === 'mi'
+        ? ('+' + extraMi + ' mi' + (extraLiters >= 0.1 ? (' / +' + extraLiters.toFixed(1) + ' L') : ''))
+        : ('+' + extraKm + (en ? ' km' : ' კმ') + (extraLiters >= 0.1 ? (' / +' + extraLiters.toFixed(1) + (en ? ' L' : ' ლ')) : '')))
+      : '';
+
+    return `
+      <div class="cheapest-hero">
+        <div class="cheapest-hero-top">
+          <span class="badge badge-ok">${IC.award(12)} ${en ? 'Best Price Today' : 'ყველაზე ხელმისაწვდომი'}</span>
+          <span class="cheapest-hero-price tnum">${best.effP.toFixed(2)} <span>₾/${en ? 'L' : 'ლ'}</span></span>
+        </div>
+        <div class="cheapest-hero-main">
+          <div style="min-width:0;">
+            <div class="cheapest-hero-name">
+              <span class="station-dot" style="background:${best.color};"></span>
+              <strong>${U.esc(best.name)}</strong>
+              ${best.tag ? `<span class="station-tag ${best.tagMuted ? 'muted' : ''}">${U.esc(best.tag)}</span>` : ''}
+            </div>
+            <div class="cheapest-hero-meta tnum">
+              <span>${budget} ₾ → <strong>${best.liters.toFixed(1)} ${en ? 'L' : 'ლ'}</strong></span>
+              <span>•</span>
+              <strong>${distTxt}</strong>
+              ${saveTxt ? `<span class="cheapest-hero-save">${U.esc(saveTxt)}</span>` : ''}
+            </div>
+          </div>
+        </div>
+        <div class="cheapest-hero-actions">
+          <button type="button" class="btn btn-cyan btn-sm" style="flex:1;" onclick="window.GP_PRICES.openNearestStationsModal('${U.esc(best.id)}', event)">
+            ${IC.mapPin(13)} ${en ? 'Nearest Station' : 'უახლოესი სადგური'}
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_PRICES.openEditStationPriceModal('${U.esc(best.id)}')">
+            ${IC.tag(13)} ${best.hasCard ? (en ? 'Edit Card' : 'ბარათი') : (en ? 'Card +' : 'ბარათი +')}
+          </button>
+        </div>
+      </div>
+    `;
   }
 
   function buildStationsListHtml(car, avgReal) {
     const U = window.GP_UTILS;
     const IC = window.GP_ICONS;
     const app = window.GP_APP;
+    const en = isEn();
     const eng = window.GP_DATA.ENGINE_TYPES[car.engineType] || window.GP_DATA.ENGINE_TYPES.petrol_na;
     const budget = Math.max(0, Number(app.state.fuelCalc.budgetGel || 0));
     const cons = getActiveConsumption(car, avgReal);
 
     if (budget <= 0 || cons <= 0) {
-      return '<div class="empty-msg">ჩაწერე თანხა (₾) და მანქანის წვა</div>';
+      return `<div class="empty-msg">${en ? 'Enter budget (GEL) and vehicle consumption' : 'მიუთითეთ თანხა (₾) და საწვავის ხარჯი'}</div>`;
     }
 
     if (eng.isEv) {
@@ -434,39 +810,28 @@ window.GP_PRICES = (function () {
       return rows.map((r, idx) => {
         const isBest = idx === 0;
         const extraKm = Math.round(r.km - worstKm);
-        const primary = car.unit === 'mi' ? (U.fmtInt(r.mi) + ' mi') : (U.fmtInt(r.km) + ' კმ');
+        const primary = car.unit === 'mi' ? (U.fmtInt(r.mi) + ' mi') : (U.fmtInt(r.km) + (en ? ' km' : ' კმ'));
         const glowW = Math.max(18, Math.min(100, Math.round((r.km / bestKm) * 100)));
         return `
           <div class="station-row ${isBest ? 'best' : ''}">
             <div class="station-glow ${isBest ? 'best' : ''}" style="width:${glowW}%;"></div>
             <div class="station-left">
               <span class="station-dot" style="background:${r.color};"></span>
-              <div>
-                <div class="station-name">${U.esc(r.name)} ${isBest ? `<span style="color:var(--green-text);">${IC.award(14)}</span>` : ''}</div>
-                <div class="station-sub">${r.price.toFixed(2)} ₾/კვტ·სთ • <strong style="color:var(--text);">${r.qty.toFixed(1)} კვტ·სთ</strong></div>
+              <div style="min-width:0;">
+                <div class="station-name">${U.esc(en ? r.nameEn : r.name)} ${isBest ? `<span style="color:var(--green-text);">${IC.award(14)}</span>` : ''}</div>
+                <div class="station-sub">${r.price.toFixed(2)} ₾/${en ? 'kWh' : 'კვტ·სთ'} • <strong style="color:var(--text);">${r.qty.toFixed(1)} ${en ? 'kWh' : 'კვტ·სთ'}</strong></div>
               </div>
             </div>
             <div class="station-right">
               <div class="station-dist">${primary}</div>
-              <div class="station-extra">${extraKm > 0 ? ('+' + extraKm + ' კმ მეტი') : ('≈ ' + U.fmtInt(r.km) + ' კმ')}</div>
+              <div class="station-extra">${extraKm > 0 ? ('+' + extraKm + (en ? ' km more' : ' კმ მეტი')) : ('≈ ' + U.fmtInt(r.km) + (en ? ' km' : ' კმ'))}</div>
             </div>
           </div>
         `;
       }).join('');
     }
 
-    const grade = app.state.fuelCalc.grade || 'prem';
-    const mode = app.state.fuelCalc.mode || 'std';
-    const stations = priceData.stations || FALLBACK_DATA.stations;
-
-    const rows = stations.map(st => {
-      const pr = resolveStationPricing(st, grade, mode);
-      const liters = budget / pr.effP;
-      const km = (liters / cons) * 100;
-      const mi = km / window.GP_DATA.MI_TO_KM;
-      return { ...st, effP: pr.effP, tag: pr.tag, tagMuted: pr.tagMuted, isCustom: pr.isCustom, liters, km, mi };
-    }).sort((a, b) => b.km - a.km);
-
+    const rows = getRankedFuelRows(car, avgReal);
     const bestKm = rows[0].km || 1;
     const worstKm = rows[rows.length - 1].km;
     const worstLiters = rows[rows.length - 1].liters;
@@ -477,32 +842,41 @@ window.GP_PRICES = (function () {
       const extraKm = Math.round(r.km - worstKm);
       const extraMi = Math.round(extraKm / window.GP_DATA.MI_TO_KM);
       const extraLiters = r.liters - worstLiters;
-      const primaryDist = car.unit === 'mi' ? (U.fmtInt(r.mi) + ' mi') : (U.fmtInt(r.km) + ' კმ');
-      const secDist = car.unit === 'mi' ? ('≈ ' + U.fmtInt(r.km) + ' კმ') : ('≈ ' + U.fmtInt(r.mi) + ' mi');
+      const primaryDist = car.unit === 'mi' ? (U.fmtInt(r.mi) + ' mi') : (U.fmtInt(r.km) + (en ? ' km' : ' კმ'));
+      const secDist = car.unit === 'mi' ? ('≈ ' + U.fmtInt(r.km) + (en ? ' km' : ' კმ')) : ('≈ ' + U.fmtInt(r.mi) + ' mi');
       const extraTxt = car.unit === 'mi'
-        ? ('+' + extraMi + ' mi' + (extraLiters >= 0.1 ? (' • +' + extraLiters.toFixed(1) + ' ლ') : ''))
-        : ('+' + extraKm + ' კმ' + (extraLiters >= 0.1 ? (' • +' + extraLiters.toFixed(1) + ' ლ') : ''));
+        ? ('+' + extraMi + ' mi' + (extraLiters >= 0.1 ? (' • +' + extraLiters.toFixed(1) + ' L') : ''))
+        : ('+' + extraKm + (en ? ' km' : ' კმ') + (extraLiters >= 0.1 ? (' • +' + extraLiters.toFixed(1) + (en ? ' L' : ' ლ')) : ''));
       const glowW = spanKm > 0.5
         ? Math.round(16 + ((r.km - worstKm) / spanKm) * 84)
         : 100;
 
+      const cardBadgeHtml = r.tag
+        ? `<span class="station-tag ${r.tagMuted ? 'muted' : ''}">${U.esc(r.tag)}</span>`
+        : `<span class="station-card-add">${en ? 'Card +' : 'ფასდაკლების ბარათი +'}</span>`;
+
       return `
-        <div class="station-row ${isBest ? 'best' : ''}" onclick="window.GP_PRICES.openEditStationPriceModal('${U.esc(r.id)}')" style="cursor:pointer;" title="დააჭირე ბარათის ფასდაკლების ან ფასის შესაცვლელად">
+        <div class="station-row ${isBest ? 'best' : ''}" onclick="window.GP_PRICES.openEditStationPriceModal('${U.esc(r.id)}')" style="cursor:pointer;">
           <div class="station-glow ${isBest ? 'best' : ''}" style="width:${glowW}%;"></div>
           <div class="station-left">
             <span class="station-dot" style="background:${r.color};"></span>
             <div style="min-width:0;">
               <div class="station-name">
                 <span>${U.esc(r.name)}</span>
-                ${isBest ? `<span style="color:var(--green-text);">${IC.award(14)}</span>` : ''}
-                ${r.tag ? `<span class="station-tag ${r.tagMuted ? 'muted' : ''}">${U.esc(r.tag)}</span>` : ''}
+                ${isBest ? `<span style="color:var(--green-text);">${IC.award(13)}</span>` : ''}
+                ${cardBadgeHtml}
               </div>
-              <div class="station-sub">${r.effP.toFixed(2)} ₾/ლ • <strong style="color:var(--text);">${r.liters.toFixed(2)} ლ</strong></div>
+              <div class="station-sub tnum">${r.effP.toFixed(2)} ₾/${en ? 'L' : 'ლ'} • <strong style="color:var(--text);">${r.liters.toFixed(1)} ${en ? 'L' : 'ლ'}</strong></div>
             </div>
           </div>
-          <div class="station-right">
-            <div class="station-dist">${primaryDist}</div>
-            <div class="station-extra" style="${extraKm > 0 && !isBest ? 'color:var(--green-text);' : ''}">${extraKm > 0 ? extraTxt : secDist}</div>
+          <div class="station-row-end">
+            <div class="station-right">
+              <div class="station-dist tnum">${primaryDist}</div>
+              <div class="station-extra tnum" style="${extraKm > 0 && !isBest ? 'color:var(--green-text);' : ''}">${extraKm > 0 ? extraTxt : secDist}</div>
+            </div>
+            <button type="button" class="station-pin-btn" onclick="window.GP_PRICES.openNearestStationsModal('${U.esc(r.id)}', event)" title="${en ? 'Nearest station' : 'უახლოესი სადგური'}" aria-label="${en ? 'Nearest' : 'უახლოესი'}">
+              ${IC.mapPin(14)}
+            </button>
           </div>
         </div>
       `;
@@ -512,14 +886,20 @@ window.GP_PRICES = (function () {
   return {
     FUEL_GRADES,
     getPriceData,
+    loadStationsDb,
     syncPrices,
     clearCustomCons,
     setCustomCons,
     getActiveConsumption,
     getReferenceUnitPrice,
+    getStationUnitPrice,
     getBestStationSummary,
     countActiveCardDiscounts,
+    buildCheapestHeroHtml,
     buildStationsListHtml,
+    openNearestStationsModal,
+    navigateToStation,
+    openBrandSearchOnMaps,
     openAllDiscountsModal,
     saveAllCardDiscounts,
     clearAllCardDiscounts,

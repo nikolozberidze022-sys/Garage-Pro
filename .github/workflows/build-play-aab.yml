@@ -116,6 +116,34 @@ jobs:
           if [ -d "android-native/java/com/garagepro/app" ]; then
             mkdir -p android/app/src/main/java/com/garagepro/app
             cp android-native/java/com/garagepro/app/*.java android/app/src/main/java/com/garagepro/app/
+            # Play Store compliance: exclude sideload update receivers & swap SideloadUpdater with empty no-op stub
+            rm -f android/app/src/main/java/com/garagepro/app/UpdateCheckReceiver.java
+            rm -f android/app/src/main/java/com/garagepro/app/UpdateCheckJobService.java
+            python3 -c '
+          stub = """package com.garagepro.app;
+
+          import android.app.Activity;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.webkit.WebView;
+
+          /** No-op Play Store stub: Google Play manages all app updates natively. */
+          public class SideloadUpdater {
+              public SideloadUpdater(Activity activity, WebView webView) {}
+              public static void onAppCreated(Activity activity, Intent launchIntent) {}
+              public static void onTripSaved(Context ctx) {}
+              public static void setAppLanguage(Context ctx, String lang) {}
+              public static void triggerBackgroundUpdateCheck(Context ctx) {}
+              public static String getUpdateCheckDebug(Context ctx) { return ""; }
+              public static void captureUpdateIntent(Intent intent) {}
+              public static boolean hasPendingNotificationUpdate() { return false; }
+              public static String consumePendingNotificationUpdate() { return ""; }
+              public void downloadAndInstallApk(String apkUrl, String versionName) {}
+              public void resumePendingApkInstall() {}
+          }
+          """
+          open("android/app/src/main/java/com/garagepro/app/SideloadUpdater.java", "w", encoding="utf-8").write(stub)
+          '
           fi
 
           HAS_KS="false"
@@ -150,7 +178,7 @@ jobs:
               wtxt = re.sub(r"gradle-[0-9.]+-(bin|all)\.zip", "gradle-8.11.1-all.zip", wtxt)
               open(wrap_p, "w", encoding="utf-8").write(wtxt)
 
-          # 3. Play Store compliant AndroidManifest.xml (NO REQUEST_INSTALL_PACKAGES, NO REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, NO UpdateCheckReceiver/JobService)
+          # 3. Play Store compliant AndroidManifest.xml (NO REQUEST_INSTALL_PACKAGES, NO RECEIVE_BOOT_COMPLETED, NO REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, NO UpdateCheckReceiver/JobService)
           mp = "android/app/src/main/AndroidManifest.xml"
           mtxt = open(mp, "r", encoding="utf-8").read()
           perms = """    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -161,7 +189,6 @@ jobs:
               <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
               <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
               <uses-permission android:name="android.permission.WAKE_LOCK" />
               <queries>
                   <provider android:authorities="androidx.car.app.connection" />
@@ -171,9 +198,15 @@ jobs:
           if "FOREGROUND_SERVICE_LOCATION" not in mtxt:
               mtxt = mtxt.replace("</manifest>", perms + "</manifest>")
 
-          # Safety assertions: Play Store manifest must never declare restricted self-update or battery permissions
+          # Safety assertions: Play Store manifest & Java sources must never contain sideload or restricted permissions
           assert "REQUEST_INSTALL_PACKAGES" not in mtxt, "REQUEST_INSTALL_PACKAGES must be stripped for Play Store!"
+          assert "RECEIVE_BOOT_COMPLETED" not in mtxt, "RECEIVE_BOOT_COMPLETED must be stripped for Play Store!"
           assert "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" not in mtxt, "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS must be stripped for Play Store!"
+          java_root = "android/app/src/main/java/com/garagepro/app"
+          for fn in os.listdir(java_root):
+              txt = open(os.path.join(java_root, fn), "r", encoding="utf-8").read()
+              assert "ACTION_MANAGE_UNKNOWN_APP_SOURCES" not in txt, f"Sideload string leaked in {fn}!"
+              assert "vnd.android.package-archive" not in txt, f"APK MIME leaked in {fn}!"
 
           components = """        <service
                       android:name=".AutoTripService"

@@ -197,8 +197,8 @@ window.GP_UPDATER = (function () {
           : 'New features & improvements • Your data stays safe';
       } else {
         subEl.textContent = remote.notes
-          ? (remote.notes + ' • მონაცემები უცვლელად დარჩება')
-          : 'განაახლე აპლიკაცია — შენი მონაცემები უცვლელად დარჩება';
+          ? (remote.notes + ' • თქვენი მონაცემები უცვლელად შეინახება')
+          : 'განაახლეთ აპლიკაცია — თქვენი მონაცემები უცვლელად შეინახება';
       }
     }
     ban.classList.add('show');
@@ -221,7 +221,7 @@ window.GP_UPDATER = (function () {
         <h3 class="modal-title">${IC.download(17)} განახლება ${version ? ('v' + U.esc(version)) : ''}</h3>
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
-      <p class="modal-sub" id="updDlStatus">იტვირთება ახალი ვერსია — შენი მონაცემები უცვლელად დარჩება...</p>
+      <p class="modal-sub" id="updDlStatus">მიმდინარეობს ახალი ვერსიის ჩამოტვირთვა — თქვენი მონაცემები უცვლელად შეინახება...</p>
       <div class="pbar" style="height:8px;margin:10px 0 6px;">
         <div class="pfill" id="updDlBar" style="width:2%;background:var(--accent);"></div>
       </div>
@@ -391,7 +391,7 @@ window.GP_UPDATER = (function () {
     } else {
       renderWhatsNew(remote);
       if (manualClick) {
-        window.GP_UTILS.showToast('უახლესი ვერსია გაქვს (v' + cfg.appVersionName + ')');
+        window.GP_UTILS.showToast(isEn ? ('You have the latest version (v' + cfg.appVersionName + ')') : ('დაყენებულია უახლესი ვერსია (v' + cfg.appVersionName + ')'));
       }
     }
   }

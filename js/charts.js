@@ -1,9 +1,13 @@
 /* ==========================================================================
-   Garage PRO — Borderless Editorial Offline SVG Charts (Theme-Aware)
-   Uses CSS variables (--accent, --green) so charts adapt cleanly to Racing Emerald!
+   Garage PRO — Borderless Editorial Offline SVG Charts (Theme-Aware KA/EN)
+   Uses CSS variables (--accent, --green) so charts adapt cleanly to all 4 Studio themes
    ========================================================================== */
 
 window.GP_CHARTS = (function () {
+  function isEn() {
+    return !!(window.GP_I18N && window.GP_I18N.isEn());
+  }
+
   function computeRealConsumption(car) {
     const logs = Array.isArray(car.fuelLogs) ? car.fuelLogs : [];
     const sortedAsc = [...logs].sort((a, b) => a.odo - b.odo);
@@ -47,18 +51,21 @@ window.GP_CHARTS = (function () {
   }
 
   function renderConsumptionSvg(points, unitLabel) {
+    const en = isEn();
     if (!points || points.length === 0) {
-      return '<div class="empty-msg" style="padding:14px 6px;">ჩაწერე მინიმუმ 2 სრული ჩასხმა რეალური წვის გასაზომად (' + window.GP_UTILS.esc(unitLabel) + ')</div>';
+      return '<div class="empty-msg" style="padding:12px 6px;">' + (en
+        ? ('Log at least 2 full-tank refuels to plot real consumption (' + window.GP_UTILS.esc(unitLabel) + ')')
+        : ('რეალური საწვავის ხარჯის გრაფიკისთვის ჩაინიშნეთ მინიმუმ 2 სრული ავზის ჩასხმა (' + window.GP_UTILS.esc(unitLabel) + ')')) + '</div>';
     }
     if (points.length === 1) {
       const p = points[0];
       return `
         <svg viewBox="0 0 340 90" style="width:100%;height:auto;display:block;">
-          <line x1="20" y1="62" x2="320" y2="62" stroke="rgba(255,255,255,0.06)"/>
+          <line x1="20" y1="62" x2="320" y2="62" stroke="var(--hairline)"/>
           <circle cx="170" cy="36" r="5" fill="var(--accent)"/>
           <circle cx="170" cy="36" r="11" fill="var(--accent-tint)"/>
           <text x="170" y="18" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="700">${p.val} ${window.GP_UTILS.esc(unitLabel)}</text>
-          <text x="170" y="80" text-anchor="middle" fill="var(--muted)" font-size="10">${window.GP_UTILS.esc(p.date)} • დაამატე კიდევ 1 სრული ჩასხმა ტრენდისთვის</text>
+          <text x="170" y="80" text-anchor="middle" fill="var(--muted)" font-size="10">${window.GP_UTILS.esc(p.date)} • ${en ? 'Add 1 more full refuel for trend' : 'დაამატეთ კიდევ 1 სრული ჩასხმა ტრენდისთვის'}</text>
         </svg>
       `;
     }
@@ -85,7 +92,7 @@ window.GP_CHARTS = (function () {
             <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
           </linearGradient>
         </defs>
-        <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="rgba(255,255,255,0.06)"/>
+        <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="var(--hairline)"/>
         <polygon points="${area}" fill="url(#gpConsGrad)"/>
         <polyline points="${poly}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         ${coords.map(c => `
@@ -98,6 +105,7 @@ window.GP_CHARTS = (function () {
   }
 
   function renderMonthlyExpensesHtml(car) {
+    const en = isEn();
     const monthsMap = {};
     const now = new Date();
     for (let i = 4; i >= 0; i--) {
@@ -120,10 +128,15 @@ window.GP_CHARTS = (function () {
     const hasAny = items.some(x => (x.fuel + x.maint) > 0);
 
     if (!hasAny) {
-      return '<div class="empty-msg" style="padding:10px 6px;">ჩაწერე ჩასხმები ან სერვისები ბოლო 5 თვის ხარჯების სანახავად</div>';
+      return '<div class="empty-msg" style="padding:10px 6px;">' + (en
+        ? 'Log refuels or services to see your 5-month expense history'
+        : 'ბოლო 5 თვის ხარჯების სანახავად ჩაინიშნეთ ჩასხმები ან სერვისები') + '</div>';
     }
 
-    const monthNames = ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'];
+    const monthNames = en
+      ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+      : ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'];
+
     return `
       <div style="display:flex;gap:10px;align-items:flex-end;padding:8px 4px 2px;">
         ${items.map(it => {
@@ -135,8 +148,8 @@ window.GP_CHARTS = (function () {
             <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;">
               <span style="font-size:11px;font-weight:700;color:${tot > 0 ? 'var(--text)' : 'var(--muted)'};font-variant-numeric:tabular-nums;">${tot > 0 ? Math.round(tot) + '₾' : '—'}</span>
               <div style="width:100%;max-width:34px;height:66px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;">
-                ${mPct > 0 ? `<div style="width:100%;height:${Math.max(6, mPct)}%;background:var(--accent);border-radius:4px;" title="სერვისი: ${Math.round(it.maint)}₾"></div>` : ''}
-                ${fPct > 0 ? `<div style="width:100%;height:${Math.max(6, fPct)}%;background:var(--green);border-radius:4px;" title="საწვავი: ${Math.round(it.fuel)}₾"></div>` : ''}
+                ${mPct > 0 ? `<div style="width:100%;height:${Math.max(6, mPct)}%;background:var(--accent);border-radius:4px;" title="${en ? 'Service' : 'სერვისი'}: ${Math.round(it.maint)}₾"></div>` : ''}
+                ${fPct > 0 ? `<div style="width:100%;height:${Math.max(6, fPct)}%;background:var(--green);border-radius:4px;" title="${en ? 'Fuel' : 'საწვავი'}: ${Math.round(it.fuel)}₾"></div>` : ''}
               </div>
               <span style="font-size:11px;color:var(--muted);font-weight:600;">${monthNames[mIdx]}</span>
             </div>
@@ -144,8 +157,8 @@ window.GP_CHARTS = (function () {
         }).join('')}
       </div>
       <div style="display:flex;justify-content:center;gap:16px;margin-top:9px;font-size:11.5px;color:var(--muted);">
-        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--green);margin-right:5px;"></span>საწვავი</span>
-        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--accent);margin-right:5px;"></span>სერვისი</span>
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--green);margin-right:5px;"></span>${en ? 'Fuel' : 'საწვავი'}</span>
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--accent);margin-right:5px;"></span>${en ? 'Service' : 'სერვისი'}</span>
       </div>
     `;
   }

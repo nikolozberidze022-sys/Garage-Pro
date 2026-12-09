@@ -14,8 +14,35 @@ window.GP_I18N = (function () {
 
   /* ==================== EXACT PHRASE DICTIONARY (KA -> EN) ==================== */
   const EXACT = {
-    // App Identity & Navigation
-    'Garage PRO — ჭკვიანი ავტო-გარაჟი': 'Garage PRO — Smart Auto Garage',
+    // App Identity & Navigation (v1 Studio Formal KA -> EN)
+    'Garage PRO — ავტომობილის მართვის პანელი': 'Garage PRO — Vehicle Studio Console',
+    'Garage PRO — ჭკვიანი ავტო-გარაჟი': 'Garage PRO — Vehicle Studio Console',
+    'ავტომობილის მთავარი პანელი': 'Vehicle Main Console',
+    'ავტომობილების მართვა': 'Manage Vehicles',
+    'ავტომობილი': 'Vehicle',
+    'საწვავი': 'Fuel',
+    'მგზავრობა': 'Trips',
+    'ფასები': 'Prices',
+    'ჩასხმები': 'Refuels',
+    'სწრაფი ინსტრუმენტები': 'Quick Tools',
+    'ავტოგასამართი სადგური': 'Fuel Station',
+    'გადახდილი თანხა (₾)': 'Amount Paid (GEL)',
+    'ლიტრაჟი (ლ) • ავტო': 'Liters (L) • Auto',
+    'ავტო-გამოთვლა': 'Auto-calculated',
+    'სრული ავზი (რეალური საწვავის ხარჯის გამოსათვლელად)': 'Full tank (for real consumption tracking)',
+    'სრული ავზი': 'Full Tank',
+    'ჩასხმის შენახვა': 'Save Refuel',
+    'საწვავის ჩასხმის აღრიცხვა': 'Log Refuel',
+    'საწვავის ხარჯის ტრენდი': 'Fuel Consumption Trend',
+    'ბოლო 5 თვის ხარჯები (საწვავი და სერვისი)': 'Last 5 Months Expenses (Fuel & Service)',
+    'მგზავრობების ისტორია': 'Trip History',
+    'ავტო-ჩართვა': 'Auto-Start',
+    'ტექინსპექტირება': 'Tech Inspection',
+    'საწვავის ფილტრი / ავზის ბადე': 'Fuel Filter / Tank Strainer',
+    'ხელმისაწვდომია ახალი ვერსია': 'New Version Available',
+    'განაახლეთ აპლიკაცია — თქვენი მონაცემები უცვლელად შეინახება': 'Update the app — your data remains safely preserved',
+    'დააყენეთ Garage PRO ეკრანზე': 'Install Garage PRO on Home Screen',
+    'მუშაობს 100% ოფლაინ რეჟიმში': 'Works 100% offline',
     'ჭკვიანი ავტო-გარაჟი': 'Smart Auto Garage',
     'გარაჟი': 'Garage',
     'წვა': 'Fuel',
@@ -991,7 +1018,7 @@ window.GP_I18N = (function () {
     isApplying = true;
     try {
       document.documentElement.lang = currentLang;
-      document.title = currentLang === 'en' ? 'Garage PRO — Smart Auto Garage' : 'Garage PRO — ჭკვიანი ავტო-გარაჟი';
+      document.title = currentLang === 'en' ? 'Garage PRO — Vehicle Studio Console' : 'Garage PRO — ავტომობილის მართვის პანელი';
       processElement(root || document.body);
       updateLangControls();
     } finally {

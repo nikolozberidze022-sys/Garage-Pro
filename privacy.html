@@ -144,13 +144,13 @@
 
       <div class="card">
         <h2>4. მონაცემების წაშლა და კონტროლი</h2>
-        <p>თქვენ სრულად აკონტროლებთ თქვენს მონაცემებს. აპლიკაციაში შეგიძლიათ წაშალოთ ნებისმიერი ავტომობილი, თრიპი ან ჩანაწერი, ხოლო აპლიკაციის წაშლისას (Uninstall) ყველა ლოკალური მონაცემი სრულად იშლება მოწყობილობიდან.</p>
+        <p>თქვენ სრულად აკონტროლებთ თქვენს მონაცემებს. აპლიკაციაში შეგიძლიათ წაშალოთ ნებისმიერი ავტომობილი, მგზავრობა ან ჩანაწერი, ხოლო აპლიკაციის წაშლისას (Uninstall) ყველა ლოკალური მონაცემი სრულად იშლება მოწყობილობიდან.</p>
       </div>
 
       <div class="card">
         <h2>5. სავაჭრო ნიშნები და კონტაქტი</h2>
         <p>ყველა ავტომობილის მარკის სახელი, ლოგო და სავაჭრო ნიშანი ეკუთვნის მათ შესაბამის მფლობელებს და გამოიყენება მხოლოდ იდენტიფიკაციისა და საინფორმაციო მიზნებისთვის.</p>
-        <p>კითხვებისთვის: <a href="https://github.com/nikolozberidze022-sys/Garage-Pro" style="color:var(--accent-text);">github.com/nikolozberidze022-sys/Garage-Pro</a></p>
+        <p>კითხვებისა და მხარდაჭერისთვის: <a href="mailto:nikoloz.beridze022@gmail.com" style="color:var(--accent-text);">nikoloz.beridze022@gmail.com</a> • <a href="https://github.com/nikolozberidze022-sys/Garage-Pro" style="color:var(--accent-text);">GitHub</a></p>
       </div>
     </main>
 
@@ -198,7 +198,7 @@
       <div class="card">
         <h2>5. Trademarks &amp; Contact</h2>
         <p>All vehicle brand names, logos, and trademarks belong to their respective owners and are used solely for identification and informational purposes.</p>
-        <p>Support &amp; inquiries: <a href="https://github.com/nikolozberidze022-sys/Garage-Pro" style="color:var(--accent-text);">github.com/nikolozberidze022-sys/Garage-Pro</a></p>
+        <p>Support &amp; inquiries: <a href="mailto:nikoloz.beridze022@gmail.com" style="color:var(--accent-text);">nikoloz.beridze022@gmail.com</a> • <a href="https://github.com/nikolozberidze022-sys/Garage-Pro" style="color:var(--accent-text);">GitHub</a></p>
       </div>
     </main>
 
@@ -220,7 +220,7 @@
       try {
         const q = new URLSearchParams(location.search).get('lang');
         if (q === 'en' || q === 'ka') { setPageLang(q); return; }
-        const raw = localStorage.getItem('garage_pro_state_v2');
+        const raw = localStorage.getItem('garage_pro_v1');
         if (raw && JSON.parse(raw).lang === 'en') setPageLang('en');
       } catch (e) {}
     })();

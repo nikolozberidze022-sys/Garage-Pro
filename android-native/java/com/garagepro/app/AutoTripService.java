@@ -29,18 +29,14 @@ import org.json.JSONObject;
 
 /**
  * Hardened Foreground GPS Auto-Trip Service:
- * 1) Smart Disconnect Watchdog + GPS Motion Guard (ACTION_TRIGGER_DISCONNECTED):
- *    - Never immediately kills a trip on wireless Android Auto / SmartBox BT handoff.
- *    - Only starts a 60-second stationary watchdog when BOTH Bluetooth & Android Auto are disconnected.
- *    - Cancels pending stop immediately on reconnect (ACTION_START or live AA projection).
- *    - Resets the 60s stationary timer whenever GPS detects movement (speed >= 6 km/h or >= 20m delta).
- *    - Finishes & saves ONLY after 60 continuous seconds stationary (speed < 4 km/h).
- * 2) Reliable Background Wake & GPS Step Precision:
- *    - PowerManager.PARTIAL_WAKE_LOCK with 4-hour safety timeout (always released in finishTrip & onDestroy).
- *    - Dynamic minStep: 10f moving (>= 1.5 m/s) / 22f stationary or very slow.
- *    - Dual GPS + Fused/Network fallback + START_STICKY process-kill state recovery.
- * 3) Diagnostic Error Logging:
- *    - Records events & errors to SharedPreferences ("lastAutoEvent" + "auto_last_error").
+ * - Smart 60-second Disconnect Watchdog + GPS Motion Guard + instant multi-car switch (Vehicle A -> Vehicle B).
+ * - Speed-tiered traffic buckets:
+ *     * IDLE_MAX_KMH = 5.0f (standstill idleMs)
+ *     * HEAVY_TRAFFIC_MAX_KMH = 8.0f (heavy crawl 0-8 km/h heavyTrafficMs)
+ *     * TRAFFIC_MAX_KMH = 22.5f (moderate traffic 8-22.5 km/h slowTrafficMs; trafficMs = heavy + slow)
+ * - Captures startLat/startLng & endLat/endLng for 100% offline A->B district resolution on-device.
+ * - Filtered elevation (altGainM/altLossM) with Android O+ optional vertical accuracy guard.
+ * - Routes post-trip checks cleanly through SideloadUpdater + LocalReminderManager.
  */
 public class AutoTripService extends Service implements LocationListener {
     public static final String ACTION_START = "com.garagepro.app.ACTION_START_TRIP";
@@ -57,8 +53,10 @@ public class AutoTripService extends Service implements LocationListener {
     private static final int DONE_NOTIF_ID = 7022;
     private static final int ERR_NOTIF_ID = 7023;
 
-    private static final float TRAFFIC_MAX_KMH = 7.0f;
     private static final float IDLE_MAX_KMH = 5.0f;
+    private static final float HEAVY_TRAFFIC_MAX_KMH = 8.0f;
+    private static final float TRAFFIC_MAX_KMH = 22.5f;
+
     private static final long DISCONNECT_WATCHDOG_MS = 60_000L;
     private static final float WATCHDOG_MOVE_KMH = 6.0f;
     private static final double WATCHDOG_MOVE_METERS = 20.0;
@@ -83,13 +81,15 @@ public class AutoTripService extends Service implements LocationListener {
     private long lastLocationAt = 0L;
     private long lastMovementAt = 0L;
     private long lastGpsFixAt = 0L;
+
     private long activeMs = 0L;
+    private long heavyTrafficMs = 0L;
+    private long slowTrafficMs = 0L;
     private long trafficMs = 0L;
     private long idleMs = 0L;
     private int stopCount = 0;
     private boolean wasInStop = false;
 
-    // Trigger & Smart Disconnect Watchdog state
     private boolean btTriggerConnected = false;
     private boolean trackedByCarProjection = false;
     private boolean disconnectWatchdogActive = false;
@@ -104,6 +104,41 @@ public class AutoTripService extends Service implements LocationListener {
     private double altGainM = 0.0;
     private double altLossM = 0.0;
     private double lastRefAltM = Double.NaN;
+    private double startLat = Double.NaN;
+    private double startLng = Double.NaN;
+    private double endLat = Double.NaN;
+    private double endLng = Double.NaN;
+
+    private boolean isAndroidAutoAllowed() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(AutoTripBridge.PREFS_NAME, Context.MODE_PRIVATE);
+            JSONObject cfg = new JSONObject(prefs.getString(AutoTripBridge.KEY_CONFIG, "{}"));
+            return cfg.optBoolean("androidAutoTrigger", false);
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    private void accumulateSpeedBuckets(float speedKmh, long dtMs) {
+        if (dtMs <= 0L) return;
+        activeMs += dtMs;
+        if (speedKmh <= HEAVY_TRAFFIC_MAX_KMH) {
+            heavyTrafficMs += dtMs;
+            trafficMs = heavyTrafficMs + slowTrafficMs;
+        } else if (speedKmh <= TRAFFIC_MAX_KMH) {
+            slowTrafficMs += dtMs;
+            trafficMs = heavyTrafficMs + slowTrafficMs;
+        }
+        if (speedKmh <= IDLE_MAX_KMH) {
+            idleMs += dtMs;
+            if (!wasInStop) {
+                wasInStop = true;
+                stopCount++;
+            }
+        } else if (speedKmh >= 14.0f) {
+            wasInStop = false;
+        }
+    }
 
     private final Runnable trafficTicker = new Runnable() {
         @Override
@@ -118,44 +153,26 @@ public class AutoTripService extends Service implements LocationListener {
             if (hasStartedMoving) {
                 long dtMs = Math.min(5000L, Math.max(0L, now - lastSampleAt));
                 if (dtMs > 0L) {
-                    activeMs += dtMs;
-                    if (effSpeed <= TRAFFIC_MAX_KMH) {
-                        trafficMs += dtMs;
-                    }
-                    if (effSpeed <= IDLE_MAX_KMH) {
-                        idleMs += dtMs;
-                        if (!wasInStop) {
-                            wasInStop = true;
-                            stopCount++;
-                        }
-                    } else if (effSpeed >= 14.0f) {
-                        wasInStop = false;
-                    }
+                    accumulateSpeedBuckets(effSpeed, dtMs);
                     lastSampleAt = now;
                 }
                 saveLiveState(true);
             }
 
             if (!"ხელით".equals(triggerName)) {
-                boolean carNow = CarModeDetector.isCarConnected(AutoTripService.this);
+                boolean aaAllowed = isAndroidAutoAllowed();
+                boolean carNow = aaAllowed && CarModeDetector.isCarConnected(AutoTripService.this);
                 if (carNow) {
-                    // Android Auto projection is active -> cancel any pending disconnect watchdog!
                     if (disconnectWatchdogActive) {
                         cancelDisconnectWatchdog("Android Auto projection active");
                     }
                     if (!trackedByCarProjection) {
                         trackedByCarProjection = true;
-                        CarModeDetector.CarState cs = CarModeDetector.detect(AutoTripService.this);
-                        if (cs.label != null && !cs.label.isEmpty()) {
-                            triggerName = cs.label;
-                        }
                     }
                 } else if (trackedByCarProjection && !btTriggerConnected && !disconnectWatchdogActive) {
-                    // Projection dropped silently while Bluetooth is also disconnected -> arm 60s watchdog
                     armDisconnectWatchdog(now, "Android Auto disconnected");
                 }
 
-                // Smart Disconnect Watchdog + GPS Motion Guard (60 continuous stationary seconds)
                 if (disconnectWatchdogActive) {
                     if (btTriggerConnected || carNow) {
                         cancelDisconnectWatchdog("trigger reconnected");
@@ -169,7 +186,6 @@ public class AutoTripService extends Service implements LocationListener {
                     }
                 }
 
-                // Stale parked safety cap (60 min zero movement + no car projection)
                 if (!carNow && !btTriggerConnected && lastMovementAt > 0L && (now - lastMovementAt) >= STALE_PARKED_CAP_MS) {
                     AutoTripBridge.recordAutoEvent(AutoTripService.this, "STALE_PARKED_FINISH: 60m idle");
                     finishTrip(true);
@@ -197,11 +213,6 @@ public class AutoTripService extends Service implements LocationListener {
         AutoTripBridge.recordAutoEvent(this, "WATCHDOG_CANCELLED: " + reason);
     }
 
-    /**
-     * Evaluates GPS Motion Guard while disconnect watchdog is active.
-     * - If speed >= 6 km/h or distance increased by >= 20m -> reset 60s stationary timer & keep recording.
-     * - Returns true ONLY once speed < 4 km/h continuously for 60 seconds.
-     */
     private boolean evaluateWatchdogShouldStop(long now, float effSpeedKmh) {
         boolean movedDist = (totalMeters - watchdogBaselineMeters) >= WATCHDOG_MOVE_METERS;
         if (effSpeedKmh >= WATCHDOG_MOVE_KMH || movedDist) {
@@ -215,7 +226,6 @@ public class AutoTripService extends Service implements LocationListener {
             }
             return (now - stationarySinceMs) >= DISCONNECT_WATCHDOG_MS;
         }
-        // Speed between 4 and 6 km/h: not stationary, so continuous 60s timer resets
         stationarySinceMs = 0L;
         return false;
     }
@@ -229,7 +239,6 @@ public class AutoTripService extends Service implements LocationListener {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        // Handle START_STICKY process restart (intent == null) by recovering active trip cleanly
         if (intent == null) {
             if (!isRunning && restoreFromLiveState()) {
                 if (!promoteToForeground()) {
@@ -271,21 +280,15 @@ public class AutoTripService extends Service implements LocationListener {
                 if ("bluetooth".equals(trigType)) {
                     btTriggerConnected = false;
                 }
-                boolean aaConnected = CarModeDetector.isCarConnected(this);
+                boolean aaConnected = isAndroidAutoAllowed() && CarModeDetector.isCarConnected(this);
                 if (!btTriggerConnected && !aaConnected) {
                     armDisconnectWatchdog(
                         System.currentTimeMillis(),
                         (trigLabel != null && !trigLabel.isEmpty()) ? trigLabel : (trigType != null ? trigType : "disconnect")
                     );
                 } else {
-                    // Either Android Auto or bound Bluetooth is still connected -> keep recording!
-                    if (aaConnected) {
-                        trackedByCarProjection = true;
-                    }
-                    AutoTripBridge.recordAutoEvent(
-                        this,
-                        "DISCONNECT_IGNORED: bt=" + btTriggerConnected + ", aa=" + aaConnected
-                    );
+                    if (aaConnected) trackedByCarProjection = true;
+                    AutoTripBridge.recordAutoEvent(this, "DISCONNECT_IGNORED: bt=" + btTriggerConnected + ", aa=" + aaConnected);
                 }
                 saveLiveState(true);
             } else {
@@ -294,20 +297,20 @@ public class AutoTripService extends Service implements LocationListener {
             return isRunning ? START_STICKY : START_NOT_STICKY;
         }
 
-        // Guard Android 14+ foregroundServiceType="location" permission
         boolean hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         boolean hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         if (!hasFine && !hasCoarse) {
-            recordFailure("ლოკაციის ნებართვა არ არის ჩართული — ჩართე ავტო-გარბენისთვის.");
+            recordFailure("ლოკაციის ნებართვა არ არის ჩართული — ჩართეთ ავტომატური გარბენისთვის.");
             stopSelf();
             return START_NOT_STICKY;
         }
 
+        String incomingVehId = intent.getStringExtra(EXTRA_VEHICLE_ID) != null ? intent.getStringExtra(EXTRA_VEHICLE_ID) : "";
         String incomingTrig = intent.getStringExtra(EXTRA_TRIGGER_NAME);
         String incomingType = intent.getStringExtra(EXTRA_TRIGGER_TYPE);
 
         if (isRunning) {
-            // Keep manually started trips strictly manual — never overwrite with Android Auto / Bluetooth
+            // Keep manually started trips strictly manual — never overwrite with Bluetooth / Android Auto
             if ("ხელით".equals(triggerName)) {
                 AutoTripBridge.recordAutoEvent(
                     this,
@@ -315,24 +318,32 @@ public class AutoTripService extends Service implements LocationListener {
                 );
                 return START_STICKY;
             }
-            // Reconnect of Bluetooth or Android Auto -> cancel pending stop & keep the same trip!
-            if ("bluetooth".equals(incomingType)) {
-                btTriggerConnected = true;
-            }
-            if ("car_mode".equals(incomingType)
-                    || (incomingTrig != null && (incomingTrig.contains("Android Auto") || incomingTrig.contains("Car Mode") || incomingTrig.contains("Automotive")))) {
-                trackedByCarProjection = true;
-                if (incomingTrig != null && !incomingTrig.isEmpty()) {
-                    triggerName = incomingTrig;
+
+            // Multi-car switch guard: if Vehicle A is active (or in 60s watchdog) and a trigger arrives for Vehicle B,
+            // immediately finalize & save Vehicle A's trip and start a brand-new trip for Vehicle B!
+            if (!incomingVehId.isEmpty() && !vehicleId.isEmpty() && !vehicleId.equals(incomingVehId)) {
+                AutoTripBridge.recordAutoEvent(this, "VEHICLE_SWITCH: " + vehicleId + " -> " + incomingVehId + " (" + incomingTrig + ")");
+                persistFinishedTrip(System.currentTimeMillis());
+                isRunning = false;
+                // Fall through cleanly below to initialize & start the new trip for Vehicle B!
+            } else {
+                if ("bluetooth".equals(incomingType)) {
+                    btTriggerConnected = true;
+                    if (incomingTrig != null && !incomingTrig.isEmpty()) {
+                        triggerName = incomingTrig;
+                    }
                 }
+                if ("car_mode".equals(incomingType) && isAndroidAutoAllowed()) {
+                    trackedByCarProjection = true;
+                }
+                cancelDisconnectWatchdog("ACTION_START reconnect (" + (incomingTrig != null ? incomingTrig : "Auto") + ")");
+                saveLiveState(true);
+                return START_STICKY;
             }
-            cancelDisconnectWatchdog("ACTION_START reconnect (" + (incomingTrig != null ? incomingTrig : "Auto") + ")");
-            saveLiveState(true);
-            return START_STICKY;
         }
 
         // Start a brand-new trip
-        vehicleId = intent.getStringExtra(EXTRA_VEHICLE_ID) != null ? intent.getStringExtra(EXTRA_VEHICLE_ID) : "";
+        vehicleId = incomingVehId;
         carName = intent.getStringExtra(EXTRA_CAR_NAME) != null ? intent.getStringExtra(EXTRA_CAR_NAME) : "Garage PRO";
         triggerName = (incomingTrig != null && !incomingTrig.isEmpty()) ? incomingTrig : "Auto";
         startedAt = System.currentTimeMillis();
@@ -346,17 +357,15 @@ public class AutoTripService extends Service implements LocationListener {
         lastMovementAt = startedAt;
         lastGpsFixAt = 0L;
         activeMs = 0L;
+        heavyTrafficMs = 0L;
+        slowTrafficMs = 0L;
         trafficMs = 0L;
         idleMs = 0L;
         stopCount = 0;
         wasInStop = false;
         btTriggerConnected = "bluetooth".equals(incomingType);
-        trackedByCarProjection = !"ხელით".equals(triggerName) && (
-            "car_mode".equals(incomingType)
-            || triggerName.contains("Android Auto")
-            || triggerName.contains("Car Mode")
-            || triggerName.contains("Automotive")
-            || CarModeDetector.isCarConnected(this)
+        trackedByCarProjection = !"ხელით".equals(triggerName) && isAndroidAutoAllowed() && (
+            "car_mode".equals(incomingType) || CarModeDetector.isCarConnected(this)
         );
         disconnectWatchdogActive = false;
         stationarySinceMs = 0L;
@@ -369,6 +378,10 @@ public class AutoTripService extends Service implements LocationListener {
         altGainM = 0.0;
         altLossM = 0.0;
         lastRefAltM = Double.NaN;
+        startLat = Double.NaN;
+        startLng = Double.NaN;
+        endLat = Double.NaN;
+        endLng = Double.NaN;
         isRunning = true;
 
         if (!promoteToForeground()) {
@@ -388,8 +401,8 @@ public class AutoTripService extends Service implements LocationListener {
     private boolean promoteToForeground() {
         Notification notif = buildNotification(
             totalMeters > 10.0
-                ? String.format(Locale.US, "იწერს გარბენს • %.2f კმ", totalMeters / 1000.0)
-                : "იწერს გარბენს • 0.0 კმ"
+                ? String.format(Locale.US, "მიმდინარე მგზავრობა • %.2f კმ", totalMeters / 1000.0)
+                : "მიმდინარე მგზავრობა • 0.0 კმ"
         );
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -401,7 +414,7 @@ public class AutoTripService extends Service implements LocationListener {
         } catch (Throwable e) {
             isRunning = false;
             AutoTripBridge.recordAutoEvent(this, "FGS_PROMOTE_ERR: " + e.getClass().getSimpleName() + ": " + e.getMessage());
-            recordFailure("ფონური GPS დაიბლოკა სისტემის მიერ — ჩართე „Allow all the time“ და გამორთე ბატარეის შეზღუდვა.");
+            recordFailure("ფონური GPS დაიბლოკა სისტემის მიერ — ჩართეთ „Allow all the time“ და გამორთეთ ბატარეის შეზღუდვა.");
             stopSelf();
             return false;
         }
@@ -426,7 +439,9 @@ public class AutoTripService extends Service implements LocationListener {
             startedAt = oldStart;
             totalMeters = obj.optDouble("meters", 0.0);
             activeMs = obj.optLong("activeMs", 0L);
-            trafficMs = obj.optLong("trafficMs", 0L);
+            heavyTrafficMs = obj.optLong("heavyTrafficMs", obj.optLong("trafficMs", 0L));
+            slowTrafficMs = obj.optLong("slowTrafficMs", 0L);
+            trafficMs = heavyTrafficMs + slowTrafficMs;
             idleMs = obj.optLong("idleMs", 0L);
             stopCount = obj.optInt("stopCount", 0);
             maxSpeedKmh = (float) obj.optDouble("maxSpeedKmh", 0.0);
@@ -435,8 +450,12 @@ public class AutoTripService extends Service implements LocationListener {
             altGainM = obj.optDouble("altGainM", 0.0);
             altLossM = obj.optDouble("altLossM", 0.0);
             lastRefAltM = Double.NaN;
+            startLat = obj.has("startLat") ? obj.optDouble("startLat", Double.NaN) : Double.NaN;
+            startLng = obj.has("startLng") ? obj.optDouble("startLng", Double.NaN) : Double.NaN;
+            endLat = obj.has("endLat") ? obj.optDouble("endLat", Double.NaN) : Double.NaN;
+            endLng = obj.has("endLng") ? obj.optDouble("endLng", Double.NaN) : Double.NaN;
             btTriggerConnected = obj.optBoolean("btTriggerConnected", false);
-            trackedByCarProjection = obj.optBoolean("trackedByCarProjection", CarModeDetector.isCarConnected(this));
+            trackedByCarProjection = obj.optBoolean("trackedByCarProjection", false);
             hasStartedMoving = totalMeters >= 40.0 || activeMs > 0L;
             lastSampleAt = now;
             lastLocationAt = now;
@@ -499,7 +518,7 @@ public class AutoTripService extends Service implements LocationListener {
             }
             if (!anyStarted) {
                 AutoTripBridge.recordAutoEvent(this, "GPS_PROVIDER_OFF: no enabled providers");
-                recordFailure("GPS გამორთულია ტელეფონში — ჩართე ლოკაცია ავტო-გარბენისთვის.");
+                recordFailure("GPS გამორთულია ტელეფონში — ჩართეთ ლოკაცია ავტომატური გარბენისთვის.");
             }
         } catch (Throwable e) {
             AutoTripBridge.recordAutoEvent(this, "GPS_START_ERR: " + e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -514,7 +533,6 @@ public class AutoTripService extends Service implements LocationListener {
         String provider = loc.getProvider();
         boolean isGps = LocationManager.GPS_PROVIDER.equals(provider);
 
-        // If fresh GPS fixes are arriving (<6s old), ignore noisier non-GPS fixes
         if (!isGps && lastGpsFixAt > 0L && (now - lastGpsFixAt) < 6000L) {
             return;
         }
@@ -534,6 +552,12 @@ public class AutoTripService extends Service implements LocationListener {
         lastLocationAt = now;
         if (lastAccepted == null) {
             lastAccepted = loc;
+            if (Double.isNaN(startLat)) {
+                startLat = loc.getLatitude();
+                startLng = loc.getLongitude();
+            }
+            endLat = loc.getLatitude();
+            endLng = loc.getLongitude();
             if (currentSpeedKmh >= 8.0f) {
                 hasStartedMoving = true;
                 lastSampleAt = now;
@@ -557,10 +581,15 @@ public class AutoTripService extends Service implements LocationListener {
         if (distM >= minStep && impliedKmh <= 240.0) {
             totalMeters += distM;
             lastMovementAt = now;
+            if (Double.isNaN(startLat)) {
+                startLat = lastAccepted.getLatitude();
+                startLng = lastAccepted.getLongitude();
+            }
+            endLat = loc.getLatitude();
+            endLng = loc.getLongitude();
             if (!loc.hasSpeed()) {
                 currentSpeedKmh = (float) impliedKmh;
             }
-            // Filtered GPS elevation (uphill/downhill): only after moving & accepted horizontal step
             if (hasStartedMoving && loc.hasAltitude() && loc.hasAccuracy() && loc.getAccuracy() <= 30f) {
                 boolean vAccOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.O
                     || !loc.hasVerticalAccuracy()
@@ -572,11 +601,8 @@ public class AutoTripService extends Service implements LocationListener {
                     } else {
                         double dAlt = alt - lastRefAltM;
                         if (Math.abs(dAlt) >= 7.0 && Math.abs(dAlt) <= Math.max(25.0, distM * 0.28)) {
-                            if (dAlt > 0.0) {
-                                altGainM += dAlt;
-                            } else {
-                                altLossM += Math.abs(dAlt);
-                            }
+                            if (dAlt > 0.0) altGainM += dAlt;
+                            else altLossM += Math.abs(dAlt);
                             lastRefAltM = alt;
                         }
                     }
@@ -588,7 +614,6 @@ public class AutoTripService extends Service implements LocationListener {
             currentSpeedKmh = 0f;
         }
 
-        // Update GPS Motion Guard immediately on fresh fixes
         if (disconnectWatchdogActive) {
             if (evaluateWatchdogShouldStop(now, currentSpeedKmh)) {
                 AutoTripBridge.recordAutoEvent(this, "WATCHDOG_FINISH_GPS: 60s stationary -> save " + Math.round(totalMeters) + "m");
@@ -608,19 +633,7 @@ public class AutoTripService extends Service implements LocationListener {
         if (hasStartedMoving) {
             long dtMs = Math.min(5000L, Math.max(0L, now - lastSampleAt));
             if (dtMs > 0L) {
-                activeMs += dtMs;
-                if (currentSpeedKmh <= TRAFFIC_MAX_KMH) {
-                    trafficMs += dtMs;
-                }
-                if (currentSpeedKmh <= IDLE_MAX_KMH) {
-                    idleMs += dtMs;
-                    if (!wasInStop) {
-                        wasInStop = true;
-                        stopCount++;
-                    }
-                } else if (currentSpeedKmh >= 14.0f) {
-                    wasInStop = false;
-                }
+                accumulateSpeedBuckets(currentSpeedKmh, dtMs);
                 lastSampleAt = now;
             }
             if (currentSpeedKmh > maxSpeedKmh && currentSpeedKmh <= 240f) {
@@ -654,13 +667,61 @@ public class AutoTripService extends Service implements LocationListener {
         long stopAt = (stationarySinceMs > 0L) ? stationarySinceMs : now;
         long waitMs = Math.max(0L, now - stopAt);
         activeMs = Math.max(0L, activeMs - waitMs);
-        trafficMs = Math.max(0L, trafficMs - waitMs);
+        heavyTrafficMs = Math.max(0L, heavyTrafficMs - waitMs);
         idleMs = Math.max(0L, idleMs - waitMs);
+        trafficMs = heavyTrafficMs + slowTrafficMs;
         finishTrip(true, stopAt);
     }
 
     private void finishTrip(boolean saveTrip) {
         finishTrip(saveTrip, System.currentTimeMillis());
+    }
+
+    private void persistFinishedTrip(long customEndedAt) {
+        if (!isRunning || totalMeters < 80.0) return;
+        long endTs = (customEndedAt > 0L) ? customEndedAt : System.currentTimeMillis();
+        long effectiveMs = activeMs > 0L ? activeMs : Math.max(60000L, Math.max(0L, endTs - startedAt));
+        long durMin = Math.max(1L, Math.round(effectiveMs / 60000.0));
+        trafficMs = heavyTrafficMs + slowTrafficMs;
+        try {
+            SharedPreferences prefs = getSharedPreferences(AutoTripBridge.PREFS_NAME, Context.MODE_PRIVATE);
+            JSONArray arr = new JSONArray(prefs.getString(AutoTripBridge.KEY_PENDING_TRIPS, "[]"));
+            JSONObject item = new JSONObject();
+            item.put("vehicleId", vehicleId);
+            item.put("meters", Math.round(totalMeters));
+            item.put("startedAt", startedAt);
+            item.put("endedAt", endTs);
+            item.put("durMin", durMin);
+            item.put("activeMs", effectiveMs);
+            item.put("trafficMs", trafficMs);
+            item.put("heavyTrafficMs", heavyTrafficMs);
+            item.put("slowTrafficMs", slowTrafficMs);
+            item.put("idleMs", idleMs);
+            item.put("stopCount", stopCount);
+            item.put("maxSpeedKmh", Math.round(maxSpeedKmh));
+            item.put("hardAccelCount", hardAccelCount);
+            item.put("hardBrakeCount", hardBrakeCount);
+            item.put("altGainM", Math.round(altGainM));
+            item.put("altLossM", Math.round(altLossM));
+            if (!Double.isNaN(startLat) && !Double.isNaN(startLng)) {
+                item.put("startLat", startLat);
+                item.put("startLng", startLng);
+            }
+            if (!Double.isNaN(endLat) && !Double.isNaN(endLng)) {
+                item.put("endLat", endLat);
+                item.put("endLng", endLng);
+            }
+            item.put("triggerName", triggerName);
+            arr.put(item);
+            prefs.edit().putString(AutoTripBridge.KEY_PENDING_TRIPS, arr.toString()).apply();
+
+            showDoneNotification(totalMeters / 1000.0);
+            SideloadUpdater.onTripSaved(this);
+            LocalReminderManager.checkAndNotifyIfDue(this, true);
+            AutoTripBridge.recordAutoEvent(this, "TRIP_SAVED: +" + String.format(Locale.US, "%.2f", totalMeters / 1000.0) + "km (" + triggerName + ")");
+        } catch (Throwable e) {
+            AutoTripBridge.recordAutoEvent(this, "TRIP_SAVE_ERR: " + e.getClass().getSimpleName());
+        }
     }
 
     private void finishTrip(boolean saveTrip, long customEndedAt) {
@@ -677,39 +738,7 @@ public class AutoTripService extends Service implements LocationListener {
         }
 
         if (isRunning && saveTrip && totalMeters >= 80.0) {
-            long endTs = (customEndedAt > 0L) ? customEndedAt : System.currentTimeMillis();
-            long effectiveMs = activeMs > 0L ? activeMs : Math.max(60000L, Math.max(0L, endTs - startedAt));
-            long durMin = Math.max(1L, Math.round(effectiveMs / 60000.0));
-            try {
-                SharedPreferences prefs = getSharedPreferences(AutoTripBridge.PREFS_NAME, Context.MODE_PRIVATE);
-                JSONArray arr = new JSONArray(prefs.getString(AutoTripBridge.KEY_PENDING_TRIPS, "[]"));
-                JSONObject item = new JSONObject();
-                item.put("vehicleId", vehicleId);
-                item.put("meters", Math.round(totalMeters));
-                item.put("startedAt", startedAt);
-                item.put("endedAt", endTs);
-                item.put("durMin", durMin);
-                item.put("activeMs", effectiveMs);
-                item.put("trafficMs", trafficMs);
-                item.put("idleMs", idleMs);
-                item.put("stopCount", stopCount);
-                item.put("maxSpeedKmh", Math.round(maxSpeedKmh));
-                item.put("hardAccelCount", hardAccelCount);
-                item.put("hardBrakeCount", hardBrakeCount);
-                item.put("altGainM", Math.round(altGainM));
-                item.put("altLossM", Math.round(altLossM));
-                item.put("triggerName", triggerName);
-                arr.put(item);
-                prefs.edit().putString(AutoTripBridge.KEY_PENDING_TRIPS, arr.toString()).apply();
-
-                showDoneNotification(totalMeters / 1000.0);
-                if (!BuildConfig.IS_PLAY_STORE) {
-                    UpdateCheckReceiver.checkNowInBackground(this, false);
-                }
-                AutoTripBridge.recordAutoEvent(this, "TRIP_SAVED: +" + String.format(Locale.US, "%.2f", totalMeters / 1000.0) + "km (" + triggerName + ")");
-            } catch (Throwable e) {
-                AutoTripBridge.recordAutoEvent(this, "TRIP_SAVE_ERR: " + e.getClass().getSimpleName());
-            }
+            persistFinishedTrip(customEndedAt);
         } else if (isRunning) {
             AutoTripBridge.recordAutoEvent(this, saveTrip ? ("TRIP_SHORT_DISCARDED: " + Math.round(totalMeters) + "m") : "TRIP_CANCELLED");
         }
@@ -732,7 +761,9 @@ public class AutoTripService extends Service implements LocationListener {
             obj.put("accuracyM", Math.round(currentAccM));
             obj.put("startedAt", startedAt);
             obj.put("activeMs", activeMs);
-            obj.put("trafficMs", trafficMs);
+            obj.put("trafficMs", heavyTrafficMs + slowTrafficMs);
+            obj.put("heavyTrafficMs", heavyTrafficMs);
+            obj.put("slowTrafficMs", slowTrafficMs);
             obj.put("idleMs", idleMs);
             obj.put("stopCount", stopCount);
             obj.put("maxSpeedKmh", Math.round(maxSpeedKmh));
@@ -740,6 +771,14 @@ public class AutoTripService extends Service implements LocationListener {
             obj.put("hardBrakeCount", hardBrakeCount);
             obj.put("altGainM", Math.round(altGainM));
             obj.put("altLossM", Math.round(altLossM));
+            if (!Double.isNaN(startLat) && !Double.isNaN(startLng)) {
+                obj.put("startLat", startLat);
+                obj.put("startLng", startLng);
+            }
+            if (!Double.isNaN(endLat) && !Double.isNaN(endLng)) {
+                obj.put("endLat", endLat);
+                obj.put("endLng", endLng);
+            }
             obj.put("triggerName", triggerName);
             obj.put("btTriggerConnected", btTriggerConnected);
             obj.put("trackedByCarProjection", trackedByCarProjection);
@@ -771,10 +810,10 @@ public class AutoTripService extends Service implements LocationListener {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
                 CHANNEL_ID,
-                "Garage PRO ავტო-გარბენი",
+                "Garage PRO ავტომატური გარბენი",
                 NotificationManager.IMPORTANCE_LOW
             );
-            ch.setDescription("მანქანის გარბენის ფონური GPS ათვლა");
+            ch.setDescription("ავტომობილის გარბენის ფონური GPS აღრიცხვა");
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
         }
@@ -799,7 +838,7 @@ public class AutoTripService extends Service implements LocationListener {
     private void updateNotification() {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
-            String txt = String.format(Locale.US, "იწერს გარბენს • %.2f კმ • %d კმ/სთ", totalMeters / 1000.0, Math.round(currentSpeedKmh));
+            String txt = String.format(Locale.US, "მიმდინარე მგზავრობა • %.2f კმ • %d კმ/სთ", totalMeters / 1000.0, Math.round(currentSpeedKmh));
             nm.notify(NOTIF_ID, buildNotification(txt));
         }
     }
@@ -814,7 +853,7 @@ public class AutoTripService extends Service implements LocationListener {
         );
         String txt = String.format(Locale.US, "+%.2f კმ დაემატა (%s)", km, carName);
         Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Garage PRO • თრიპი შენახულია")
+            .setContentTitle("Garage PRO • მგზავრობა შენახულია")
             .setContentText(txt)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setAutoCancel(true)
@@ -837,7 +876,7 @@ public class AutoTripService extends Service implements LocationListener {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
         Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Garage PRO • ავტო-გარბენის ნებართვა")
+            .setContentTitle("Garage PRO • ავტომატური გარბენის ნებართვა")
             .setContentText(reason)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(reason))
             .setSmallIcon(android.R.drawable.ic_dialog_alert)

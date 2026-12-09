@@ -15,17 +15,18 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Hardened Systemic Car Connection Receiver:
- * - Detects wired & wireless Android Auto (CarConnection projection + UiModeManager Car Mode + Car Dock)
- *   alongside bound Car Bluetooth triggers.
- * - Sends ACTION_TRIGGER_DISCONNECTED (never hard ACTION_STOP_SAVE) on ACL_DISCONNECTED / EXIT_CAR_MODE
- *   so AutoTripService's 60-second stationary + GPS motion watchdog protects wireless SmartBox handoffs.
- * - Verifies ACCESS_BACKGROUND_LOCATION on Android 10+ before starting the foreground location service.
- * - Persists timestamped diagnostic events (lastAutoEvent) on every trigger or error (zero silent catches).
+ * Hardened Car Connection Receiver:
+ * - Bluetooth MAC matching is the ONLY default auto-trip trigger (androidAutoTrigger defaults to false).
+ * - Tracks connected Bluetooth ACL MACs so even if Android Auto trigger is manually enabled under Advanced,
+ *   a trip will NOT start for an active vehicle whose bound btAddress conflicts with a different connected BT device.
+ * - Sends ACTION_TRIGGER_DISCONNECTED (never hard stop) so AutoTripService's 60s stationary + motion watchdog handles handoffs.
  */
 public class CarConnectionReceiver extends BroadcastReceiver {
     private static final String CHANNEL_ID = "garage_pro_trip_channel";
@@ -37,20 +38,33 @@ public class CarConnectionReceiver extends BroadcastReceiver {
         String action = intent.getAction();
 
         SharedPreferences prefs = context.getSharedPreferences(AutoTripBridge.PREFS_NAME, Context.MODE_PRIVATE);
-        String cfgRaw = prefs.getString(AutoTripBridge.KEY_CONFIG, "{}");
 
+        // Track live Bluetooth ACL connections even before filtering bindings
+        if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action) || BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)) {
+            BluetoothDevice dev = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+            if (dev != null && dev.getAddress() != null && !dev.getAddress().isEmpty()) {
+                updateConnectedBtSet(prefs, dev.getAddress(), BluetoothDevice.ACTION_ACL_CONNECTED.equals(action));
+            }
+        }
+
+        String cfgRaw = prefs.getString(AutoTripBridge.KEY_CONFIG, "{}");
         try {
             JSONObject cfg = new JSONObject(cfgRaw != null ? cfgRaw : "{}");
             if (!cfg.optBoolean("enabled", false)) return;
 
-            boolean allowAndroidAuto = cfg.optBoolean("androidAutoTrigger", true);
+            // Default strictly false: Bluetooth MAC is the sole default trigger
+            boolean allowAndroidAuto = cfg.optBoolean("androidAutoTrigger", false);
             String activeVehicleId = cfg.optString("activeVehicleId", "");
             JSONArray bindings = cfg.optJSONArray("vehicleBindings");
 
-            // 1) Official Android Auto Projection state update (Wired & Wireless)
+            // 1) Official Android Auto Projection state update (Advanced opt-in only)
             if (CarModeDetector.ACTION_CAR_CONNECTION_UPDATED.equals(action) && allowAndroidAuto) {
                 CarModeDetector.CarState st = CarModeDetector.detect(context);
                 if (st.connected) {
+                    if (isConflictingBluetoothConnected(prefs, bindings, activeVehicleId)) {
+                        AutoTripBridge.recordAutoEvent(context, "AA_BLOCKED: different BT device connected");
+                        return;
+                    }
                     String carName = findCarNameStatic(bindings, activeVehicleId);
                     startServiceSafe(context, activeVehicleId, carName, st.label.isEmpty() ? "Android Auto" : st.label, "car_mode", true);
                 } else {
@@ -59,9 +73,13 @@ public class CarConnectionReceiver extends BroadcastReceiver {
                 return;
             }
 
-            // 2) System Car Mode enter / exit (Standard + Android 10+ Prioritized)
+            // 2) System Car Mode enter / exit (Advanced opt-in only)
             if ((UiModeManager.ACTION_ENTER_CAR_MODE.equals(action)
                     || CarModeDetector.ACTION_ENTER_CAR_MODE_PRIORITIZED.equals(action)) && allowAndroidAuto) {
+                if (isConflictingBluetoothConnected(prefs, bindings, activeVehicleId)) {
+                    AutoTripBridge.recordAutoEvent(context, "CARMODE_BLOCKED: different BT device connected");
+                    return;
+                }
                 CarModeDetector.CarState st = CarModeDetector.detect(context);
                 String carName = findCarNameStatic(bindings, activeVehicleId);
                 String trig = (st.label != null && !st.label.isEmpty()) ? st.label : "Android Auto";
@@ -76,12 +94,16 @@ public class CarConnectionReceiver extends BroadcastReceiver {
                 return;
             }
 
-            // 3) Car Dock event (wired car dock / head unit)
+            // 3) Car Dock event (Advanced opt-in only)
             if (Intent.ACTION_DOCK_EVENT.equals(action) && allowAndroidAuto) {
                 int dockState = intent.getIntExtra(Intent.EXTRA_DOCK_STATE, Intent.EXTRA_DOCK_STATE_UNDOCKED);
                 if (dockState == Intent.EXTRA_DOCK_STATE_CAR) {
+                    if (isConflictingBluetoothConnected(prefs, bindings, activeVehicleId)) {
+                        AutoTripBridge.recordAutoEvent(context, "DOCK_BLOCKED: different BT device connected");
+                        return;
+                    }
                     String carName = findCarNameStatic(bindings, activeVehicleId);
-                    startServiceSafe(context, activeVehicleId, carName, "Android Auto (კაბელი)", "car_mode", true);
+                    startServiceSafe(context, activeVehicleId, carName, "Android Auto", "car_mode", true);
                 } else if (dockState == Intent.EXTRA_DOCK_STATE_UNDOCKED) {
                     if (!CarModeDetector.isCarConnected(context)) {
                         notifyTriggerDisconnected(context, prefs, "car_mode", "Car Dock");
@@ -90,7 +112,7 @@ public class CarConnectionReceiver extends BroadcastReceiver {
                 return;
             }
 
-            // 4) Bound Car Bluetooth automatic start & SmartBox-safe disconnect trigger
+            // 4) Bound Car Bluetooth MAC trigger (PRIMARY & DEFAULT)
             if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action) || BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)) {
                 BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                 if (device == null || device.getAddress() == null || bindings == null) return;
@@ -112,8 +134,6 @@ public class CarConnectionReceiver extends BroadcastReceiver {
                                 true
                             );
                         } else {
-                            // Never immediately stop on ACL_DISCONNECTED — send ACTION_TRIGGER_DISCONNECTED
-                            // so AutoTripService verifies both BT & AA disconnected + 60s GPS stationary guard!
                             notifyTriggerDisconnected(context, prefs, "bluetooth", btName);
                         }
                         return;
@@ -125,24 +145,60 @@ public class CarConnectionReceiver extends BroadcastReceiver {
         }
     }
 
+    private static void updateConnectedBtSet(SharedPreferences prefs, String rawMac, boolean connected) {
+        try {
+            String mac = rawMac.trim().toUpperCase(Locale.US);
+            Set<String> prev = prefs.getStringSet(AutoTripBridge.KEY_CONNECTED_BT, null);
+            Set<String> next = (prev != null) ? new HashSet<>(prev) : new HashSet<>();
+            if (connected) {
+                next.add(mac);
+            } else {
+                next.remove(mac);
+            }
+            prefs.edit().putStringSet(AutoTripBridge.KEY_CONNECTED_BT, next).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Returns true if the active vehicle has a bound btAddress AND a different Bluetooth device
+     * is currently connected (preventing Android Auto in a friend's/rental car from polluting the user's vehicle).
+     */
+    private static boolean isConflictingBluetoothConnected(SharedPreferences prefs, JSONArray bindings, String activeVehicleId) {
+        if (bindings == null || activeVehicleId == null || activeVehicleId.isEmpty()) return false;
+        String activeBoundMac = "";
+        for (int i = 0; i < bindings.length(); i++) {
+            JSONObject b = bindings.optJSONObject(i);
+            if (b != null && activeVehicleId.equals(b.optString("vehicleId", ""))) {
+                activeBoundMac = b.optString("btAddress", "").trim().toUpperCase(Locale.US);
+                break;
+            }
+        }
+        if (activeBoundMac.isEmpty()) return false;
+        Set<String> connected = prefs.getStringSet(AutoTripBridge.KEY_CONNECTED_BT, null);
+        if (connected == null || connected.isEmpty()) return false;
+        if (connected.contains(activeBoundMac)) return false;
+        return true;
+    }
+
     public static void ensureStartedIfCarConnected(Context context) {
         if (context == null) return;
         try {
             SharedPreferences prefs = context.getSharedPreferences(AutoTripBridge.PREFS_NAME, Context.MODE_PRIVATE);
             JSONObject cfg = new JSONObject(prefs.getString(AutoTripBridge.KEY_CONFIG, "{}"));
             if (!cfg.optBoolean("enabled", false)) return;
-            if (!cfg.optBoolean("androidAutoTrigger", true)) return;
+            if (!cfg.optBoolean("androidAutoTrigger", false)) return;
 
             CarModeDetector.CarState st = CarModeDetector.detect(context);
             if (!st.connected) return;
-
-            // Avoid restarting if already active
             if (isLiveTripActive(prefs)) return;
 
             String activeVehicleId = cfg.optString("activeVehicleId", "");
             JSONArray bindings = cfg.optJSONArray("vehicleBindings");
+            if (isConflictingBluetoothConnected(prefs, bindings, activeVehicleId)) {
+                AutoTripBridge.recordAutoEvent(context, "AA_ENSURE_BLOCKED: different BT device connected");
+                return;
+            }
             String carName = findCarNameStatic(bindings, activeVehicleId);
-
             startServiceSafe(
                 context,
                 activeVehicleId,
@@ -182,17 +238,16 @@ public class CarConnectionReceiver extends BroadcastReceiver {
         boolean hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         if (!hasFine && !hasCoarse) {
             AutoTripBridge.recordAutoEvent(context, "BLOCKED: no location perm (" + trigger + ")");
-            saveErrorAndNotify(context, "ლოკაციის ნებართვა გამორთულია — ჩართე ავტო-გარბენისთვის.");
+            saveErrorAndNotify(context, "ლოკაციის ნებართვა გამორთულია — ჩართეთ ავტომატური გარბენისთვის.");
             return;
         }
 
-        // Android 10+ (API 29+): verify ACCESS_BACKGROUND_LOCATION before starting foreground location service
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             boolean hasBgLoc = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED;
             if (!hasBgLoc) {
                 if (fromBackground) {
                     AutoTripBridge.recordAutoEvent(context, "BLOCKED: missing ACCESS_BACKGROUND_LOCATION (" + trigger + ")");
-                    saveErrorAndNotify(context, "ფონური ლოკაციის ნებართვა აკლია — აირჩიე „Allow all the time“.");
+                    saveErrorAndNotify(context, "ფონური ლოკაციის ნებართვა აკლია — აირჩიეთ „Allow all the time“.");
                     return;
                 } else {
                     AutoTripBridge.recordAutoEvent(context, "WARN: foreground start without ACCESS_BACKGROUND_LOCATION (" + trigger + ")");
@@ -215,7 +270,6 @@ public class CarConnectionReceiver extends BroadcastReceiver {
     }
 
     private static void notifyTriggerDisconnected(Context context, SharedPreferences prefs, String triggerType, String triggerName) {
-        // Avoid invoking startService from background if no trip is currently active
         if (!isLiveTripActive(prefs)) {
             AutoTripBridge.recordAutoEvent(context, "DISCONNECT_IDLE: " + triggerType + " (" + triggerName + ")");
             return;
@@ -229,7 +283,6 @@ public class CarConnectionReceiver extends BroadcastReceiver {
             AutoTripBridge.recordAutoEvent(context, "DISCONNECT_SENT: " + triggerType + " (" + triggerName + ")");
         } catch (Throwable e) {
             AutoTripBridge.recordAutoEvent(context, "DISCONNECT_ERR: " + triggerType + " -> " + e.getClass().getSimpleName());
-            // If Android already terminated the service process, clear stale live flag safely
             try {
                 JSONObject live = new JSONObject(prefs.getString(AutoTripBridge.KEY_LIVE_TRIP, "{\"active\":false}"));
                 if (live.optBoolean("active", false)) {
@@ -250,11 +303,11 @@ public class CarConnectionReceiver extends BroadcastReceiver {
 
         String msg;
         if (cls.contains("ForegroundServiceStartNotAllowed")) {
-            msg = "Android-მა დაბლოკა ფონური ავტო-გარბენი — გახსენი „ავტო-სტარტი“ და მოხსენი ბატარეის შეზღუდვა.";
+            msg = "Android-მა დაბლოკა ფონური ავტომატური გარბენი — შეამოწმეთ ბატარეის შეზღუდვა პარამეტრებში.";
         } else if (e instanceof SecurityException) {
-            msg = "ფონური ლოკაციის ნებართვა აკლია — აირჩიე „Allow all the time“.";
+            msg = "ფონური ლოკაციის ნებართვა აკლია — აირჩიეთ „Allow all the time“.";
         } else {
-            msg = "ავტო-გარბენი ვერ გაეშვა (" + cls + ") — შეამოწმე ნებართვები აპში.";
+            msg = "ავტომატური გარბენი ვერ გაეშვა (" + cls + ") — შეამოწმეთ ნებართვები აპში.";
         }
         saveErrorAndNotify(context, msg);
     }
@@ -275,10 +328,10 @@ public class CarConnectionReceiver extends BroadcastReceiver {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID,
-                    "Garage PRO ავტო-გარბენი",
+                    "Garage PRO ავტომატური გარბენი",
                     NotificationManager.IMPORTANCE_LOW
                 );
-                ch.setDescription("მანქანის გარბენის ფონური GPS ათვლა");
+                ch.setDescription("ავტომობილის გარბენის ფონური GPS აღრიცხვა");
                 nm.createNotificationChannel(ch);
             }
 
@@ -290,7 +343,7 @@ public class CarConnectionReceiver extends BroadcastReceiver {
             );
 
             Notification n = new NotificationCompat.Builder(context, CHANNEL_ID)
-                .setContentTitle("Garage PRO • ავტო-გარბენი ვერ ჩაირთო")
+                .setContentTitle("Garage PRO • ავტომატური გარბენი")
                 .setContentText(reason)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(reason))
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)

@@ -1,57 +1,37 @@
 /* ==========================================================================
-   Garage PRO — Multi-Vehicle Storage, Safe Migration & Backup/Restore (v1.0.4)
-   100% backward-compatible with garage_pro_v1 AND legacy nika_jetta_garage_v1!
+   Garage PRO — Multi-Vehicle Storage & Safe Backward-Compatible Migration
+   100% backward-compatible with garage_pro_v1 AND legacy nika_jetta_garage_v1
    ========================================================================== */
 
 window.GP_STORAGE = (function () {
   const STORAGE_KEY = 'garage_pro_v1';
   const LEGACY_KEY = 'nika_jetta_garage_v1';
 
-  const DEFAULT_COLLAPSED = {
-    // Tab 1: Garage — Service HUD Map open, rest uncluttered by default
-    dl: true,
-    hud: false,
-    gps: true,
-    srv: true,
-    vin: true,
-    qr: true,
-    // Tab 2: Fuel — Top 7 stations open, rest collapsible
-    st: false,
-    ch: true,
-    mpg: true,
-    trip: true,
-    fill: true,
-    flog: true,
-    // Tab 3: OBD — warning icons ALWAYS visible, catalog, battery & my-logs collapsible
-    obddb: true,
-    bat: true,
-    myobd: true,
-    // Tab 4: Settings & Log
-    pdf: false,
-    mform: true,
-    mlog: false,
-    disp: true,
-    bkp: true
-  };
-
   function createEmptyRootState() {
     return {
-      schemaVersion: 3,
+      schemaVersion: 4,
       theme: 'emerald',
       lastDarkTheme: 'emerald',
       lang: 'ka',
       fontScale: 1.05,
+      remindersEnabled: true,
       activeVehicleId: null,
       plan: 'free',
       cloudSync: null,
-      fuelCalc: { budgetGel: 55, grade: 'prem', discount: 0, mode: 'std' },
+      fuelCalc: { budgetGel: 50, grade: 'prem', discount: 0, mode: 'std' },
       stationDiscounts: {},
       customPrices: {},
-      autoGps: { enabled: false, androidAuto: true },
-      collapsed: Object.assign({}, DEFAULT_COLLAPSED),
+      autoGps: { enabled: false, androidAuto: false, androidAutoExplicit: false },
       vehicles: [],
       activeTrip: null
     };
+  }
+
+  function normalizeThemeKey(raw) {
+    if (raw === 'light' || raw === 'ceramic') return 'light';
+    if (raw === 'cockpit' || raw === 'silver' || raw === 'titanium' || raw === 'carbon') return 'cockpit';
+    if (raw === 'swiss' || raw === 'nordic' || raw === 'cobalt') return 'swiss';
+    return 'emerald';
   }
 
   function normalizeVehicle(v) {
@@ -64,7 +44,7 @@ window.GP_STORAGE = (function () {
 
     return {
       id: v.id || makeId('v'),
-      brand: String(v.brand || 'ჩემი მანქანა'),
+      brand: String(v.brand || 'ჩემი ავტომობილი'),
       model: String(v.model || ''),
       year: Number(v.year || 2020),
       vin: String(v.vin || '').trim().toUpperCase(),
@@ -102,7 +82,7 @@ window.GP_STORAGE = (function () {
       deadlines: Array.isArray(v.deadlines) ? v.deadlines.map(d => ({
         id: d.id || makeId('dl'),
         name: String(d.name || 'ვადა'),
-        date: String(d.date || window.GP_UTILS.todayIso()),
+        date: d.date ? String(d.date) : '',
         note: String(d.note || '')
       })) : window.GP_DATA.buildDefaultDeadlines(makeId),
       fuelLogs: Array.isArray(v.fuelLogs) ? v.fuelLogs.map(f => ({
@@ -131,25 +111,33 @@ window.GP_STORAGE = (function () {
         odo: Number(m.odo !== undefined ? m.odo : (m.mi || 0)),
         note: String(m.note || '')
       })) : [],
-      tripLogs: Array.isArray(v.tripLogs) ? v.tripLogs : []
+      tripLogs: Array.isArray(v.tripLogs) ? v.tripLogs : [],
+      monthlyTripArchive: (v.monthlyTripArchive && typeof v.monthlyTripArchive === 'object') ? v.monthlyTripArchive : {}
     };
   }
 
   function hydrateRoot(parsed) {
     const root = createEmptyRootState();
-    root.theme = ['emerald', 'light', 'cockpit', 'swiss', 'silver'].includes(parsed.theme) ? parsed.theme : 'emerald';
-    root.lastDarkTheme = ['emerald', 'cockpit', 'swiss', 'silver'].includes(parsed.lastDarkTheme)
-      ? parsed.lastDarkTheme
-      : (root.theme !== 'light' ? root.theme : 'emerald');
+    root.theme = normalizeThemeKey(parsed.theme);
+    root.lastDarkTheme = normalizeThemeKey(parsed.lastDarkTheme || (root.theme !== 'light' ? root.theme : 'emerald'));
+    if (root.lastDarkTheme === 'light') root.lastDarkTheme = 'emerald';
     root.lang = parsed.lang === 'en' ? 'en' : 'ka';
     root.fontScale = Number(parsed.fontScale || 1.05);
+    root.remindersEnabled = parsed.remindersEnabled !== false;
     root.plan = parsed.plan || 'free';
     root.cloudSync = parsed.cloudSync || null;
-    root.fuelCalc = Object.assign({ budgetGel: 55, grade: 'prem', discount: 0, mode: 'std' }, parsed.fuelCalc || {});
+    root.fuelCalc = Object.assign({ budgetGel: 50, grade: 'prem', discount: 0, mode: 'std' }, parsed.fuelCalc || {});
     root.stationDiscounts = (parsed.stationDiscounts && typeof parsed.stationDiscounts === 'object') ? parsed.stationDiscounts : {};
     root.customPrices = (parsed.customPrices && typeof parsed.customPrices === 'object') ? parsed.customPrices : {};
-    root.autoGps = Object.assign({ enabled: false, androidAuto: true }, parsed.autoGps || {});
-    root.collapsed = Object.assign({}, DEFAULT_COLLAPSED, (parsed.collapsed && typeof parsed.collapsed === 'object') ? parsed.collapsed : {});
+
+    const rawAuto = (parsed.autoGps && typeof parsed.autoGps === 'object') ? parsed.autoGps : {};
+    const explicitAa = rawAuto.androidAutoExplicit === true;
+    root.autoGps = {
+      enabled: !!rawAuto.enabled,
+      androidAuto: explicitAa ? (rawAuto.androidAuto === true) : false,
+      androidAutoExplicit: explicitAa
+    };
+
     root.vehicles = parsed.vehicles.map(normalizeVehicle);
     root.activeVehicleId = root.vehicles.some(v => v.id === parsed.activeVehicleId)
       ? parsed.activeVehicleId
@@ -192,7 +180,7 @@ window.GP_STORAGE = (function () {
     });
 
     const root = createEmptyRootState();
-    root.fontScale = Number(legacy.fontScale || 1.1);
+    root.fontScale = Number(legacy.fontScale || 1.05);
     root.vehicles = [migratedVehicle];
     root.activeVehicleId = vId;
     if (legacy.activeTrip && typeof legacy.activeTrip === 'object') {
@@ -234,24 +222,11 @@ window.GP_STORAGE = (function () {
     }
   }
 
-  function parseImportedBackup(parsed) {
-    if (!parsed || typeof parsed !== 'object') return null;
-    if (Array.isArray(parsed.vehicles)) {
-      return hydrateRoot(parsed);
-    }
-    if (typeof parsed.odometer === 'number' || Array.isArray(parsed.trackers)) {
-      return migrateLegacyJetta(parsed);
-    }
-    return null;
-  }
-
   return {
     STORAGE_KEY,
     LEGACY_KEY,
-    DEFAULT_COLLAPSED,
     loadState,
     saveState,
-    normalizeVehicle,
-    parseImportedBackup
+    normalizeVehicle
   };
 })();

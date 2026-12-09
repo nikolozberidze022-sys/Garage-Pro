@@ -10,14 +10,14 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <title>Garage PRO — ჭკვიანი ავტო-გარაჟი</title>
+  <title>Garage PRO — ავტომობილის მართვის პანელი</title>
   <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
 
-  <!-- Top Bar with Active Car Brand Emblem -->
+  <!-- Minimal v1 Studio Top Bar: Left Vehicle Switcher • Right Single Settings Gear -->
   <header class="topbar">
-    <button type="button" class="brand-trigger" onclick="window.GP_WIZARD.openGarageManager()" title="მანქანების გადართვა">
+    <button type="button" class="brand-trigger" onclick="window.GP_WIZARD.openGarageManager()" title="ავტომობილების მართვა">
       <div class="brand-badge" id="topBrandBadge">
         <svg class="gp-ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>
@@ -30,25 +30,21 @@
             <svg class="gp-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
           </span>
         </div>
-        <div class="brand-sub" id="topBrandSub">ჭკვიანი ავტო-გარაჟი</div>
+        <div class="brand-sub" id="topBrandSub">ავტომობილის მთავარი პანელი</div>
       </div>
     </button>
     <div class="topbar-right">
-      <button type="button" class="font-btn" id="langTopBtn" onclick="window.GP_I18N && window.GP_I18N.toggleLang()" title="ენის შეცვლა (KA / EN)">KA</button>
-      <button type="button" class="icon-top-btn" id="themeModeTopBtn" onclick="window.GP_APP.toggleLightDark()" title="თეთრი / მუქი რეჟიმი" aria-label="თეთრი / მუქი რეჟიმი">
-        <svg class="gp-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-      </button>
-      <button type="button" class="add-car-top-btn" onclick="window.GP_WIZARD.openAddWizard()" title="ახალი მანქანის დამატება" aria-label="ახალი მანქანის დამატება">
-        <svg class="gp-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      <button type="button" class="icon-top-btn settings-gear-btn" id="settingsTopBtn" onclick="window.GP_APP.openSettingsModal()" title="პარამეტრები" aria-label="პარამეტრები">
+        <svg class="gp-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
     </div>
   </header>
 
-  <!-- In-App New Version Notification Banner -->
+  <!-- In-App New Version Notification Banner (Hidden in Play Store builds) -->
   <div id="updateBanner" role="status" aria-live="polite">
     <div style="min-width:0;">
-      <div id="updateBannerTitle" style="font-weight:800; font-size:calc(13.5px * var(--fs)); color:var(--green-text);">დაემატა ახალი ვერსია</div>
-      <div id="updateBannerSub" style="font-size:calc(11.5px * var(--fs)); color:var(--text-soft); margin-top:2px; line-height:1.35;">განაახლე აპლიკაცია — მონაცემები უცვლელად დარჩება</div>
+      <div id="updateBannerTitle" style="font-weight:800; font-size:calc(13.5px * var(--fs)); color:var(--green-text);">ხელმისაწვდომია ახალი ვერსია</div>
+      <div id="updateBannerSub" style="font-size:calc(11.5px * var(--fs)); color:var(--text-soft); margin-top:2px; line-height:1.35;">განაახლეთ აპლიკაცია — თქვენი მონაცემები უცვლელად შეინახება</div>
     </div>
     <div class="update-banner-actions">
       <button type="button" class="btn btn-green btn-sm" onclick="window.GP_UPDATER.startUpdate()">განახლება</button>
@@ -61,8 +57,8 @@
   <!-- Native PWA Install Prompt -->
   <div id="installBanner">
     <div>
-      <div style="font-weight:800; font-size:calc(14px * var(--fs));">დააყენე Garage PRO ეკრანზე</div>
-      <div style="font-size:calc(12px * var(--fs)); color:var(--text-soft);">იმუშავებს 100% ოფლაინ როგორც აპლიკაცია</div>
+      <div style="font-weight:800; font-size:calc(14px * var(--fs));">დააყენეთ Garage PRO ეკრანზე</div>
+      <div style="font-size:calc(12px * var(--fs)); color:var(--text-soft);">მუშაობს 100% ოფლაინ რეჟიმში</div>
     </div>
     <button type="button" class="btn btn-cyan btn-sm" id="installBtn">დაყენება</button>
   </div>
@@ -70,11 +66,11 @@
   <div id="toast">განახლდა</div>
 
   <main class="container">
-    <!-- Clean Empty / First-Run Onboarding -->
+    <!-- 3-Slide First-Launch Onboarding (shown when 0 vehicles) -->
     <section id="onboardingView" style="display:none;"></section>
 
     <div id="appTabsWrap">
-      <!-- ==================== TAB 1: გარაჟი (RACING EMERALD) ==================== -->
+      <!-- ==================== TAB 1: ავტომობილი (v1 STUDIO) ==================== -->
       <section id="tab-garage" class="tab-view active">
         <div id="whatsNewBanner" role="status" aria-live="polite">
           <div class="whats-new-head">
@@ -85,29 +81,31 @@
           </div>
           <div class="whats-new-body" id="whatsNewBody"></div>
         </div>
-        <div class="car-strip" id="carStrip"></div>
 
-        <!-- Editorial Odometer Hero Card -->
-        <div class="card hero-card">
-          <div class="odo-editorial-top">
-            <span class="odo-big" id="heroOdoVal">0</span>
-            <span class="odo-unit-tag" id="heroOdoUnit">კმ</span>
-          </div>
-          <div class="odo-meta-row">
-            <span>≈ <strong id="heroOdoAlt" style="color:var(--text-soft);">0</strong> <span id="heroOdoAltUnit">მილი</span> • <span id="heroEngineBadge">—</span></span>
+        <!-- Local Reminder Banner Fallback (Web/iOS & urgent alerts) -->
+        <div id="reminderAlertBanner" style="display:none;"></div>
+
+        <!-- Horizontal Multi-Vehicle Strip (Hidden automatically when user has only 1 vehicle) -->
+        <div class="car-strip" id="carStrip" style="display:none;"></div>
+
+        <!-- Sculptural Studio Vehicle Centerpiece + Health Ring + Odometer -->
+        <div class="card studio-stage-card" id="studioStageCard">
+          <div id="studioHealthRingWrap"></div>
+
+          <div class="studio-odo-strip">
+            <div style="min-width:0;">
+              <div class="studio-odo-main">
+                <span class="odo-big tnum" id="heroOdoVal">0</span>
+                <span class="odo-unit-tag" id="heroOdoUnit">კმ</span>
+              </div>
+              <div class="studio-odo-sub tnum">
+                ≈ <strong id="heroOdoAlt" style="color:var(--text-soft);">0</strong> <span id="heroOdoAltUnit">მილი</span> • <span id="heroEngineBadge">—</span>
+              </div>
+            </div>
             <button type="button" class="btn btn-ghost btn-sm" id="odoDrawerBtn" onclick="window.GP_APP.toggleOdoDrawer()">
               <svg class="gp-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
               <span>შეცვლა</span>
             </button>
-          </div>
-
-          <!-- Nearest Service Progress Bar -->
-          <div class="odo-oil-wrap" onclick="window.GP_APP.openSection('hud')" style="cursor:pointer;">
-            <div class="odo-oil-head">
-              <span id="heroNearestName">ძრავის ზეთამდე</span>
-              <span class="odo-oil-val" id="heroNearestRem">—</span>
-            </div>
-            <div class="pbar" style="margin:0;"><div class="pfill" id="heroNearestBar" style="width:0%; background:var(--accent);"></div></div>
           </div>
 
           <!-- Collapsible Quick Odometer Edit Drawer -->
@@ -120,318 +118,70 @@
           </div>
         </div>
 
-        <!-- Interactive 3-Column Metric Bar + Expandable Deadlines Editor -->
-        <div class="card metric-bar-card">
-          <div class="metric-bar-3">
-            <button type="button" class="metric-cell" onclick="window.GP_APP.toggleSection('dl')" title="დაზღვევის თარიღის ნახვა/რედაქტირება">
-              <span class="metric-lbl">დაზღვევა</span>
-              <span class="metric-val" id="metricInsVal" style="color:var(--amber-text);">—</span>
-            </button>
-            <button type="button" class="metric-cell" onclick="window.GP_APP.toggleSection('dl')" title="ინსპექტირების თარიღის ნახვა/რედაქტირება">
-              <span class="metric-lbl">ინსპექტირება</span>
-              <span class="metric-val" id="metricInspVal" style="color:var(--green-text);">—</span>
-            </button>
-            <button type="button" class="metric-cell" onclick="window.GP_APP.toggleConsDrawer()" title="საშუალო / ნორმა წვის რედაქტირება">
-              <span class="metric-lbl" id="metricFuelLbl">საშ. წვა</span>
-              <span class="metric-val" id="metricFuelVal" style="color:var(--text);">—</span>
-            </button>
-          </div>
-
-          <!-- Compact Inline Consumption Editor Drawer -->
-          <div id="consEditDrawer" class="metric-dl-drawer" style="display:none; border-top:1px solid var(--hairline);">
-            <div style="font-size:calc(11.5px * var(--fs)); font-weight:700; color:var(--muted); margin-bottom:7px;" id="consDrawerLbl">შენი მანქანის საბაზისო წვა (ლ/100კმ)</div>
-            <div class="row" style="gap:6px;">
-              <input type="number" id="consBaseInput" step="0.1" min="0.5" max="50" inputmode="decimal" placeholder="მაგ: 9.5" />
-              <button type="button" class="btn btn-cyan btn-sm" style="white-space:nowrap; padding:10px 14px;" onclick="window.GP_APP.saveBaseConsumption()">შენახვა</button>
-              <button type="button" id="consResetBtn" class="btn btn-ghost btn-sm" style="display:none; white-space:nowrap; padding:10px 10px;" onclick="window.GP_APP.resetBaseConsumption()" title="ავტომატურზე დაბრუნება">ავტო</button>
-            </div>
-          </div>
-
-          <button type="button" class="metric-expand-bar" onclick="window.GP_APP.toggleSection('dl')" aria-expanded="false" id="secHead-dl">
-            <span id="dlBarHint">ვადების რედაქტირება და დამატება</span>
-            <span id="secChev-dl"></span>
-          </button>
-
-          <div id="secBody-dl" class="metric-dl-drawer" style="display:none;">
-            <div class="row" style="justify-content:space-between; margin-bottom:6px;">
-              <span style="font-size:calc(11.5px * var(--fs)); font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.5px;">კალენდარული ვადები</span>
-              <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.openAddDeadlineModal()">+ ახალი ვადა</button>
-            </div>
-            <div id="deadlineList"></div>
-          </div>
-        </div>
-
-        <!-- Collapsible Card: Interactive Car Service HUD Map -->
-        <div class="card hud-card" id="hudCard">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('hud')" id="secHead-hud">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoHud"></div>
-              <div class="acc-titles">
-                <div class="acc-title">სერვის-რუკა</div>
-                <div class="acc-sub" id="hudSummarySub"></div>
-              </div>
-            </div>
-            <div class="acc-right">
-              <span id="hudStatusPill"></span>
-              <span id="secChev-hud"></span>
-            </div>
-          </button>
-
-          <div id="secBody-hud" class="acc-body">
-            <div id="serviceHudWrap"></div>
-          </div>
-        </div>
-
-        <!-- Collapsible Card: Executive GPS Auto-Mileage Console -->
-        <div class="card gps-card" id="gpsCard">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('gps')" id="secHead-gps">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoGps"></div>
-              <div class="acc-titles">
-                <div class="acc-title">GPS ავტო-გარბენი</div>
-                <div class="acc-sub" id="gpsSummarySub"></div>
-              </div>
-            </div>
-            <div class="acc-right">
-              <span id="gpsStatusBadge" class="badge badge-info">მზადაა</span>
-              <span id="secChev-gps"></span>
-            </div>
-          </button>
-
-          <div id="secBody-gps" class="acc-body" style="display:none;">
-            <div class="gps-console">
-              <div class="gps-con-top">
-                <span class="gps-con-odo tnum" id="gpsNextOdo">ოდომეტრი: <strong>0</strong></span>
-                <button type="button" class="gps-auto-chip" id="gpsAutoChip" onclick="window.GP_GPS.openAutoGpsModal()">ავტო-სტარტი</button>
-              </div>
-
-              <div class="gps-deck">
-                <div class="gps-gauge">
-                  <div class="gps-gauge-val tnum" id="gpsTripPrimary">0.00 კმ</div>
-                  <div class="gps-gauge-sub tnum" id="gpsTripSecondary">0.00 mi</div>
-                </div>
-                <div class="gps-deck-div"></div>
-                <div class="gps-gauge">
-                  <div class="gps-gauge-val tnum" id="gpsSpeed" style="color:var(--accent-text);">0</div>
-                  <div class="gps-gauge-sub" id="gpsAccTxt">კმ/სთ</div>
-                </div>
-                <div class="gps-deck-act" id="gpsDeckActions">
-                  <button type="button" class="gps-act-primary" onclick="window.GP_GPS.startTrip(false)">დაწყება</button>
-                </div>
-              </div>
-
-              <div id="gpsLiveAnalyticsBar" class="gps-live-dock" style="display:none;"></div>
-            </div>
-
-            <div class="trip-log-wrap">
-              <div class="trip-sub-head">
-                <span>ბოლო თრიპები</span>
-                <span id="tripCountLbl">0 თრიპი</span>
-              </div>
-              <div id="tripLogList"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Collapsible Card: VIN & Car Cheat Sheet (შპარგალკა) -->
-        <div class="card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('vin')" id="secHead-vin">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoVin"></div>
-              <div class="acc-titles">
-                <div class="acc-title">VIN და შპარგალკა</div>
-                <div class="acc-sub" id="vinSummarySub"></div>
-              </div>
-            </div>
-            <div class="acc-right">
-              <span id="secChev-vin"></span>
-            </div>
-          </button>
-
-          <div id="secBody-vin" class="acc-body" style="display:none;">
-            <div id="heroVinBox"></div>
-            <div id="garageSpecsGrid" class="specs-grid-2"></div>
-            <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="window.GP_APP.openEditSpecsModal()">შპარგალკის რედაქტირება</button>
-            <div class="warn-strip" id="carTipStrip"></div>
-          </div>
-        </div>
-
-        <!-- Collapsible Card: Permanent Privacy Windshield QR Card -->
-        <div class="card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('qr')" id="secHead-qr">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoQr"></div>
-              <div class="acc-titles">
-                <div class="acc-title">საქარე მინის QR ბარათი</div>
-              </div>
-            </div>
-            <div class="acc-right">
-              <span class="badge badge-ok">სამუდამო</span>
-              <span id="secChev-qr"></span>
-            </div>
-          </button>
-
-          <div id="secBody-qr" class="acc-body" style="display:none;">
-            <div class="grid-2" style="margin-bottom:8px;">
-              <div class="field">
-                <label>შენი ნომერი</label>
-                <input type="tel" id="qrPhoneInput" placeholder="5XX-DD-SS-ZZ" inputmode="tel" oninput="window.GP_QR_CARD.updatePreview(true)" />
-              </div>
-              <div class="field">
-                <label>მანქანის ნომერი</label>
-                <input type="text" id="qrPlateInput" placeholder="XX-100-DD" maxlength="14" oninput="window.GP_QR_CARD.updatePreview(true)" style="text-transform:uppercase;" />
-              </div>
-            </div>
-
-            <div class="seg-bar" style="margin-bottom:10px;">
-              <button type="button" class="seg-btn active" id="qrStyleDark" onclick="window.GP_QR_CARD.setStyle('dark')">მუქი (პრემიუმ)</button>
-              <button type="button" class="seg-btn" id="qrStyleLight" onclick="window.GP_QR_CARD.setStyle('light')">თეთრი (საბეჭდი)</button>
-            </div>
-
-            <canvas id="qrCardCanvas" style="display:none;"></canvas>
-
-            <div id="qrEmptyHint" style="font-size:calc(12px * var(--fs)); color:var(--muted); text-align:center; padding:10px 8px; border:1px dashed var(--hairline); border-radius:12px;">
-              ჩაწერე ტელეფონის ნომერი და დააჭირე ქვედა ღილაკს დასაბეჭდი სურათის სანახავად.
-            </div>
-
-            <div id="qrPreviewWrap" style="display:none;">
-              <button type="button" class="btn btn-cyan" style="width:100%; margin-bottom:8px;" onclick="window.GP_QR_CARD.openPrintPreview()">დასაბეჭდი სურათის ნახვა</button>
-              <div class="row" style="gap:8px;">
-                <button type="button" class="btn btn-green btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.shareOrSavePng()">შენახვა / გაზიარება</button>
-                <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.openMiniPage()">მინი-გვერდი</button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <!-- Crisp 2x2 Interactive Status Grid (Oil • Deadlines • Consumption • Services) -->
+        <div class="studio-grid-2x2" id="studioGrid2x2"></div>
       </section>
 
-      <!-- ==================== TAB 2: წვა (FUEL & TOP 7 STATIONS) ==================== -->
+      <!-- ==================== TAB 2: საწვავი (CLEAN FUEL TAB) ==================== -->
       <section id="tab-fuel" class="tab-view">
-        <!-- Collapsible: Top 7 Georgian Fuel Stations -->
-        <div class="card hero-card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('st')" id="secHead-st">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoStations"></div>
-              <div class="acc-titles">
-                <div class="acc-title" id="stationsCardTitle">ტოპ 7 ბენზინის სადგური</div>
-                <div class="acc-sub" id="stationsSummarySub">თანხით მანძილის შედარება</div>
+        <!-- 2 Clean Top Sub-Tabs: Prices & Refuels -->
+        <div class="seg-bar fuel-sub-bar">
+          <button type="button" class="seg-btn active" id="fuelSubBtn-prices" onclick="window.GP_APP.setFuelSubTab('prices')">ფასები</button>
+          <button type="button" class="seg-btn" id="fuelSubBtn-refuels" onclick="window.GP_APP.setFuelSubTab('refuels')">ჩასხმები</button>
+        </div>
+
+        <!-- Sub-Tab 2A: Prices -->
+        <div id="fuelSubView-prices">
+          <div class="fuel-controls-bar">
+            <div class="pill-scroll" id="fuelGradeRow" style="margin-bottom:8px;"></div>
+            <div class="row-between" style="gap:8px;margin-bottom:10px;">
+              <div class="seg-bar compact-seg" id="fuelModeBar" style="margin:0;flex:1;">
+                <button type="button" class="seg-btn active" id="fuelModeStd" onclick="window.GP_APP.setFuelMode('std')">სტანდარტული</button>
+                <button type="button" class="seg-btn" id="fuelModeSelf" onclick="window.GP_APP.setFuelMode('self')">თვითმომსახურება</button>
+              </div>
+              <button type="button" id="syncPricesBtn" class="btn btn-ghost btn-sm" style="flex-shrink:0;" onclick="window.GP_PRICES.syncPrices(true)">განახლება</button>
+            </div>
+          </div>
+
+          <!-- Immediate Cheapest Station Hero Card -->
+          <div id="cheapestHeroBox"></div>
+
+          <!-- Compact Single-Strip Budget Selector (50 ₾ / 100 ₾ / Full Tank + editable amount + inline consumption) -->
+          <div class="card budget-strip-card">
+            <div class="budget-strip-top">
+              <div class="row" style="gap:5px;flex-wrap:wrap;" id="budgetPresetsRow"></div>
+              <div class="budget-inline-input">
+                <input type="number" id="calcBudgetGel" value="50" min="5" step="5" inputmode="decimal"
+                  oninput="window.GP_APP.setBudgetGel(this.value, false)" aria-label="თანხა ლარში" />
+                <span>₾</span>
               </div>
             </div>
-            <div class="acc-right">
-              <span id="secChev-st"></span>
-            </div>
-          </button>
-
-          <div id="secBody-st" class="acc-body">
-            <div class="row" style="justify-content:space-between; margin-bottom:10px; flex-wrap:wrap; gap:6px;">
-              <div id="pricesMetaLine" style="font-size:calc(11.5px * var(--fs)); color:var(--muted);"></div>
+            <div class="budget-strip-meta">
+              <span id="pricesMetaLine" style="font-size:11px;color:var(--muted);"></span>
               <div class="row" style="gap:6px;">
-                <button type="button" id="myCardsBtn" class="btn btn-ghost btn-sm" onclick="window.GP_PRICES.openAllDiscountsModal()">ჩემი ბარათები</button>
-                <button type="button" id="syncPricesBtn" class="btn btn-ghost btn-sm" onclick="window.GP_PRICES.syncPrices(true)">განახლება</button>
+                <button type="button" class="inline-cons-pill" id="fuelInlineConsBtn" onclick="window.GP_APP.openConsumptionModal()">—</button>
+                <button type="button" class="inline-cons-pill" id="myCardsBtn" onclick="window.GP_PRICES.openAllDiscountsModal()">ბარათები</button>
               </div>
             </div>
+          </div>
 
-            <!-- Standard vs Real Self-Service Mode Toggle -->
-            <div class="seg-bar" id="fuelModeBar">
-              <button type="button" class="seg-btn active" id="fuelModeStd" onclick="window.GP_APP.setFuelMode('std')">სტანდარტული</button>
-              <button type="button" class="seg-btn" id="fuelModeSelf" onclick="window.GP_APP.setFuelMode('self')">თვითმომსახურება</button>
-            </div>
-
-            <div class="grid-2">
-              <div class="field">
-                <label>თანხა (₾)</label>
-                <input type="number" id="calcBudgetGel" value="55" min="1" step="5" inputmode="decimal"
-                  oninput="window.GP_APP.setBudgetGel(this.value, false)"
-                  style="font-size:calc(17px * var(--fs)); font-weight:800; color:var(--text);" />
-              </div>
-              <div class="field">
-                <label id="calcConsLbl">შენი წვა (ლ/100კმ)</label>
-                <div class="row" style="gap:5px;">
-                  <input type="number" id="calcConsVal" value="8.0" min="0.5" step="0.1" inputmode="decimal"
-                    oninput="window.GP_APP.onConsInputChange(this.value)"
-                    style="font-size:calc(17px * var(--fs)); font-weight:800; color:var(--green-text); min-width:0;" />
-                  <button type="button" class="btn btn-ghost btn-sm" style="padding:10px 9px; white-space:nowrap; font-size:11.5px;" onclick="window.GP_APP.saveBaseConsumption(true)" title="შენახვა მანქანის პროფილში">შენახვა</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Interactive Cockpit Fuel Budget Slider -->
-            <div class="fuel-slider-box">
-              <div class="fuel-slider-top">
-                <span class="fuel-slider-lbl">სწრაფი ბიუჯეტი</span>
-                <span class="fuel-slider-val tnum" id="calcBudgetSliderLbl">55 ₾</span>
-              </div>
-              <input type="range" id="calcBudgetSlider" class="gp-range" min="20" max="250" step="5" value="55"
-                oninput="window.GP_APP.onBudgetSliderInput(this.value)" aria-label="საწვავის თანხის სლაიდერი" />
-              <div class="fuel-slider-ticks">
-                <span>20 ₾</span><span>80 ₾</span><span>150 ₾</span><span>250 ₾</span>
-              </div>
-            </div>
-
-            <div class="pill-row" id="budgetPresetsRow"></div>
-            <div class="pill-scroll" id="fuelGradeRow"></div>
+          <!-- 7-Station Proportional Price Bar List -->
+          <div class="card" style="padding:12px;">
             <div id="stationsCompareBox"></div>
           </div>
         </div>
 
-        <!-- Collapsible: US MPG Converter -->
-        <div class="card" id="mpgConverterCard">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('mpg')" id="secHead-mpg">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoMpg"></div>
-              <div class="acc-titles">
-                <div class="acc-title">წვის კონვერტერი (MPG ↔ ლ/100კმ)</div>
-                <div class="acc-sub" id="mpgCarBadge"></div>
-              </div>
+        <!-- Sub-Tab 2B: Refuels & Analytics -->
+        <div id="fuelSubView-refuels" style="display:none;">
+          <div class="card">
+            <div class="row-between" style="margin-bottom:10px;">
+              <div class="card-title" style="margin:0;" id="fillFormTitle">საწვავის ჩასხმის აღრიცხვა</div>
+              <span class="badge badge-info tnum" id="fuelMonthTotal">ამ თვეში: 0.00 ₾</span>
             </div>
-            <div class="acc-right"><span id="secChev-mpg"></span></div>
-          </button>
-
-          <div id="secBody-mpg" class="acc-body" style="display:none;">
-            <div class="grid-2" style="margin-bottom:0;">
-              <div class="conv-box">
-                <label>US MPG (დაშბორდზე)</label>
-                <input type="number" id="convMpg" value="26" step="0.1" inputmode="decimal" oninput="window.GP_APP.fromMpg()" />
-              </div>
-              <div class="conv-box">
-                <label>ლიტრი / 100 კმ</label>
-                <input type="number" id="convL100" value="9.0" step="0.1" inputmode="decimal" oninput="window.GP_APP.fromL100()" />
-              </div>
-            </div>
-            <div id="fuelBenchmark" class="bench-box badge-ok"></div>
-          </div>
-        </div>
-
-        <!-- Collapsible: Add Fill-Up -->
-        <div class="card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('fill')" id="secHead-fill">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoFill"></div>
-              <div class="acc-titles">
-                <div class="acc-title" id="fillFormTitle">საწვავის ჩასხმის ჩანიშვნა</div>
-                <div class="acc-sub" id="fuelMonthTotal">ამ თვეში: 0.00 ₾</div>
-              </div>
-            </div>
-            <div class="acc-right"><span id="secChev-fill"></span></div>
-          </button>
-
-          <div id="secBody-fill" class="acc-body" style="display:none;">
             <div class="grid-2">
               <div class="field">
-                <label id="fillOdoLbl">ოდომეტრი</label>
-                <input type="number" id="fillOdo" inputmode="numeric" />
-              </div>
-              <div class="field">
-                <label id="fillQtyLbl">ლიტრაჟი (ლ)</label>
-                <input type="number" id="fillLiters" placeholder="მაგ: 35" step="0.1" inputmode="decimal" />
-              </div>
-              <div class="field">
-                <label>გადახდილი (₾)</label>
-                <input type="number" id="fillGel" placeholder="მაგ: 140" step="0.01" inputmode="decimal" />
-              </div>
-              <div class="field">
-                <label>ბენზინის სადგური</label>
-                <select id="fillStation">
+                <label>ავტოგასამართი სადგური</label>
+                <select id="fillStation" onchange="window.GP_APP.onFillInputAutoCalc()">
                   <option value="Connect">Connect</option>
                   <option value="Portal">Portal</option>
                   <option value="Rompetrol">Rompetrol</option>
@@ -443,345 +193,140 @@
                   <option value="სხვა">სხვა</option>
                 </select>
               </div>
-            </div>
-            <label style="display:flex; align-items:center; gap:8px; font-size:calc(13px * var(--fs)); color:var(--text-soft); margin-bottom:10px; cursor:pointer;">
-              <input type="checkbox" id="fillFull" checked style="width:18px; height:18px;" />
-              ბოლომდე გავავსე (რეალური წვის დასათვლელად)
-            </label>
-            <button type="button" class="btn btn-cyan" style="width:100%;" onclick="window.GP_APP.addFillUp()">ჩანიშვნის დამატება</button>
-          </div>
-        </div>
-
-        <!-- Collapsible: Fill-Up History -->
-        <div class="card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('flog')" id="secHead-flog">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoFlog"></div>
-              <div class="acc-titles">
-                <div class="acc-title">ჩასხმების ისტორია</div>
-                <div class="acc-sub" id="realAvgFuel"></div>
+              <div class="field">
+                <label>გადახდილი თანხა (₾)</label>
+                <input type="number" id="fillGel" placeholder="მაგ: 100" step="0.01" inputmode="decimal" oninput="window.GP_APP.onFillInputAutoCalc()" />
+              </div>
+              <div class="field">
+                <label id="fillQtyLbl">ლიტრაჟი (ლ) • ავტო</label>
+                <input type="number" id="fillLiters" placeholder="ავტო-გამოთვლა" step="0.01" inputmode="decimal" oninput="window.GP_APP.markFillLitersManual()" />
+              </div>
+              <div class="field">
+                <label id="fillOdoLbl">ოდომეტრი</label>
+                <input type="number" id="fillOdo" inputmode="numeric" />
               </div>
             </div>
-            <div class="acc-right"><span id="secChev-flog"></span></div>
-          </button>
+            <div id="fillAutoPriceHint" style="font-size:11px;color:var(--muted);margin:-2px 0 9px;"></div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:calc(12.5px * var(--fs));color:var(--text-soft);margin-bottom:10px;cursor:pointer;">
+              <input type="checkbox" id="fillFull" checked style="width:18px;height:18px;" />
+              <span>სრული ავზი (რეალური საწვავის ხარჯის გამოსათვლელად)</span>
+            </label>
+            <button type="button" class="btn btn-cyan" style="width:100%;" onclick="window.GP_APP.addFillUp()">ჩასხმის შენახვა</button>
+          </div>
 
-          <div id="secBody-flog" class="acc-body" style="display:none;">
+          <!-- Real Consumption Trend & 5-Month Expense SVG Charts -->
+          <div class="card">
+            <div class="row-between" style="margin-bottom:8px;">
+              <span class="card-title" style="margin:0;">საწვავის ხარჯის ტრენდი</span>
+              <span style="font-size:11.5px;color:var(--accent-text);font-weight:700;" id="realAvgFuel"></span>
+            </div>
+            <div id="fuelConsChartBox"></div>
+            <div style="border-top:1px solid var(--hairline);margin-top:12px;padding-top:10px;">
+              <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px;">ბოლო 5 თვის ხარჯები (საწვავი და სერვისი)</div>
+              <div id="fuelExpenseChartBox"></div>
+            </div>
+          </div>
+
+          <!-- Editable Refuel History -->
+          <div class="card">
+            <div class="card-title" style="margin-bottom:8px;">ჩასხმების ისტორია</div>
             <div id="fillLogList"></div>
           </div>
         </div>
       </section>
 
-      <!-- ==================== TAB 3: OBD & მძღოლის გიდი ==================== -->
-      <section id="tab-obd" class="tab-view">
-        <!-- Sub-Tab Switcher -->
-        <div class="card" style="padding:8px;">
-          <div class="seg-bar" style="margin:0;">
-            <button type="button" class="seg-btn active" id="obdSubBtn-obd" onclick="window.GP_APP.setObdSubTab('obd')">OBD & ნათურები</button>
-            <button type="button" class="seg-btn" id="obdSubBtn-guide" onclick="window.GP_APP.setObdSubTab('guide')">მძღოლის გიდი</button>
+      <!-- ==================== TAB 3: მგზავრობა (TRIPS & MONTHLY SUMMARY) ==================== -->
+      <section id="tab-trips" class="tab-view">
+        <!-- Monthly Summary Card OR 0-Trips 10-Second Bluetooth Onboarding -->
+        <div id="tripsMonthlySummary"></div>
+
+        <!-- Compact Live GPS Recording Deck -->
+        <div class="card gps-card" id="gpsCard">
+          <div class="gps-con-top">
+            <div class="row" style="gap:7px;min-width:0;">
+              <span id="gpsStatusBadge" class="badge badge-info">მზადაა</span>
+              <span class="gps-con-odo tnum" id="gpsNextOdo">ოდომეტრი: <strong>0</strong></span>
+            </div>
+            <button type="button" class="gps-auto-chip" id="gpsAutoChip" onclick="window.GP_GPS.openAutoGpsModal()">ავტო-ჩართვა</button>
           </div>
+
+          <div class="gps-deck">
+            <div class="gps-gauge">
+              <div class="gps-gauge-val tnum" id="gpsTripPrimary">0.00 კმ</div>
+              <div class="gps-gauge-sub tnum" id="gpsTripSecondary">0.00 mi</div>
+            </div>
+            <div class="gps-deck-div"></div>
+            <div class="gps-gauge">
+              <div class="gps-gauge-val tnum" id="gpsSpeed" style="color:var(--accent-text);">0</div>
+              <div class="gps-gauge-sub" id="gpsAccTxt">კმ/სთ</div>
+            </div>
+            <div class="gps-deck-act" id="gpsDeckActions">
+              <button type="button" class="gps-act-primary" onclick="window.GP_GPS.startTrip(false)">დაწყება</button>
+            </div>
+          </div>
+
+          <div id="gpsLiveAnalyticsBar" class="gps-live-dock" style="display:none;"></div>
+          <div id="gpsNotice" style="font-size:11px;color:var(--amber-text);margin-top:6px;"></div>
         </div>
 
-        <!-- Sub-view A: OBD & Always-Visible Warning Lights -->
-        <div id="obdSubView-obd">
-          <!-- ALWAYS VISIBLE Dashboard Warning Icons (Explanations collapsed until tapped!) -->
-          <div class="card hero-card">
-            <div class="card-title" style="margin-bottom:9px;">
-              <span>დაფის ნათურები (ჩეკები)</span>
-              <span id="dashCarLabel" style="color:var(--accent-text); font-size:calc(11px * var(--fs));">დააჭირე განმარტებისთვის</span>
-            </div>
-            <div class="dash-grid" id="dashIconGrid"></div>
-            <div class="dash-detail" id="dashIconDetail"></div>
-          </div>
-
-          <!-- Collapsible: 199 OBD-II Codes Catalog -->
-          <div class="card">
-            <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('obddb')" id="secHead-obddb">
-              <div class="acc-head-left">
-                <div class="acc-ico" id="icoObdDb"></div>
-                <div class="acc-titles">
-                  <div class="acc-title">OBD-II ცნობარი (<span id="obdCountBadge">199</span>)</div>
-                </div>
-              </div>
-              <div class="acc-right"><span id="secChev-obddb"></span></div>
-            </button>
-
-            <div id="secBody-obddb" class="acc-body" style="display:none;">
-              <input type="text" id="obdSearch" placeholder="ჩაწერე კოდი (მაგ: P0420, P0300) ან EVAP, ტურბო, ჰიბრიდი..." oninput="window.GP_APP.renderObdDb()" style="margin-bottom:9px;" />
-              <div class="pill-scroll" id="obdFilterChips">
-                <button type="button" class="chip active" data-q="" onclick="window.GP_APP.quickObd('', this)">ყველა</button>
-                <button type="button" class="chip" data-q="აალება" onclick="window.GP_APP.quickObd('აალება', this)">აალება</button>
-                <button type="button" class="chip" data-q="EVAP" onclick="window.GP_APP.quickObd('EVAP', this)">EVAP</button>
-                <button type="button" class="chip" data-q="ტურბო" onclick="window.GP_APP.quickObd('ტურბო', this)">ტურბო</button>
-                <button type="button" class="chip" data-q="ჰიბრიდი" onclick="window.GP_APP.quickObd('ჰიბრიდი', this)">ჰიბრიდი</button>
-                <button type="button" class="chip" data-q="კოლოფი" onclick="window.GP_APP.quickObd('კოლოფი', this)">კოლოფი</button>
-                <button type="button" class="chip" data-q="დიზელი" onclick="window.GP_APP.quickObd('დიზელი', this)">დიზელი</button>
-                <button type="button" class="chip" data-q="ABS" onclick="window.GP_APP.quickObd('ABS', this)">ABS</button>
-                <button type="button" class="chip" data-q="მარკების" onclick="window.GP_APP.quickObd('მარკების', this)">მარკები</button>
-              </div>
-              <div id="obdDbList"></div>
-            </div>
-          </div>
-
-          <!-- Collapsible: 12V Battery Check -->
-          <div class="card">
-            <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('bat')" id="secHead-bat">
-              <div class="acc-head-left">
-                <div class="acc-ico" id="icoBat"></div>
-                <div class="acc-titles">
-                  <div class="acc-title">12V აკუმულატორის ტესტერი</div>
-                </div>
-              </div>
-              <div class="acc-right"><span id="secChev-bat"></span></div>
-            </button>
-
-            <div id="secBody-bat" class="acc-body" style="display:none;">
-              <div class="grid-2">
-                <div class="field">
-                  <label>ძაბვა (V)</label>
-                  <input type="number" id="batVolt" value="12.6" step="0.05" inputmode="decimal" oninput="window.GP_APP.checkBattery()" />
-                </div>
-                <div class="field">
-                  <label>მდგომარეობა</label>
-                  <select id="batMode" onchange="window.GP_APP.checkBattery()">
-                    <option value="off">ჩამქრალი ძრავი</option>
-                    <option value="on">დაქოქილი (დინამო)</option>
-                  </select>
-                </div>
-              </div>
-              <div id="batResult" class="bench-box"></div>
-            </div>
-          </div>
-
-          <!-- Collapsible: My OBD Notes -->
-          <div class="card">
-            <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('myobd')" id="secHead-myobd">
-              <div class="acc-head-left">
-                <div class="acc-ico" id="icoMyObd"></div>
-                <div class="acc-titles">
-                  <div class="acc-title">ჩემი OBD ჩანიშვნები</div>
-                  <div class="acc-sub" id="myObdSub"></div>
-                </div>
-              </div>
-              <div class="acc-right"><span id="secChev-myobd"></span></div>
-            </button>
-
-            <div id="secBody-myobd" class="acc-body" style="display:none;">
-              <div class="grid-2">
-                <input type="text" id="myObdCode" placeholder="კოდი (მაგ: P0456)" />
-                <input type="text" id="myObdNote" placeholder="სიმპტომი / შენიშვნა" />
-              </div>
-              <button type="button" class="btn btn-cyan" style="width:100%; margin-bottom:10px;" onclick="window.GP_APP.addMyObd()">ჩანიშვნის დამატება</button>
-              <div id="myObdList"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Sub-view B: Offline Illustrated Driver Guide -->
-        <div id="obdSubView-guide" style="display:none;">
-          <div class="card hero-card">
-            <div class="card-title" style="margin-bottom:10px;">
-              <span>ოფლაინ მძღოლის გიდი</span>
-              <span id="guideCarLabel" style="color:var(--accent-text); font-size:calc(11.5px * var(--fs));">—</span>
-            </div>
-            <div id="driverGuideList"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================== TAB 4: პარამეტრები & ჟურნალი ==================== -->
-      <section id="tab-log" class="tab-view">
-        <div class="settings-group-lbl">სერვისის ჟურნალი</div>
-
-        <!-- Collapsible: PDF Resale Report -->
-        <div class="card hero-card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('pdf')" id="secHead-pdf">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoPdf"></div>
-              <div class="acc-titles">
-                <div class="acc-title">სერვის-ამონაწერი (PDF)</div>
-              </div>
-            </div>
-            <div class="acc-right">
-              <span class="badge badge-ok">გაყიდვისთვის</span>
-              <span id="secChev-pdf"></span>
-            </div>
-          </button>
-
-          <div id="secBody-pdf" class="acc-body">
-            <button type="button" class="btn btn-cyan" style="width:100%;" onclick="window.GP_PDF.openPreview()">ამონაწერის ნახვა და გაზიარება</button>
-          </div>
-        </div>
-
-        <!-- Collapsible: Add Maintenance Log -->
+        <!-- Trip History with A -> B Districts & 3-Tier Traffic Breakdown -->
         <div class="card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('mform')" id="secHead-mform">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoMform"></div>
-              <div class="acc-titles">
-                <div class="acc-title">სერვისის / რემონტის ჩაწერა</div>
-                <div class="acc-sub" id="totalMaintSpend">სულ: 0.00 ₾</div>
-              </div>
-            </div>
-            <div class="acc-right"><span id="secChev-mform"></span></div>
-          </button>
-
-          <div id="secBody-mform" class="acc-body" style="display:none;">
-            <div class="grid-2">
-              <div class="field">
-                <label>სამუშაო / ნაწილი</label>
-                <input type="text" id="logTitle" placeholder="მაგ: ზეთის შეცვლა" />
-              </div>
-              <div class="field">
-                <label>ხარჯი (₾)</label>
-                <input type="number" id="logCost" placeholder="0" step="0.5" inputmode="decimal" />
-              </div>
-              <div class="field">
-                <label>ადგილი / ხელოსანი</label>
-                <input type="text" id="logPlace" placeholder="მაგ: თეგეტა / DIY" />
-              </div>
-              <div class="field">
-                <label id="logOdoLbl">გარბენი</label>
-                <input type="number" id="logOdo" inputmode="numeric" />
-              </div>
-            </div>
-            <div class="row">
-              <input type="text" id="logNote" placeholder="დამატებითი შენიშვნა (არასავალდებულო)" />
-              <button type="button" class="btn btn-green" onclick="window.GP_APP.addMaintLog()">შენახვა</button>
-            </div>
+          <div class="trip-sub-head" style="margin-bottom:8px;">
+            <span style="font-weight:800;font-size:calc(13.5px * var(--fs));color:var(--text);">მგზავრობების ისტორია</span>
+            <span id="tripCountLbl">0 მგზავრობა</span>
           </div>
+          <div id="tripLogList"></div>
         </div>
-
-        <!-- Collapsible: Maintenance History -->
-        <div class="card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('mlog')" id="secHead-mlog">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoMlog"></div>
-              <div class="acc-titles">
-                <div class="acc-title">სერვისების ისტორია</div>
-                <div class="acc-sub" id="maintCountSub"></div>
-              </div>
-            </div>
-            <div class="acc-right"><span id="secChev-mlog"></span></div>
-          </button>
-
-          <div id="secBody-mlog" class="acc-body">
-            <div id="maintLogList"></div>
-          </div>
-        </div>
-
-        <div class="settings-group-lbl">აპლიკაცია</div>
-
-        <!-- Collapsible: Theme & Font Size -->
-        <div class="card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('disp')" id="secHead-disp">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoDisp"></div>
-              <div class="acc-titles">
-                <div class="acc-title">დიზაინი და შრიფტის ზომა</div>
-                <div class="acc-sub" id="fsTabPct">Racing Emerald • 105%</div>
-              </div>
-            </div>
-            <div class="acc-right"><span id="secChev-disp"></span></div>
-          </button>
-
-          <div id="secBody-disp" class="acc-body" style="display:none;">
-            <div style="font-size:calc(11.5px * var(--fs)); color:var(--muted); font-weight:700; margin-bottom:7px;">ენა / Language</div>
-            <div class="seg-bar" style="margin-bottom:12px;">
-              <button type="button" class="seg-btn active" id="langSegKa" onclick="window.GP_I18N.setLang('ka')">ქართული (KA)</button>
-              <button type="button" class="seg-btn" id="langSegEn" onclick="window.GP_I18N.setLang('en')">English (EN)</button>
-            </div>
-
-            <div style="font-size:calc(11.5px * var(--fs)); color:var(--muted); font-weight:700; margin-bottom:7px;">რეჟიმი</div>
-            <div class="seg-bar" style="margin-bottom:12px;">
-              <button type="button" class="seg-btn active" id="modeSegDark" onclick="window.GP_APP.setAppearanceMode('dark')">მუქი რეჟიმი</button>
-              <button type="button" class="seg-btn" id="modeSegLight" onclick="window.GP_APP.setAppearanceMode('light')">თეთრი რეჟიმი</button>
-            </div>
-
-            <div style="font-size:calc(11.5px * var(--fs)); color:var(--muted); font-weight:700; margin-bottom:7px;">ფერთა პალიტრა</div>
-            <div class="theme-grid" id="themePickerGrid"></div>
-
-            <div style="font-size:calc(11.5px * var(--fs)); color:var(--muted); font-weight:700; margin-bottom:5px;">შრიფტის ზომა</div>
-            <div class="fs-slider-row">
-              <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.stepFontScale(-0.1)">A-</button>
-              <input type="range" class="fs-range" id="fsTabSlider" min="90" max="150" step="5" value="105" oninput="window.GP_APP.setFontScale(this.value / 100, true)" />
-              <button type="button" class="btn btn-cyan btn-sm" onclick="window.GP_APP.stepFontScale(0.1)">A+</button>
-            </div>
-            <div class="fs-presets">
-              <button type="button" class="fs-preset-btn" data-fs="1.0" onclick="window.GP_APP.setFontScale(1.0)">სტანდარტული (100%)</button>
-              <button type="button" class="fs-preset-btn" data-fs="1.1" onclick="window.GP_APP.setFontScale(1.1)">კომფორტული (110%)</button>
-              <button type="button" class="fs-preset-btn" data-fs="1.3" onclick="window.GP_APP.setFontScale(1.3)">დიდი (130%)</button>
-              <button type="button" class="fs-preset-btn" data-fs="1.45" onclick="window.GP_APP.setFontScale(1.45)">მაქსიმუმი (145%)</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Collapsible: App Updates & Privacy -->
-        <div class="card">
-          <button type="button" class="acc-head" onclick="window.GP_APP.toggleSection('bkp')" id="secHead-bkp">
-            <div class="acc-head-left">
-              <div class="acc-ico" id="icoBkp"></div>
-              <div class="acc-titles">
-                <div class="acc-title">აპლიკაცია და კონფიდენციალურობა</div>
-                <div class="acc-sub" id="appVersionLabel">ვერსია v1.0.23</div>
-              </div>
-            </div>
-            <div class="acc-right"><span id="secChev-bkp"></span></div>
-          </button>
-
-          <div id="secBody-bkp" class="acc-body" style="display:none;">
-            <div id="updateNotifStatusRow"></div>
-            <button type="button" id="checkUpdateBtn" class="btn btn-ghost" style="width:100%;margin-bottom:8px;" onclick="window.GP_UPDATER.check(true)">განახლების შემოწმება</button>
-            <button type="button" class="settings-link-row" onclick="window.GP_APP.openPrivacyPolicy()">
-              <span>კონფიდენციალურობის პოლიტიკა</span>
-              <span style="color:var(--muted);font-size:12px;">↗</span>
-            </button>
-          </div>
-        </div>
-
-        <p class="trademark-disclaimer">ყველა ავტომობილის მარკის სახელი, ლოგო და სავაჭრო ნიშანი ეკუთვნის მათ შესაბამის მფლობელებს და გამოიყენება მხოლოდ იდენტიფიკაციისა და საინფორმაციო მიზნებისთვის.</p>
       </section>
     </div>
   </main>
 
+  <!-- Hidden QR Canvas (used when Parking QR modal generates printable PNG) -->
+  <canvas id="qrCardCanvas" style="display:none;"></canvas>
+
   <!-- Printable PDF Root -->
   <div id="printRoot"></div>
 
-  <!-- In-App Modal -->
+  <!-- In-App Modal / Bottom Sheet -->
   <div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target.id==='modalBackdrop') window.GP_UTILS.closeModal()">
     <div class="modal-box" id="modalContent"></div>
   </div>
 
-  <!-- Bottom Navigation (Pure Monochrome Lucide SVGs — ZERO Emojis!) -->
-  <nav class="bottom-nav" id="bottomNav">
-    <button type="button" class="nav-btn active" data-tab="garage" onclick="window.GP_APP.switchTab('garage')">
+  <!-- Mandatory 5-Step Interactive Spotlight Tutorial Overlay -->
+  <div id="spotlightOverlay" class="spotlight-overlay" aria-modal="true" role="dialog" style="display:none;">
+    <div id="spotlightCutout" class="spotlight-cutout"></div>
+    <div id="spotlightCard" class="spotlight-card"></div>
+  </div>
+
+  <!-- Sleek 3+1 Bottom Navigation Bar (3 Main Tabs + Elevated "+" Quick Tools) -->
+  <nav class="bottom-nav bottom-nav-studio" id="bottomNav">
+    <button type="button" class="nav-btn active" id="navTabGarage" data-tab="garage" onclick="window.GP_APP.switchTab('garage')">
       <span class="ico">
         <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
       </span>
-      <span>გარაჟი</span>
+      <span>ავტომობილი</span>
     </button>
-    <button type="button" class="nav-btn" data-tab="fuel" onclick="window.GP_APP.switchTab('fuel')">
+    <button type="button" class="nav-btn" id="navTabFuel" data-tab="fuel" onclick="window.GP_APP.switchTab('fuel')">
       <span class="ico">
         <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22h12"/><path d="M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/></svg>
       </span>
-      <span>წვა</span>
+      <span>საწვავი</span>
     </button>
-    <button type="button" class="nav-btn" data-tab="obd" onclick="window.GP_APP.switchTab('obd')">
+    <button type="button" class="nav-btn" id="navTabTrips" data-tab="trips" onclick="window.GP_APP.switchTab('trips')">
       <span class="ico">
-        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
       </span>
-      <span>OBD</span>
+      <span>მგზავრობა</span>
     </button>
-    <button type="button" class="nav-btn" data-tab="log" onclick="window.GP_APP.switchTab('log')">
-      <span class="ico">
-        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      </span>
-      <span>პარამეტრები</span>
+    <button type="button" class="nav-quick-btn" id="navQuickToolsBtn" onclick="window.GP_APP.openQuickToolsSheet()" title="სწრაფი ინსტრუმენტები" aria-label="სწრაფი ინსტრუმენტები">
+      <svg class="gp-ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
     </button>
   </nav>
 
   <!-- Modular Offline Scripts -->
   <script src="./data/brands.js"></script>
   <script src="./data/brand-logos.js"></script>
+  <script src="./data/georgia-districts.js"></script>
   <script src="./data/obd.js"></script>
   <script src="./data/guide.js"></script>
   <script src="./js/icons.js"></script>

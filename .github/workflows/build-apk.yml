@@ -5,6 +5,7 @@ on:
     branches: [ main, master ]
     paths-ignore:
       - 'data/prices.json'
+      - 'data/stations.json'
       - 'data/version.json'
       - 'js/prices-config.js'
       - 'card.html'

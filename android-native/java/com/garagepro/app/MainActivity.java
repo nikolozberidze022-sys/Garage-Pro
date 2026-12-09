@@ -21,7 +21,6 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
-import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     public static final String PREFS_MAIN = "garage_pro_main";
@@ -30,9 +29,6 @@ public class MainActivity extends BridgeActivity {
     private static final int REQ_NOTIF_PERM = 4099;
 
     public static volatile boolean isAppInForeground = false;
-
-    private static final Object PENDING_UPD_LOCK = new Object();
-    private static String pendingUpdatePayloadJson = "";
 
     private AutoTripBridge autoTripBridge;
     private CarConnectionReceiver dynamicCarReceiver;
@@ -51,11 +47,7 @@ public class MainActivity extends BridgeActivity {
 
         registerDynamicCarReceiver();
         requestNotificationPermissionOnce();
-
-        if (!BuildConfig.IS_PLAY_STORE) {
-            UpdateCheckReceiver.schedulePeriodicCheck(this, false);
-            captureUpdateIntent(getIntent());
-        }
+        SideloadUpdater.onAppCreated(this, getIntent());
     }
 
     private void applyEdgeToEdgeInsets() {
@@ -72,7 +64,9 @@ public class MainActivity extends BridgeActivity {
                     Insets sys = windowInsets.getInsets(
                         WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                     );
-                    v.setPadding(sys.left, sys.top, sys.right, sys.bottom);
+                    Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+                    int bottomPad = Math.max(sys.bottom, ime.bottom);
+                    v.setPadding(sys.left, sys.top, sys.right, bottomPad);
                     return WindowInsetsCompat.CONSUMED;
                 });
                 ViewCompat.requestApplyInsets(content);
@@ -135,58 +129,17 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private void captureUpdateIntent(Intent intent) {
-        if (BuildConfig.IS_PLAY_STORE || intent == null) return;
-        String url = intent.getStringExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_URL);
-        if (url != null && !url.trim().isEmpty()) {
-            String ver = intent.getStringExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_VER);
-            long vcode = intent.getLongExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_VCODE, 0L);
-            intent.removeExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_URL);
-            intent.removeExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_VER);
-            intent.removeExtra(UpdateCheckReceiver.EXTRA_AUTO_UPDATE_VCODE);
-            try {
-                JSONObject obj = new JSONObject();
-                obj.put("url", url.trim());
-                obj.put("versionName", ver != null ? ver : "");
-                obj.put("versionCode", vcode);
-                synchronized (PENDING_UPD_LOCK) {
-                    pendingUpdatePayloadJson = obj.toString();
-                }
-            } catch (Throwable ignored) {}
-        }
-    }
-
-    public static String consumePendingNotificationUpdatePayload() {
-        if (BuildConfig.IS_PLAY_STORE) return "";
-        synchronized (PENDING_UPD_LOCK) {
-            String out = pendingUpdatePayloadJson;
-            pendingUpdatePayloadJson = "";
-            return out != null ? out : "";
-        }
-    }
-
-    private static boolean hasPendingNotificationUpdate() {
-        if (BuildConfig.IS_PLAY_STORE) return false;
-        synchronized (PENDING_UPD_LOCK) {
-            return pendingUpdatePayloadJson != null && !pendingUpdatePayloadJson.isEmpty();
-        }
-    }
-
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (!BuildConfig.IS_PLAY_STORE) {
-            captureUpdateIntent(intent);
-            notifyWebViewOfPendingUpdate();
-        }
+        SideloadUpdater.captureUpdateIntent(intent);
+        notifyWebViewOfPendingUpdate();
     }
 
     private void notifyWebViewOfPendingUpdate() {
-        if (BuildConfig.IS_PLAY_STORE || !hasPendingNotificationUpdate()) return;
+        if (!SideloadUpdater.hasPendingNotificationUpdate()) return;
         if (getBridge() == null || getBridge().getWebView() == null) return;
-        // JS atomically calls GarageProNative.consumePendingNotificationUpdate() when ready;
-        // if WebView is still cold-starting, payload remains safely stored until GP_UPDATER initializes.
         getBridge().getWebView().post(() -> {
             if (getBridge() != null && getBridge().getWebView() != null) {
                 getBridge().getWebView().evaluateJavascript(
@@ -201,10 +154,11 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         isAppInForeground = true;
-        if (!BuildConfig.IS_PLAY_STORE && autoTripBridge != null) {
+        if (autoTripBridge != null) {
             autoTripBridge.resumePendingApkInstall();
         }
         CarConnectionReceiver.ensureStartedIfCarConnected(this);
+        LocalReminderManager.checkAndNotifyIfDue(this, false);
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().post(() -> {
                 if (getBridge() != null && getBridge().getWebView() != null) {

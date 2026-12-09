@@ -43,34 +43,34 @@
   --fs: 1.05;
 }
 
-/* Optional User-Selectable Automotive Themes */
+/* Optional User-Selectable Automotive Themes (v1 Studio 4-Theme Suite) */
 [data-theme="cockpit"] {
-  --bg: #09090b;
-  --bg-card: #131417;
-  --bg-hero: #17191e;
-  --bg-elev: #1c1f26;
-  --bg-input: #0d0e11;
-  --topbar-bg: rgba(9, 9, 11, 0.92);
-  --text: #f4f4f5;
-  --text-soft: #c4c7ce;
-  --muted: #7e838f;
+  --bg: #08090c;
+  --bg-card: #121419;
+  --bg-hero: #161920;
+  --bg-elev: #1d212b;
+  --bg-input: #0c0e12;
+  --topbar-bg: rgba(8, 9, 12, 0.92);
+  --text: #f4f4f6;
+  --text-soft: #c4c8d1;
+  --muted: #7f8594;
   --accent: #d4874d;
-  --accent-text: #e4a16d;
+  --accent-text: #e6a674;
   --accent-on: #09090b;
   --accent-strong: #b86d35;
   --accent-tint: rgba(212, 135, 77, 0.15);
 }
 
 [data-theme="swiss"] {
-  --bg: #000000;
-  --bg-card: #131418;
-  --bg-hero: #171920;
-  --bg-elev: #1e212a;
-  --bg-input: #0b0c0f;
-  --topbar-bg: rgba(0, 0, 0, 0.92);
-  --text: #ffffff;
-  --text-soft: #cfd4de;
-  --muted: #848b99;
+  --bg: #070b14;
+  --bg-card: #101726;
+  --bg-hero: #141d30;
+  --bg-elev: #1b2740;
+  --bg-input: #0b101c;
+  --topbar-bg: rgba(7, 11, 20, 0.92);
+  --text: #f8fafc;
+  --text-soft: #cbd5e1;
+  --muted: #8293ae;
   --accent: #4c8df6;
   --accent-text: #7db0ff;
   --accent-on: #ffffff;
@@ -78,41 +78,24 @@
   --accent-tint: rgba(76, 141, 246, 0.16);
 }
 
-[data-theme="silver"] {
-  --bg: #0b0c0e;
-  --bg-card: #141619;
-  --bg-hero: #191c20;
-  --bg-elev: #22262c;
-  --bg-input: #0e1013;
-  --topbar-bg: rgba(11, 12, 14, 0.92);
-  --text: #f5f6f7;
-  --text-soft: #c9cdd4;
-  --muted: #868d98;
-  --accent: #d4d8df;
-  --accent-text: #eef0f4;
-  --accent-on: #0b0c0e;
-  --accent-strong: #adb4bf;
-  --accent-tint: rgba(212, 216, 223, 0.14);
-}
-
-/* Executive Pearl White Light Theme */
+/* Executive Ceramic Studio Light Theme */
 [data-theme="light"] {
-  --bg: #f3f5f4;
+  --bg: #f4f5f2;
   --bg-card: #ffffff;
   --bg-hero: #ffffff;
-  --bg-elev: #e9eeec;
-  --bg-input: #eff3f1;
-  --topbar-bg: rgba(255, 255, 255, 0.92);
-  --hairline: rgba(15, 26, 22, 0.09);
+  --bg-elev: #eaece7;
+  --bg-input: #f0f2ee;
+  --topbar-bg: rgba(255, 255, 255, 0.94);
+  --hairline: rgba(18, 28, 24, 0.09);
 
-  --text: #101815;
+  --text: #111815;
   --text-soft: #36453f;
-  --muted: #64756e;
+  --muted: #5d6d66;
 
   --accent: #9a7432;
-  --accent-text: #835f21;
+  --accent-text: #7d5b1f;
   --accent-on: #ffffff;
-  --accent-strong: #78561c;
+  --accent-strong: #74531b;
   --accent-tint: rgba(154, 116, 50, 0.13);
 
   --green: #1d8a5e;
@@ -1580,4 +1563,740 @@ input[type="date"] { color-scheme: dark; }
   justify-content: space-between;
   padding: 2px 0;
   cursor: pointer;
+}
+
+/* ==========================================================================
+   v1 STUDIO COCKPIT REDESIGN — 3+1 Nav, Health Ring, 2x2 Grid, Nearest Finder,
+   Monthly Trips Summary, Quick Tools Sheet, 5-Step Spotlight & 3-Slide Onboard
+   ========================================================================== */
+
+/* Topbar Gear */
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.settings-gear-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--bg-elev);
+  border: 1px solid var(--hairline);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+.settings-gear-btn:active { transform: scale(0.95); }
+
+/* 3+1 Bottom Navigation */
+.bottom-nav.bottom-nav-studio {
+  grid-template-columns: 1fr 1fr 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+}
+.nav-quick-btn {
+  width: 48px;
+  height: 44px;
+  border-radius: 15px;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-on);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.nav-quick-btn:active { transform: scale(0.93); filter: brightness(0.93); }
+[data-theme="light"] .nav-quick-btn { box-shadow: 0 6px 18px rgba(154, 116, 50, 0.32); }
+
+/* Local Reminder Alert Banner (Web/iOS Fallback) */
+.reminder-alert-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  background: var(--amber-tint);
+  border: 1px solid rgba(212, 150, 66, 0.35);
+  color: var(--text);
+}
+.reminder-alert-banner.urgent {
+  background: var(--red-tint);
+  border-color: rgba(220, 82, 82, 0.38);
+}
+
+/* Tab 1: Sculptural Studio Vehicle Stage (ZERO text overlap!) */
+.studio-stage-card {
+  background: linear-gradient(180deg, var(--bg-hero) 0%, var(--bg-card) 100%);
+  padding: 16px 14px 14px;
+  border: 1px solid var(--hairline);
+}
+.studio-ring-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0 8px;
+}
+.studio-ring-box {
+  position: relative;
+  width: 196px;
+  height: 196px;
+  display: grid;
+  place-items: center;
+}
+.studio-ring-svg {
+  width: 196px;
+  height: 196px;
+  display: block;
+}
+.studio-dot-btn {
+  cursor: pointer;
+  outline: none;
+}
+.studio-dot-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: studioDotPulse 2.4s ease-out infinite;
+}
+@keyframes studioDotPulse {
+  0% { transform: scale(0.95); opacity: 0.55; }
+  75% { transform: scale(1.85); opacity: 0; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+.studio-health-pill {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--hairline);
+  font-size: calc(12px * min(var(--fs), 1.15));
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: 0.1px;
+}
+.studio-health-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.studio-odo-strip {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.studio-odo-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.05;
+}
+.studio-odo-sub {
+  font-size: calc(11.5px * min(var(--fs), 1.15));
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+/* 2x2 Interactive Status Grid */
+.studio-grid-2x2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.studio-tile {
+  background: var(--bg-card);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  padding: 13px 12px 12px;
+  text-align: left;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 108px;
+  min-width: 0;
+  transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+}
+.studio-tile:active { transform: scale(0.98); }
+.studio-tile.active-zone {
+  border-color: var(--accent);
+  background: var(--bg-hero);
+}
+.studio-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.studio-tile-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  color: var(--accent-text);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.studio-tile-lbl {
+  font-size: calc(11.5px * min(var(--fs), 1.15));
+  font-weight: 700;
+  color: var(--muted);
+}
+.studio-tile-val {
+  font-size: calc(15px * min(var(--fs), 1.15));
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-tile-sub {
+  font-size: calc(11px * min(var(--fs), 1.15));
+  color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.set-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* Tab 2: Clean Fuel Sub-Tabs, Cheapest Hero, Compact Budget & Nearest Finder */
+.fuel-sub-bar { margin-bottom: 12px; }
+.compact-seg .seg-btn { padding: 7px 8px; font-size: calc(12px * min(var(--fs), 1.15)); }
+
+.cheapest-hero {
+  background: linear-gradient(135deg, var(--bg-hero) 0%, var(--bg-card) 100%);
+  border: 1px solid rgba(57, 165, 122, 0.32);
+  border-radius: 17px;
+  padding: 13px 14px;
+  margin-bottom: 10px;
+}
+.cheapest-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cheapest-hero-price {
+  font-size: calc(20px * min(var(--fs), 1.15));
+  font-weight: 900;
+  color: var(--green-text);
+  letter-spacing: -0.3px;
+}
+.cheapest-hero-price span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.cheapest-hero-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: calc(16px * min(var(--fs), 1.15));
+  margin-bottom: 4px;
+}
+.cheapest-hero-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: calc(12px * min(var(--fs), 1.15));
+  color: var(--text-soft);
+}
+.cheapest-hero-save {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--green-tint);
+  color: var(--green-text);
+  font-size: 11px;
+  font-weight: 800;
+}
+.cheapest-hero-actions {
+  display: flex;
+  gap: 7px;
+  margin-top: 11px;
+}
+
+.budget-strip-card { padding: 11px 12px; margin-bottom: 10px; }
+.budget-strip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.budget-inline-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg-input);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 4px 8px;
+  flex-shrink: 0;
+}
+.budget-inline-input input {
+  width: 56px;
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  text-align: right;
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--text);
+}
+.budget-inline-input span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.budget-strip-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  flex-wrap: wrap;
+}
+.inline-cons-pill {
+  border: 1px solid var(--hairline);
+  background: var(--bg-input);
+  color: var(--text-soft);
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Station Row Additions (Card + Badge & Nearest Pin) */
+.station-name { flex-wrap: wrap; row-gap: 3px; }
+.station-row-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+}
+.station-card-add {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.station-pin-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: var(--bg-elev);
+  color: var(--accent-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.station-pin-btn:active { background: var(--accent-tint); border-color: var(--accent); }
+
+/* Nearest Stations Modal */
+.nearest-list { display: flex; flex-direction: column; gap: 9px; }
+.nearest-item {
+  background: var(--bg-input);
+  border: 1px solid var(--hairline);
+  border-radius: 13px;
+  padding: 10px 11px;
+}
+.nearest-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.nearest-rank {
+  display: inline-grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.nearest-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-weight: 800;
+  font-size: 13.5px;
+}
+.nearest-addr {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 3px;
+  line-height: 1.35;
+}
+.nearest-dist {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--green-text);
+  white-space: nowrap;
+}
+.nearest-actions { display: flex; gap: 6px; }
+
+/* Tab 3: Monthly Summary, 0-Trips Onboarding, A->B Route & 3-Tier Traffic */
+.trips-summary-card {
+  background: linear-gradient(150deg, var(--bg-hero) 0%, var(--bg-card) 100%);
+  border: 1px solid var(--hairline);
+  border-radius: 17px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.trips-summary-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  color: var(--accent-text);
+  text-transform: uppercase;
+}
+.trips-summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.trips-summary-cell {
+  background: var(--bg-input);
+  border: 1px solid var(--hairline);
+  border-radius: 13px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.trips-summary-lbl {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.trips-summary-val {
+  font-size: calc(18px * min(var(--fs), 1.15));
+  font-weight: 900;
+  color: var(--text);
+  line-height: 1.15;
+}
+.trips-summary-sub {
+  font-size: 11px;
+  color: var(--text-soft);
+  font-weight: 700;
+}
+.trips-summary-foot {
+  margin-top: 9px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.trips-summary-note {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-soft);
+  line-height: 1.4;
+}
+
+.trips-onboard-card {
+  background: linear-gradient(150deg, var(--bg-hero) 0%, var(--bg-card) 100%);
+  border: 1px solid var(--hairline);
+  border-radius: 17px;
+  padding: 18px 15px;
+  text-align: center;
+  margin-bottom: 12px;
+}
+.trips-onboard-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  display: grid;
+  place-items: center;
+  margin: 0 auto 10px;
+}
+.trips-onboard-title {
+  font-size: calc(15px * min(var(--fs), 1.15));
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.trips-onboard-sub {
+  margin: 0 0 13px;
+  font-size: calc(12px * min(var(--fs), 1.15));
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.trip-route-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  font-size: calc(12px * min(var(--fs), 1.15));
+  font-weight: 700;
+  color: var(--accent-text);
+}
+.trip-ribbon-slow { height: 100%; background: var(--amber); }
+.trip-ribbon-heavy { height: 100%; background: var(--red); }
+.trip-tier-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 6px 0 8px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.trip-tier-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.trip-tier-legend i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+/* Advanced Details Accordion (Auto-GPS Android Auto warning) */
+.adv-details {
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 8px 10px;
+  background: var(--bg-input);
+}
+.adv-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-soft);
+  cursor: pointer;
+  list-style: none;
+}
+.adv-summary::-webkit-details-marker { display: none; }
+
+/* Wizard Collapsible VIN Panel */
+.vin-collapse-wrap {
+  background: var(--bg-input);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 9px 10px;
+  margin-bottom: 4px;
+}
+.vin-collapse-btn {
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 800;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+/* "+" Quick Tools Action Sheet */
+.quick-tools-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.quick-tool-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: var(--bg-input);
+  border: 1px solid var(--hairline);
+  color: var(--text);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.quick-tool-row:active { background: var(--accent-tint); border-color: var(--accent); }
+.quick-tool-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--bg-elev);
+  color: var(--accent-text);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.quick-tool-title {
+  font-size: calc(13.5px * min(var(--fs), 1.15));
+  font-weight: 800;
+  line-height: 1.2;
+}
+.quick-tool-sub {
+  font-size: calc(11px * min(var(--fs), 1.15));
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+/* 3-Slide First-Launch Onboarding */
+.onboard-dots {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin: 18px 0 16px;
+}
+.onboard-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-elev);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.onboard-dot.active {
+  width: 24px;
+  background: var(--accent);
+}
+
+/* 5-Step Interactive Spotlight Tutorial */
+.spotlight-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  pointer-events: auto;
+}
+.spotlight-cutout {
+  position: fixed;
+  border-radius: 16px;
+  box-shadow: 0 0 0 9999px rgba(4, 7, 6, 0.78), 0 0 0 2.5px var(--accent), 0 0 24px rgba(201, 169, 110, 0.45);
+  transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.spotlight-card {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  max-width: 390px;
+  margin: 0 auto;
+  background: var(--bg-hero);
+  border: 1.5px solid var(--accent);
+  border-radius: 18px;
+  padding: 16px;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.65);
+  color: var(--text);
+  z-index: 201;
+}
+.spotlight-step-pill {
+  display: inline-flex;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 800;
+}
+.spotlight-title {
+  font-size: calc(15.5px * min(var(--fs), 1.15));
+  font-weight: 900;
+  margin: 8px 0 5px;
+  line-height: 1.25;
+}
+.spotlight-desc {
+  font-size: calc(12.5px * min(var(--fs), 1.15));
+  color: var(--text-soft);
+  line-height: 1.5;
+  margin: 0 0 14px;
+}
+
+/* Ceramic Studio Light Theme Specific Overrides for Studio Components */
+[data-theme="light"] .studio-stage-card,
+[data-theme="light"] .studio-tile,
+[data-theme="light"] .cheapest-hero,
+[data-theme="light"] .trips-summary-card,
+[data-theme="light"] .trips-onboard-card {
+  box-shadow: 0 4px 16px rgba(15, 26, 22, 0.06);
+}
+[data-theme="light"] .spotlight-card {
+  box-shadow: 0 20px 48px rgba(15, 26, 22, 0.28);
+}
+
+/* 360px Ultra-Compact Phone Safety */
+@media (max-width: 375px) {
+  .studio-ring-box, .studio-ring-svg { width: 176px; height: 176px; }
+  .studio-tile { padding: 11px 10px; min-height: 98px; }
+  .studio-tile-val { font-size: calc(14px * min(var(--fs), 1.12)); }
+  .cheapest-hero-price { font-size: 18px; }
+  .trips-summary-val { font-size: 16px; }
 }

@@ -1,6 +1,7 @@
 /* ==========================================================================
-   Garage PRO — 3-Step Add Vehicle Wizard & Garage Manager (Zero Emojis)
-   Top 30 Brands in Georgia × 10 Models = 300 Models + Vector Brand Emblems
+   Garage PRO — Simplified 3-Step Add Vehicle Wizard & Garage Manager
+   Brand logos immediately at top • Collapsible VIN Auto-Fill • Zero fake dates
+   Top 30 Brands in Georgia × 10 Models = 300 Models • Strict Formal KA/EN
    ========================================================================== */
 
 window.GP_WIZARD = (function () {
@@ -12,6 +13,7 @@ window.GP_WIZARD = (function () {
     customModel: '',
     year: 2020,
     vin: '',
+    vinOpen: false,
     engineType: 'hybrid',
     engineVol: '1.8',
     transmission: 'ავტომატი',
@@ -19,6 +21,10 @@ window.GP_WIZARD = (function () {
     odometer: 85000,
     search: ''
   };
+
+  function isEn() {
+    return !!(window.GP_I18N && window.GP_I18N.isEn());
+  }
 
   function openAddWizard(presetBrand, presetModel) {
     const b = presetBrand || 'Toyota';
@@ -33,6 +39,7 @@ window.GP_WIZARD = (function () {
       customModel: '',
       year: b === 'Alfa Romeo' && m === 'Tonale' ? 2023 : 2019,
       vin: '',
+      vinOpen: false,
       engineType: preset.engineType,
       engineVol: preset.engineVol,
       transmission: preset.transmission,
@@ -43,8 +50,18 @@ window.GP_WIZARD = (function () {
     renderWizard();
   }
 
+  function toggleVinPanel() {
+    wiz.vinOpen = !wiz.vinOpen;
+    renderWizard();
+    if (wiz.vinOpen) {
+      const inp = document.getElementById('wizVinInput');
+      if (inp) inp.focus();
+    }
+  }
+
   async function decodeWizardVin() {
     const IC = window.GP_ICONS;
+    const en = isEn();
     const inp = document.getElementById('wizVinInput');
     const btn = document.getElementById('wizVinBtn');
     const raw = inp ? inp.value : wiz.vin;
@@ -58,9 +75,9 @@ window.GP_WIZARD = (function () {
       return;
     }
 
-    if (btn) { btn.innerHTML = 'მოწმდება...'; btn.disabled = true; }
+    if (btn) { btn.innerHTML = en ? 'Checking...' : 'მოწმდება...'; btn.disabled = true; }
     const res = await window.GP_VIN.decodeVin(clean);
-    if (btn) { btn.innerHTML = IC.search(14) + ' შევსება'; btn.disabled = false; }
+    if (btn) { btn.innerHTML = IC.search(14) + (en ? ' Decode' : ' შევსება'); btn.disabled = false; }
 
     if (!res.ok) {
       window.GP_UTILS.showToast(res.error);
@@ -171,7 +188,7 @@ window.GP_WIZARD = (function () {
     );
     grid.innerHTML = brands.length
       ? brands.map(brandChipHtml).join('')
-      : '<div style="grid-column:1/-1;text-align:center;color:var(--muted);font-size:12px;padding:10px;">მარკა ვერ მოიძებნა — ჩაწერე ხელით ქვემოთ</div>';
+      : `<div style="grid-column:1/-1;text-align:center;color:var(--muted);font-size:12px;padding:10px;">${isEn() ? 'Brand not found — enter manually below' : 'მარკა ვერ მოიძებნა — მიუთითეთ ხელით ქვემოთ'}</div>`;
   }
 
   function updateField(field, val) {
@@ -182,6 +199,7 @@ window.GP_WIZARD = (function () {
     const U = window.GP_UTILS;
     const D = window.GP_DATA;
     const IC = window.GP_ICONS;
+    const en = isEn();
     const brands = Object.keys(D.BRAND_CATALOG).filter(
       b => !wiz.search || b.toLowerCase().includes(wiz.search.toLowerCase())
     );
@@ -191,32 +209,38 @@ window.GP_WIZARD = (function () {
 
     let body = '';
     if (wiz.step === 1) {
+      // Brand logos appear IMMEDIATELY at top; VIN lookup collapsed into neat expandable button!
       body = `
-        <div class="vin-quick-box">
-          <div style="font-size:11.5px;color:var(--accent-text);font-weight:800;margin-bottom:5px;display:flex;align-items:center;gap:5px;">
-            ${IC.shield(14)} <span>VIN კოდით ავტომატური შევსება (არასავალდებულო)</span>
-          </div>
-          <div class="row" style="gap:6px;">
-            <input type="text" id="wizVinInput" maxlength="17" placeholder="17-ნიშნა VIN (მაგ: 3VW267AJ5GM...)" value="${U.esc(wiz.vin)}" oninput="window.GP_WIZARD.updateField('vin', window.GP_VIN.cleanVin(this.value))" style="text-transform:uppercase;font-family:monospace;font-size:13px;" />
-            <button type="button" id="wizVinBtn" class="btn btn-cyan btn-sm" style="white-space:nowrap;" onclick="window.GP_WIZARD.decodeWizardVin()">${IC.search(14)} შევსება</button>
-          </div>
-        </div>
-        <div style="font-size:12px;color:var(--accent-text);font-weight:800;margin-bottom:6px;">ნაბიჯი 1 / 3 • აირჩიე მარკა და მოდელი (ტოპ 30)</div>
-        <input type="text" placeholder="მოძებნე მარკა (მაგ: Alfa, BMW, Mercedes, Toyota)..." value="${U.esc(wiz.search)}" oninput="window.GP_WIZARD.updateSearch(this.value)" style="margin-bottom:8px;" />
+        <div style="font-size:12px;color:var(--accent-text);font-weight:800;margin-bottom:6px;">${en ? 'Step 1 / 3 • Select Brand & Model' : 'ნაბიჯი 1 / 3 • აირჩიეთ მარკა და მოდელი'}</div>
         <div class="brand-grid" id="wizBrandGrid">
           ${brands.map(brandChipHtml).join('')}
         </div>
-        <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:5px;">${U.esc(wiz.brand)} — ტოპ 10 მოდელი:</div>
+        <input type="text" placeholder="${en ? 'Search brand (e.g. Toyota, BMW, Mercedes)...' : 'მოძებნეთ მარკა (მაგ: Toyota, BMW, Mercedes)...'}" value="${U.esc(wiz.search)}" oninput="window.GP_WIZARD.updateSearch(this.value)" style="margin-bottom:8px;" />
+        <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:5px;">${U.esc(wiz.brand)} — ${en ? 'Popular Models:' : 'პოპულარული მოდელები:'}</div>
         <div class="model-grid">
           ${models.map(m => `<button type="button" class="wiz-chip row-chip ${wiz.model === m && !wiz.customModel ? 'active' : ''}" onclick="window.GP_WIZARD.setModel('${U.esc(m)}')">${U.esc(m)}</button>`).join('')}
         </div>
-        <div class="grid-2" style="margin-bottom:0;">
-          <input type="text" placeholder="სხვა მარკა (არასავალდ.)" value="${U.esc(wiz.customBrand)}" oninput="window.GP_WIZARD.updateField('customBrand', this.value)" />
-          <input type="text" placeholder="სხვა მოდელი (ხელით)" value="${U.esc(wiz.customModel)}" oninput="window.GP_WIZARD.updateField('customModel', this.value)" />
+        <div class="grid-2" style="margin-bottom:8px;">
+          <input type="text" placeholder="${en ? 'Other brand (optional)' : 'სხვა მარკა (არასავალდ.)'}" value="${U.esc(wiz.customBrand)}" oninput="window.GP_WIZARD.updateField('customBrand', this.value)" />
+          <input type="text" placeholder="${en ? 'Other model (manual)' : 'სხვა მოდელი (ხელით)'}" value="${U.esc(wiz.customModel)}" oninput="window.GP_WIZARD.updateField('customModel', this.value)" />
+        </div>
+        <div class="vin-collapse-wrap">
+          <button type="button" class="vin-collapse-btn" onclick="window.GP_WIZARD.toggleVinPanel()">
+            <span class="row" style="gap:6px;">${IC.shield(14)} <span>${en ? 'Have a VIN code? Auto-fill' : 'გაქვთ VIN კოდი? ავტომატური შევსება'}</span></span>
+            <span>${wiz.vinOpen ? IC.chevUp(14) : IC.chevDown(14)}</span>
+          </button>
+          ${wiz.vinOpen ? `
+            <div style="margin-top:8px;">
+              <div class="row" style="gap:6px;">
+                <input type="text" id="wizVinInput" maxlength="17" placeholder="${en ? '17-character VIN' : '17-ნიშნა VIN კოდი'}" value="${U.esc(wiz.vin)}" oninput="window.GP_WIZARD.updateField('vin', window.GP_VIN.cleanVin(this.value))" style="text-transform:uppercase;font-family:monospace;font-size:13px;" />
+                <button type="button" id="wizVinBtn" class="btn btn-cyan btn-sm" style="white-space:nowrap;" onclick="window.GP_WIZARD.decodeWizardVin()">${IC.search(14)} ${en ? 'Decode' : 'შევსება'}</button>
+              </div>
+            </div>
+          ` : ''}
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" onclick="window.GP_UTILS.closeModal()">გაუქმება</button>
-          <button type="button" class="btn btn-cyan" style="flex:2;" onclick="window.GP_WIZARD.setStep(2)">შემდეგი →</button>
+          <button type="button" class="btn btn-ghost" onclick="window.GP_UTILS.closeModal()">${en ? 'Cancel' : 'გაუქმება'}</button>
+          <button type="button" class="btn btn-cyan" style="flex:2;" onclick="window.GP_WIZARD.setStep(2)">${en ? 'Next →' : 'შემდეგი →'}</button>
         </div>
       `;
     } else if (wiz.step === 2) {
@@ -227,9 +251,9 @@ window.GP_WIZARD = (function () {
       body = `
         <div style="font-size:12px;color:var(--accent-text);font-weight:800;margin-bottom:7px;display:flex;align-items:center;gap:6px;">
           ${window.GP_LOGOS.getBrandLogo(activeBrand, 18)}
-          <span>ნაბიჯი 2 / 3 • ${U.esc(activeBrand)} ${U.esc(activeModel)}</span>
+          <span>${en ? 'Step 2 / 3' : 'ნაბიჯი 2 / 3'} • ${U.esc(activeBrand)} ${U.esc(activeModel)}</span>
         </div>
-        <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:5px;">ძრავის / საწვავის ტიპი:</div>
+        <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:5px;">${en ? 'Engine / Fuel Type:' : 'ძრავის / საწვავის ტიპი:'}</div>
         <div class="engine-grid">
           ${Object.entries(D.ENGINE_TYPES).map(([k, e]) => `
             <button type="button" class="engine-chip ${wiz.engineType === k ? 'active' : ''}" onclick="window.GP_WIZARD.setEngine('${k}')">
@@ -239,20 +263,20 @@ window.GP_WIZARD = (function () {
         </div>
 
         <div class="field" style="margin-bottom:10px;">
-          <label>${isEv ? 'ბატარეის მოცულობა (kWh)' : 'ძრავის მოცულობა (მაგ: 1.4T, 2.0, 2.5)'}</label>
+          <label>${isEv ? (en ? 'Battery Capacity (kWh)' : 'ბატარეის მოცულობა (kWh)') : (en ? 'Engine Displacement (e.g. 1.4T, 2.0, 2.5)' : 'ძრავის მოცულობა (მაგ: 1.4T, 2.0, 2.5)')}</label>
           <div class="vol-row">
             ${volChips.map(vc => `<button type="button" class="vol-chip ${(cleanVol === vc || wiz.engineVol === vc) ? 'active' : ''}" onclick="window.GP_WIZARD.setVolume('${U.esc(vc)}')">${U.esc(vc)}</button>`).join('')}
           </div>
-          <input type="text" value="${U.esc(wiz.engineVol)}" placeholder="${isEv ? 'მაგ: 75 kWh' : 'მაგ: 1.4T, 2.5, 3.0D'}" oninput="window.GP_WIZARD.updateField('engineVol', this.value)" />
+          <input type="text" value="${U.esc(wiz.engineVol)}" placeholder="${isEv ? '75 kWh' : '1.4T, 2.5, 3.0D'}" oninput="window.GP_WIZARD.updateField('engineVol', this.value)" />
         </div>
 
         <div class="grid-2">
           <div class="field">
-            <label>წელი</label>
+            <label>${en ? 'Year' : 'წელი'}</label>
             <input type="number" value="${wiz.year}" min="1980" max="2027" inputmode="numeric" oninput="window.GP_WIZARD.updateField('year', Number(this.value) || 2020)" />
           </div>
           <div class="field">
-            <label>კოლოფი</label>
+            <label>${en ? 'Transmission' : 'გადაცემათა კოლოფი'}</label>
             <select onchange="window.GP_WIZARD.updateField('transmission', this.value)">
               ${D.TRANSMISSIONS.map(tr => `<option value="${U.esc(tr)}" ${wiz.transmission === tr ? 'selected' : ''}>${U.esc(tr)}</option>`).join('')}
             </select>
@@ -261,21 +285,21 @@ window.GP_WIZARD = (function () {
 
         <div class="grid-2" style="margin-bottom:0;">
           <div class="field">
-            <label>გარბენის ერთეული</label>
+            <label>${en ? 'Distance Unit' : 'გარბენის ერთეული'}</label>
             <div class="row" style="gap:6px;">
-              <button type="button" class="wiz-chip row-chip ${wiz.unit === 'km' ? 'active' : ''}" style="flex:1;padding:10px 6px;" onclick="window.GP_WIZARD.setUnit('km')">კმ</button>
-              <button type="button" class="wiz-chip row-chip ${wiz.unit === 'mi' ? 'active' : ''}" style="flex:1;padding:10px 6px;" onclick="window.GP_WIZARD.setUnit('mi')">მილი</button>
+              <button type="button" class="wiz-chip row-chip ${wiz.unit === 'km' ? 'active' : ''}" style="flex:1;padding:10px 6px;" onclick="window.GP_WIZARD.setUnit('km')">${en ? 'km' : 'კმ'}</button>
+              <button type="button" class="wiz-chip row-chip ${wiz.unit === 'mi' ? 'active' : ''}" style="flex:1;padding:10px 6px;" onclick="window.GP_WIZARD.setUnit('mi')">${en ? 'mi' : 'მილი'}</button>
             </div>
           </div>
           <div class="field">
-            <label>მიმდინარე გარბენი (${U.unitShort(wiz.unit)})</label>
+            <label>${en ? 'Current Odometer' : 'მიმდინარე გარბენი'} (${U.unitShort(wiz.unit)})</label>
             <input type="number" value="${wiz.odometer}" min="0" inputmode="numeric" oninput="window.GP_WIZARD.updateField('odometer', Math.max(0, Number(this.value) || 0))" />
           </div>
         </div>
 
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" onclick="window.GP_WIZARD.setStep(1)">← უკან</button>
-          <button type="button" class="btn btn-cyan" style="flex:2;" onclick="window.GP_WIZARD.setStep(3)">ავტო-მორგება →</button>
+          <button type="button" class="btn btn-ghost" onclick="window.GP_WIZARD.setStep(1)">${en ? '← Back' : '← უკან'}</button>
+          <button type="button" class="btn btn-cyan" style="flex:2;" onclick="window.GP_WIZARD.setStep(3)">${en ? 'Review →' : 'შემდეგი →'}</button>
         </div>
       `;
     } else {
@@ -285,7 +309,7 @@ window.GP_WIZARD = (function () {
 
       body = `
         <div style="font-size:12px;color:var(--green-text);font-weight:800;margin-bottom:6px;display:flex;align-items:center;gap:5px;">
-          ${IC.check(15)} <span>ნაბიჯი 3 / 3 • აპი მორგებულია შენს მანქანაზე</span>
+          ${IC.check(15)} <span>${en ? 'Step 3 / 3 • Configured for Your Vehicle' : 'ნაბიჯი 3 / 3 • მორგებულია თქვენს ავტომობილზე'}</span>
         </div>
         <div style="background:var(--bg-input);border-radius:13px;padding:12px;margin-bottom:10px;display:flex;align-items:center;gap:11px;">
           <div class="garage-logo-box">${window.GP_LOGOS.getBrandLogo(activeBrand, 22)}</div>
@@ -296,7 +320,7 @@ window.GP_WIZARD = (function () {
             </div>
           </div>
         </div>
-        <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px;">ავტომატურად დაყენდება (${previewTrackers.length} სერვისი + 3 კალენდარული ვადა):</div>
+        <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px;">${en ? ('Service intervals (' + previewTrackers.length + ' items):') : ('სერვის-ინტერვალები (' + previewTrackers.length + ' პუნქტი):')}</div>
         <div style="margin-bottom:10px;">
           ${previewTrackers.map(t => `
             <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:6px 0;border-bottom:1px solid var(--hairline);">
@@ -306,18 +330,18 @@ window.GP_WIZARD = (function () {
           `).join('')}
         </div>
         <div style="font-size:12px;color:var(--text-soft);background:var(--accent-tint);border-radius:10px;padding:9px 11px;">
-          <strong>შპარგალკა:</strong> ${U.esc(preset.oilSpec)} • ყველა ინტერვალის და ვადის შეცვლა ნებისმიერ დროს შეგეძლება.
+          <strong>${en ? 'Vehicle Passport:' : 'ავტომობილის პასპორტი:'}</strong> ${U.esc(preset.oilSpec)} • ${en ? 'All intervals and deadlines can be edited anytime.' : 'ყველა ინტერვალისა და ვადის რედაქტირება ნებისმიერ დროს შეგიძლიათ.'}
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" onclick="window.GP_WIZARD.setStep(2)">← უკან</button>
-          <button type="button" class="btn btn-green" style="flex:2;" onclick="window.GP_WIZARD.saveNewVehicle()">${IC.check(15)} გარაჟში დამატება</button>
+          <button type="button" class="btn btn-ghost" onclick="window.GP_WIZARD.setStep(2)">${en ? '← Back' : '← უკან'}</button>
+          <button type="button" class="btn btn-green" style="flex:2;" onclick="window.GP_WIZARD.saveNewVehicle()">${IC.check(15)} ${en ? 'Add Vehicle' : 'ავტომობილის დამატება'}</button>
         </div>
       `;
     }
 
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">${IC.car(18)} მანქანის დამატება</h3>
+        <h3 class="modal-title">${IC.car(18)} ${en ? 'Add Vehicle' : 'ავტომობილის დამატება'}</h3>
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
       ${body}
@@ -328,8 +352,9 @@ window.GP_WIZARD = (function () {
     const U = window.GP_UTILS;
     const D = window.GP_DATA;
     const app = window.GP_APP;
+    const wasFirstCar = !app.state.vehicles || app.state.vehicles.length === 0;
     const activeBrand = wiz.customBrand.trim() || wiz.brand;
-    const activeModel = wiz.customModel.trim() || wiz.model || 'მოდელი';
+    const activeModel = wiz.customModel.trim() || wiz.model || (isEn() ? 'Model' : 'მოდელი');
     const preset = D.getPresetFor(activeBrand, activeModel);
     const odo = Math.max(0, Math.round(Number(wiz.odometer || 0)));
 
@@ -352,11 +377,12 @@ window.GP_WIZARD = (function () {
         tip: preset.tip
       },
       trackers: D.buildTrackersForVehicle(wiz.engineType, wiz.unit, odo, U.makeId),
-      deadlines: D.buildDefaultDeadlines(U.makeId),
+      deadlines: D.buildDefaultDeadlines(U.makeId), // Empty dates — zero fake future dates
       fuelLogs: [],
       obdLogs: [],
       maintLogs: [],
-      tripLogs: []
+      tripLogs: [],
+      monthlyTripArchive: {}
     });
 
     app.state.vehicles.unshift(newVehicle);
@@ -371,7 +397,11 @@ window.GP_WIZARD = (function () {
     app.persist();
     U.closeModal();
     app.renderAll();
-    U.showToast(activeBrand + ' ' + activeModel + ' დაემატა');
+    U.showToast(activeBrand + ' ' + activeModel + (isEn() ? ' added' : ' დაემატა'));
+
+    if (wasFirstCar && typeof app.maybeStartSpotlightTutorial === 'function') {
+      setTimeout(() => app.maybeStartSpotlightTutorial(false), 380);
+    }
   }
 
   /* -------------------- GARAGE MANAGER & SAFE VEHICLE DELETE -------------------- */
@@ -380,10 +410,11 @@ window.GP_WIZARD = (function () {
     const D = window.GP_DATA;
     const IC = window.GP_ICONS;
     const app = window.GP_APP;
+    const en = isEn();
     const cars = app.state.vehicles || [];
 
     const listHtml = cars.length === 0
-      ? '<div class="empty-msg">გარაჟი ცარიელია — დაამატე პირველი მანქანა</div>'
+      ? `<div class="empty-msg">${en ? 'No vehicles yet — add your first vehicle' : 'ავტომობილები ჯერ არ არის დამატებული'}</div>`
       : cars.map(v => {
           const eng = D.ENGINE_TYPES[v.engineType] || D.ENGINE_TYPES.petrol_na;
           const isAct = v.id === app.state.activeVehicleId;
@@ -397,39 +428,42 @@ window.GP_WIZARD = (function () {
                     <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${v.engineVol ? U.esc(v.engineVol) + ' • ' : ''}${U.esc(eng.short)} • ${U.fmtInt(v.odometer)} ${U.unitShort(v.unit)}</div>
                   </div>
                 </div>
-                ${isAct ? '<span class="badge badge-ok">აქტიური</span>' : ''}
+                ${isAct ? `<span class="badge badge-ok">${en ? 'Active' : 'აქტიური'}</span>` : ''}
               </button>
-              <button type="button" class="btn btn-danger" style="padding:0 11px;flex-shrink:0;" title="მანქანის წაშლა" onclick="window.GP_WIZARD.confirmDeleteVehicle('${U.esc(v.id)}')">${IC.trash(15)}</button>
+              <button type="button" class="btn btn-danger" style="padding:0 11px;flex-shrink:0;" title="${en ? 'Delete vehicle' : 'ავტომობილის წაშლა'}" onclick="window.GP_WIZARD.confirmDeleteVehicle('${U.esc(v.id)}')">${IC.trash(15)}</button>
             </div>
           `;
         }).join('');
 
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title">${IC.car(18)} ჩემი გარაჟი (${cars.length})</h3>
+        <h3 class="modal-title">${IC.car(18)} ${en ? 'My Vehicles' : 'ჩემი ავტომობილები'} (${cars.length})</h3>
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
       </div>
       <div style="margin-bottom:10px;">${listHtml}</div>
-      <button type="button" class="btn btn-cyan" style="width:100%;" onclick="window.GP_WIZARD.openAddWizard()">${IC.plus(16)} ახალი მანქანის დამატება</button>
+      <button type="button" class="btn btn-cyan" style="width:100%;" onclick="window.GP_WIZARD.openAddWizard()">${IC.plus(16)} ${en ? 'Add New Vehicle' : 'ახალი ავტომობილის დამატება'}</button>
     `);
   }
 
   function confirmDeleteVehicle(id) {
     const U = window.GP_UTILS;
     const IC = window.GP_ICONS;
+    const en = isEn();
     const car = window.GP_APP.state.vehicles.find(v => v.id === id);
     if (!car) return;
     U.openModal(`
       <div class="modal-head">
-        <h3 class="modal-title" style="color:var(--red-text);">${IC.trash(17)} მანქანის წაშლა</h3>
+        <h3 class="modal-title" style="color:var(--red-text);">${IC.trash(17)} ${en ? 'Delete Vehicle' : 'ავტომობილის წაშლა'}</h3>
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_WIZARD.openGarageManager()">${IC.x(15)}</button>
       </div>
       <p class="modal-sub" style="color:var(--text-soft);line-height:1.45;">
-        ნამდვილად წაშალო <strong>${U.esc(car.brand)} ${U.esc(car.model)} (${car.year})</strong>? ამ მანქანის სერვისები, ჩასხმები და ვადები წაიშლება.
+        ${en
+          ? ('Are you sure you want to delete <strong>' + U.esc(car.brand + ' ' + car.model + ' (' + car.year + ')') + '</strong>? All associated services, refuels, and trips will be removed.')
+          : ('ნამდვილად გსურთ <strong>' + U.esc(car.brand + ' ' + car.model + ' (' + car.year + ')') + '</strong>-ის წაშლა? ამ ავტომობილის სერვისები, ჩასხმები და მგზავრობები წაიშლება.')}
       </p>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" onclick="window.GP_WIZARD.openGarageManager()">უკან</button>
-        <button type="button" class="btn btn-danger" onclick="window.GP_WIZARD.deleteVehicle('${U.esc(car.id)}')">დიახ, წაშლა</button>
+        <button type="button" class="btn btn-ghost" onclick="window.GP_WIZARD.openGarageManager()">${en ? 'Back' : 'უკან'}</button>
+        <button type="button" class="btn btn-danger" onclick="window.GP_WIZARD.deleteVehicle('${U.esc(car.id)}')">${en ? 'Delete' : 'დიახ, წაშლა'}</button>
       </div>
     `);
   }
@@ -448,11 +482,12 @@ window.GP_WIZARD = (function () {
     app.persist();
     window.GP_UTILS.closeModal();
     app.renderAll();
-    if (car) window.GP_UTILS.showToast(car.brand + ' ' + car.model + ' წაიშალა');
+    if (car) window.GP_UTILS.showToast(car.brand + ' ' + car.model + (isEn() ? ' deleted' : ' წაიშალა'));
   }
 
   return {
     openAddWizard,
+    toggleVinPanel,
     decodeWizardVin,
     openGarageManager,
     confirmDeleteVehicle,

@@ -1,4 +1,4 @@
 {
-  "ka": "გასწორდა ნოთიფიქეიშენზე ცივი სტარტი, დაიხვეწა პარამეტრების მენიუ, დაემატა კონფიდენციალურობის პოლიტიკა, ბრენდირებული QR ბმული და Android 16 / Play Store თავსებადობა.",
-  "en": "Fixed cold-start update notification taps, organized Settings menu, added Privacy Policy, branded QR links, and Android 16 / Play Store readiness."
+  "ka": "ახალი v1 Studio დიზაინი (3+1 ნავიგაცია), უახლოესი ავტოგასამართი სადგურები (7 ქსელი), A → B უბნები, 0–22.5 კმ/სთ საცობის ფიზიკა, 5-ნაბიჯიანი გზამკვლევი და ოფლაინ შეხსენებები.",
+  "en": "New v1 Studio redesign (3+1 navigation), offline Nearest Fuel Stations across 7 brands, A → B neighborhood routes, 0–22.5 km/h tiered traffic physics, 5-step Spotlight guide, and local reminders."
 }

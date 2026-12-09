@@ -1,4 +1,4 @@
-const CACHE_NAME = 'garage-pro-v31';
+const CACHE_NAME = 'garage-pro-v32';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,8 @@ const ASSETS = [
   './css/style.css',
   './data/brands.js',
   './data/brand-logos.js',
+  './data/georgia-districts.js',
+  './data/stations.json',
   './data/obd.js',
   './data/guide.js',
   './data/prices.json',
@@ -50,29 +52,57 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
 
-  // Never intercept cross-origin requests (remote prices.json or NHTSA VIN API)
+  // Never intercept cross-origin requests (remote prices.json, version.json, or NHTSA VIN API)
   if (url.origin !== self.location.origin) {
     return;
   }
 
-  // Network-first with automatic cache update & instant offline fallback
+  // Keep Network-First strictly for live daily prices and version checks
+  const isNetworkFirst = /\/data\/(prices|version)\.json$/i.test(url.pathname);
+  if (isNetworkFirst) {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() =>
+          caches.match(event.request, { ignoreSearch: true }).then((cached) =>
+            cached || new Response('', { status: 503, statusText: 'Offline' })
+          )
+        )
+    );
+    return;
+  }
+
+  // Stale-While-Revalidate for static HTML/CSS/JS assets and data/stations.json
   event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(event.request, { ignoreSearch: true }).then((cached) => {
+        const networkPromise = fetch(event.request)
+          .then((res) => {
+            if (res && res.ok) {
+              cache.put(event.request, res.clone()).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => null);
+
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
         }
-        return res;
-      })
-      .catch(() =>
-        caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-          if (cached) return cached;
+        return networkPromise.then((netRes) => {
+          if (netRes) return netRes;
           if (event.request.mode === 'navigate') {
-            return caches.match('./index.html');
+            return cache.match('./index.html');
           }
           return new Response('', { status: 503, statusText: 'Offline' });
-        })
-      )
+        });
+      })
+    )
   );
 });

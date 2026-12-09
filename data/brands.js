@@ -264,15 +264,9 @@ window.GP_DATA.buildTrackersForVehicle = function (engineType, unit, odo, makeId
 };
 
 window.GP_DATA.buildDefaultDeadlines = function (makeId) {
-  const addDays = (d) => {
-    const dt = new Date();
-    dt.setDate(dt.getDate() + d);
-    return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
-  };
   return [
-    { id: makeId('dl'), name: 'ინსპექტირება', date: addDays(180), note: 'წლიური ტექნიკური ინსპექტირება' },
-    { id: makeId('dl'), name: 'ავტოდაზღვევა', date: addDays(30), note: 'პოლისის ვადა ან ყოველთვიური შენატანი' },
-    { id: makeId('dl'), name: 'სეზონური საბურავები', date: addDays(60), note: 'ზამთარი / ზაფხული' }
+    { id: makeId('dl'), name: 'ტექინსპექტირება', date: '', note: 'წლიური ტექნიკური ინსპექტირება' },
+    { id: makeId('dl'), name: 'ავტოდაზღვევა', date: '', note: 'პოლისის ვადა ან ყოველთვიური შენატანი' }
   ];
 };
 
@@ -313,7 +307,7 @@ window.GP_DATA.PARTS_CATALOG = [
   { id: 'coolant',       zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'diesel', 'hybrid', 'phev', 'lpg'], name: 'ანტიფრიზი (გაგრილების სითხე)', km: 60000, note: 'მხოლოდ მწარმოებლის დაშვების ფერისა და სპეციფიკაციის' },
   { id: 'water_pump',    zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'diesel', 'hybrid', 'phev', 'lpg'], name: 'წყლის პომპა და თერმოსტატი', km: 90000, note: 'ძრავის გადახურებისგან დასაცავად' },
   { id: 'throttle',      zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'hybrid', 'phev', 'lpg'], name: 'დროსელის და ფარსუნკების წმენდა', km: 40000, note: 'სუფთა უქმ სვლა და სწრაფი რეაგირება გაზზე' },
-  { id: 'fuel_pump',     zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'hybrid', 'phev', 'lpg'], name: 'საწვავის ფილტრი / ბაკის ბადე', km: 60000, note: 'საწვავის სტაბილური წნევისა და ნასოსის რესურსისთვის' },
+  { id: 'fuel_pump',     zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'hybrid', 'phev', 'lpg'], name: 'საწვავის ფილტრი / ავზის ბადე', km: 60000, note: 'საწვავის სტაბილური წნევისა და ნასოსის რესურსისთვის' },
   { id: 'eng_mounts',    zone: 'hood',   engines: ['petrol_na', 'petrol_turbo', 'diesel', 'hybrid', 'phev', 'lpg'], name: 'ძრავის და კოლოფის პადუშკები', km: 100000, note: 'სალონში ვიბრაციის და დარტყმების მოსახსნელად' },
   { id: 'battery_12v',   zone: 'hood',   engines: ['all'], name: '12V აკუმულატორი', km: 60000, kmByEngine: { ev: 50000, hybrid: 60000 }, note: 'ძაბვის კონტროლი ყოველ 3–4 წელიწადში' },
 
