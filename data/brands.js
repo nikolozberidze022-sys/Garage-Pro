@@ -821,3 +821,53 @@ window.GP_DATA.getVehicleFuelProfile = function (car) {
     matchedModel: true
   };
 };
+
+/* -------------------- LAYER 6: 8 ARCHITECTURAL STUDIO BODY TYPES -------------------- */
+window.GP_DATA.BODY_TYPES = [
+  { id: 'sedan',       ka: 'სედანი',            en: 'Sedan' },
+  { id: 'crossover',   ka: 'კროსოვერი',         en: 'Crossover' },
+  { id: 'suv',         ka: 'ჯიპი / SUV',        en: 'Full-Size SUV' },
+  { id: 'hatchback',   ka: 'ჰეჩბექი',           en: 'Hatchback' },
+  { id: 'coupe',       ka: 'კუპე / სპორტული',   en: 'Coupe / Sport' },
+  { id: 'ev_fastback', ka: 'ელექტრო ფასტბექი',  en: 'EV Fastback' },
+  { id: 'minivan',     ka: 'მინივენი',          en: 'Minivan / MPV' },
+  { id: 'pickup',      ka: 'პიკაპი',            en: 'Pickup Truck' }
+];
+
+window.GP_DATA.detectBodyType = function (brand, model, engineType) {
+  const b = String(brand || '').trim();
+  const m = String(model || '').trim();
+  const bm = (b + ' ' + m).toLowerCase();
+
+  // 1. Pickups
+  if (/\b(l200|gladiator|cybertruck|ram\s*1500|hilux|ranger|f-?150|tacoma|tundra|navara|amarok|silverado|sierra)\b/i.test(bm)) {
+    return 'pickup';
+  }
+  // 2. Minivans & Commercial MPVs
+  if (/\b(sienna|vito|sprinter|transit|odyssey|freed|stepwgn|carnival|mpv|delica|zafira|combo|meriva|caravan|scenic|kangoo|partner|500l|doblo|multivan|v-class|alphard|vellfire|sharan|touran)\b/i.test(bm)) {
+    return 'minivan';
+  }
+  // 3. EV Fastbacks & Grand Tourers
+  if (/\b(model\s*3|model\s*s|model\s*y|model\s*x|taycan|panamera|lucid|polestar|ioniq\s*6)\b/i.test(bm)) {
+    return 'ev_fastback';
+  }
+  // 4. Coupes, Sports & Convertibles
+  if (/\b(911|boxster|cayman|718|carrera|mustang|camaro|challenger|charger|stinger|brz|wrx|mx-?5|miata|brera|\bgt\b|spider|124\s*spider|roadster|convertible|coupe|4\s*series|a5|a7|cla|arteon|\bcc\b|q60|supra|z4|tt|slk|slc|corvette|gtr)\b/i.test(bm) && !/cayenne\s*coupe/i.test(bm)) {
+    return 'coupe';
+  }
+  // 5. Full-Size SUVs & Off-Roaders
+  if (/\b(land\s*cruiser|prado|highlander|ml\s*\/?\s*gle|\bgle\b|\bgls\b|g-class|\bx5\b|\bx6\b|\bx7\b|touareg|atlas|explorer|expedition|pilot|santa\s*fe|palisade|sorento|\bgx\b|\blx\b|\bq7\b|\bq8\b|pathfinder|armada|ascent|tribeca|cx-?9|pajero|montero|tahoe|suburban|yukon|escalade|cayenne|grand\s*cherokee|wrangler|commander|wagoneer|range\s*rover|discovery(?!\s*sport)|defender|lr3|lr4|xc90|kodiaq|jimny|durango|qx80|qx60)\b/i.test(bm)) {
+    return 'suv';
+  }
+  // 6. Crossovers & Compact SUVs
+  if (/\b(rav4|c-hr|gla|glc|glb|\bx1\b|\bx2\b|\bx3\b|\bx4\b|tiguan|t-roc|t-cross|id\.?4|escape|edge|ecosport|bronco|cr-v|hr-v|tucson|kona|sportage|niro|seltos|\brx\b|\bnx\b|\bux\b|\bq2\b|\bq3\b|\bq5\b|e-tron|rogue|x-trail|juke|qashqai|murano|forester|crosstrek|\bxv\b|outback|cx-?3|cx-?5|cx-?30|cx-?7|outlander|asx|eclipse\s*cross|airtrek|mokka|crossland|antara|equinox|trax|captiva|tonale|stelvio|macan|compass|cherokee|renegade|patriot|liberty|evoque|discovery\s*sport|velar|freelander|xc60|xc40|karoq|yeti|kamiq|enyaq|sx4|vitara|hustler|countryman|paceman|journey|nitro|fx35|qx70|qx50|ex35|qx30|captur|duster|kadjar|koleos|3008|2008|5008|500x)\b/i.test(bm)) {
+    return 'crossover';
+  }
+  // 7. Hatchbacks & Compact City Cars / Wagons
+  if (/\b(prius|aqua|yaris|a-class|b-class|1\s*series|\bi3\b|golf|polo|beetle|focus|fiesta|fit|jazz|insight|accent|ioniq|veloster|i30|i20|soul|rio|ct\s*200h|\ba3\b|\ba1\b|tiida|note|leaf|march|micra|impreza|levorg|mazda\s*3|demio|mazda\s*2|colt|mirage|astra|corsa|spark|aveo|volt|giulietta|mito|147|v60|v40|c30|fabia|scala|swift|ignis|alto|baleno|wagon\s*r|cooper|clubman|jcw|caliber|megane|clio|zoe|308|208|206|207|500e?|punto|panda|bravo)\b/i.test(bm)) {
+    return 'hatchback';
+  }
+  // 8. Sedans (default classic 3-box: Jetta, Passat, Camry, Corolla, C/E/S, 3/5/7, A4/A6/A8, Civic, Accord, Elantra, Sonata, Giulia, Fusion, etc.)
+  if (engineType === 'ev' && /tesla/i.test(b)) return 'ev_fastback';
+  return 'sedan';
+};

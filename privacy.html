@@ -134,22 +134,24 @@
       </div>
 
       <div class="card">
-        <h2>3. გარე ქსელური მოთხოვნები (მხოლოდ წაკითხვა)</h2>
-        <p>Garage PRO არ აგზავნის პერსონალურ მონაცემებს ქსელში. აპლიკაცია ასრულებს მხოლოდ ორ წაკითხვის (read-only) მოთხოვნას:</p>
+        <h2>3. გარე ქსელური მოთხოვნები და ღია მონაცემთა წყაროები</h2>
+        <p>Garage PRO არ აგზავნის პერსონალურ მონაცემებს ქსელში. აპლიკაცია იყენებს მხოლოდ წაკითხვის (read-only) საჯარო მონაცემებს:</p>
         <ul>
           <li><strong>NHTSA vPIC API (არასავალდებულო):</strong> მხოლოდ მაშინ, როცა მომხმარებელი ხელით შეიყვანს VIN კოდს და დააჭერს დეკოდირებას, აპი კითხულობს ავტომობილის ქარხნულ სპეციფიკაციას (მარკა, მოდელი, წელი, ძრავი).</li>
-          <li><strong>GitHub Raw JSON (საჯარო მონაცემები):</strong> საქართველოს საწვავის სადგურების განახლებული საჯარო ფასების (<code>data/prices.json</code>) წასაკითხად.</li>
+          <li><strong>საჯარო ტარიფები (GitHub Raw JSON):</strong> საქართველოს ავტოგასამართი სადგურების განახლებული საინფორმაციო ფასების (<code>data/prices.json</code>) წასაკითხად.</li>
+          <li><strong>ავტოგასამართი სადგურების რუკის ბაზა:</strong> ლოკალურად დაქეშილი სადგურების კოორდინატები (<code>data/stations.json</code>) ეფუძნება OpenStreetMap-ის ღია ბაზას — <strong>© OpenStreetMap contributors</strong> (ODbL).</li>
         </ul>
       </div>
 
       <div class="card">
         <h2>4. მონაცემების წაშლა და კონტროლი</h2>
-        <p>თქვენ სრულად აკონტროლებთ თქვენს მონაცემებს. აპლიკაციაში შეგიძლიათ წაშალოთ ნებისმიერი ავტომობილი, მგზავრობა ან ჩანაწერი, ხოლო აპლიკაციის წაშლისას (Uninstall) ყველა ლოკალური მონაცემი სრულად იშლება მოწყობილობიდან.</p>
+        <p>თქვენ სრულად აკონტროლებთ თქვენს მონაცემებს. აპლიკაციაში შეგიძლიათ წაშალოთ ნებისმიერი ავტომობილი, მგზავრობა, ატვირთული ფოტო ან ჩანაწერი, ხოლო აპლიკაციის წაშლისას (Uninstall) ყველა ლოკალური მონაცემი სრულად იშლება მოწყობილობიდან.</p>
       </div>
 
       <div class="card">
-        <h2>5. სავაჭრო ნიშნები და კონტაქტი</h2>
-        <p>ყველა ავტომობილის მარკის სახელი, ლოგო და სავაჭრო ნიშანი ეკუთვნის მათ შესაბამის მფლობელებს და გამოიყენება მხოლოდ იდენტიფიკაციისა და საინფორმაციო მიზნებისთვის.</p>
+        <h2>5. საინფორმაციო ხასიათი, სავაჭრო ნიშნები და კონტაქტი</h2>
+        <p><strong>პასუხისმგებლობის გამიჯვნა:</strong> აპლიკაციაში მოცემული OBD-II დიაგნოსტიკის განმარტებები, სერვისის ინტერვალები, საწვავის ფასები და ხარჯის გაანგარიშება ატარებს მხოლოდ <strong>საინფორმაციო ხასიათს</strong> და არ ანაცვლებს სერტიფიცირებულ ავტომექანიკოსს ან ავტოგასამართ სადგურზე არსებულ ოფიციალურ ტარიფს.</p>
+        <p>ყველა ავტომობილის მარკის, მოდელის და ავტოგასამართი ქსელის სახელწოდება და სავაჭრო ნიშანი ეკუთვნის მათ შესაბამის მფლობელებს და გამოიყენება მხოლოდ იდენტიფიკაციისა და საინფორმაციო მიზნებისთვის, ოფიციალური აფილირების გარეშე.</p>
         <p>კითხვებისა და მხარდაჭერისთვის: <a href="mailto:nikoloz.beridze022@gmail.com" style="color:var(--accent-text);">nikoloz.beridze022@gmail.com</a> • <a href="https://github.com/nikolozberidze022-sys/Garage-Pro" style="color:var(--accent-text);">GitHub</a></p>
       </div>
     </main>
@@ -182,22 +184,24 @@
       </div>
 
       <div class="card">
-        <h2>3. Read-Only External Network Requests</h2>
-        <p>Garage PRO does not upload personal data. The app only performs two optional, read-only external requests:</p>
+        <h2>3. Read-Only External Requests &amp; Open Data Sources</h2>
+        <p>Garage PRO does not upload personal data. The app only reads public, read-only reference data:</p>
         <ul>
           <li><strong>NHTSA vPIC API (Optional):</strong> Triggered only when you manually enter a VIN and request decoding, solely to fetch public factory vehicle specifications (make, model, year, engine).</li>
-          <li><strong>GitHub Raw JSON (Public Data):</strong> Read-only fetch for updated public fuel station prices in Georgia (<code>data/prices.json</code>).</li>
+          <li><strong>Public Fuel Tariffs (GitHub Raw JSON):</strong> Read-only fetch for updated informational fuel prices in Georgia (<code>data/prices.json</code>).</li>
+          <li><strong>Fuel Station Directory:</strong> Offline-cached station locations (<code>data/stations.json</code>) are derived from OpenStreetMap — <strong>© OpenStreetMap contributors</strong> (ODbL).</li>
         </ul>
       </div>
 
       <div class="card">
         <h2>4. Data Deletion &amp; Control</h2>
-        <p>You retain full control of your data at all times. You may delete any vehicle, trip, or log inside the app, and uninstalling Garage PRO or clearing app storage permanently removes all locally stored data from your device.</p>
+        <p>You retain full control of your data at all times. You may delete any vehicle, photo, trip, or log inside the app, and uninstalling Garage PRO or clearing app storage permanently removes all locally stored data from your device.</p>
       </div>
 
       <div class="card">
-        <h2>5. Trademarks &amp; Contact</h2>
-        <p>All vehicle brand names, logos, and trademarks belong to their respective owners and are used solely for identification and informational purposes.</p>
+        <h2>5. Informational Disclaimer, Trademarks &amp; Contact</h2>
+        <p><strong>Disclaimer:</strong> OBD-II diagnostics, service intervals, fuel prices, and consumption estimates provided in Garage PRO are strictly for <strong>informational purposes only</strong> and do not replace a certified mechanic or official prices posted at fuel stations.</p>
+        <p>All vehicle brand names, model names, fuel chain names, and trademarks belong to their respective owners and are used solely for factual identification and informational purposes without official affiliation.</p>
         <p>Support &amp; inquiries: <a href="mailto:nikoloz.beridze022@gmail.com" style="color:var(--accent-text);">nikoloz.beridze022@gmail.com</a> • <a href="https://github.com/nikolozberidze022-sys/Garage-Pro" style="color:var(--accent-text);">GitHub</a></p>
       </div>
     </main>

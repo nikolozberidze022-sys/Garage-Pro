@@ -352,8 +352,13 @@ window.GP_APP = (function () {
 
       <p class="trademark-disclaimer" style="margin:6px 0 0;">
         ${en
-          ? 'All vehicle brand names, logos, and trademarks belong to their respective owners and are used solely for identification and informational purposes.'
-          : 'ყველა ავტომობილის მარკის სახელი, ლოგო და სავაჭრო ნიშანი ეკუთვნის მათ შესაბამის მფლობელებს და გამოიყენება მხოლოდ იდენტიფიკაციისა და საინფორმაციო მიზნებისთვის.'}
+          ? 'All vehicle brand names, model names, and trademarks belong to their respective owners and are used solely for factual identification and informational purposes without affiliation.'
+          : 'ყველა ავტომობილის მარკის, მოდელისა და ქსელის სახელწოდება და სავაჭრო ნიშანი ეკუთვნის მათ შესაბამის მფლობელებს და გამოიყენება მხოლოდ იდენტიფიკაციისა და საინფორმაციო მიზნებისთვის.'}
+      </p>
+      <p class="trademark-disclaimer" style="margin:5px 0 0;opacity:0.85;">
+        ${en
+          ? 'Fuel station locations: © OpenStreetMap contributors (ODbL). Diagnostics and prices are informational only.'
+          : 'სადგურების რუკის მონაცემები: © OpenStreetMap contributors (ODbL). დიაგნოსტიკა და ფასები საინფორმაციო ხასიათისაა.'}
       </p>
     `);
     applyTheme();
@@ -529,6 +534,130 @@ window.GP_APP = (function () {
     return Math.max(20, Math.min(100, Math.round(score)));
   }
 
+  function resolveCarBodyType(car) {
+    if (!car) return 'sedan';
+    if (car.bodyType && D.BODY_TYPES && D.BODY_TYPES.some(b => b.id === car.bodyType)) {
+      return car.bodyType;
+    }
+    if (D && typeof D.detectBodyType === 'function') {
+      return D.detectBodyType(car.brand, car.model, car.engineType);
+    }
+    return 'sedan';
+  }
+
+  function renderStudioCarBodySvg(bodyType) {
+    const mirror = '<path d="M 69 78 L 62 75 L 63 80 L 69 81 Z" fill="var(--bg-card)" stroke-opacity="0.55"/><path d="M 131 78 L 138 75 L 137 80 L 131 81 Z" fill="var(--bg-card)" stroke-opacity="0.55"/>';
+    switch (bodyType) {
+      case 'suv':
+        return (
+          '<g stroke="var(--accent)" stroke-opacity="0.62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M 70 46 C 74 39, 86 37, 100 37 C 114 37, 126 39, 130 46 L 134 66 L 135 144 C 134 155, 130 161, 122 162 L 78 162 C 70 161, 66 155, 65 144 L 66 66 Z" fill="var(--bg-card)" fill-opacity="0.95"/>' +
+            '<path d="M 76 74 C 84 68, 116 68, 124 74 L 122 86 C 112 83, 88 83, 78 86 Z" fill="var(--accent)" fill-opacity="0.11" stroke-opacity="0.4"/>' +
+            '<path d="M 78 148 L 122 148 L 120 156 C 110 157, 90 157, 80 156 Z" fill="var(--accent)" fill-opacity="0.09" stroke-opacity="0.35"/>' +
+            '<rect x="78" y="88" width="44" height="57" rx="5" fill="none" stroke-opacity="0.24"/>' +
+            '<line x1="82" y1="90" x2="82" y2="144" stroke-opacity="0.45" stroke-width="1.3"/>' +
+            '<line x1="118" y1="90" x2="118" y2="144" stroke-opacity="0.45" stroke-width="1.3"/>' +
+            '<path d="M 80 46 L 82 65 M 120 46 L 118 65" stroke-opacity="0.26"/>' +
+            '<path d="M 74 42 L 84 40 M 126 42 L 116 40" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.88"/>' +
+            '<path d="M 74 160 L 84 160 M 116 160 L 126 160" stroke="var(--red-text)" stroke-width="1.8" stroke-opacity="0.72"/>' +
+            mirror +
+          '</g>'
+        );
+      case 'crossover':
+        return (
+          '<g stroke="var(--accent)" stroke-opacity="0.62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M 72 52 C 77 41, 88 38, 100 38 C 112 38, 123 41, 128 52 L 133 78 C 134 102, 134 128, 130 146 L 124 157 C 117 161, 83 161, 76 157 L 70 146 C 66 128, 66 102, 67 78 Z" fill="var(--bg-card)" fill-opacity="0.95"/>' +
+            '<path d="M 78 76 C 85 69, 115 69, 122 76 L 119 89 C 110 86, 90 86, 81 89 Z" fill="var(--accent)" fill-opacity="0.11" stroke-opacity="0.4"/>' +
+            '<path d="M 81 139 C 89 144, 111 144, 119 139 L 116 149 C 108 152, 92 152, 84 149 Z" fill="var(--accent)" fill-opacity="0.09" stroke-opacity="0.34"/>' +
+            '<rect x="81" y="92" width="38" height="44" rx="8" fill="none" stroke-opacity="0.24"/>' +
+            '<path d="M 84 50 L 86 67 M 116 50 L 114 67" stroke-opacity="0.25"/>' +
+            '<path d="M 77 45 L 87 42 M 123 45 L 113 42" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.88"/>' +
+            '<path d="M 79 156 L 89 158 M 121 156 L 111 158" stroke="var(--red-text)" stroke-width="1.8" stroke-opacity="0.7"/>' +
+            mirror +
+          '</g>'
+        );
+      case 'hatchback':
+        return (
+          '<g stroke="var(--accent)" stroke-opacity="0.62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M 74 56 C 79 45, 89 43, 100 43 C 111 43, 121 45, 126 56 L 130 82 C 131 106, 130 130, 126 146 C 122 153, 112 155, 100 155 C 88 155, 78 153, 74 146 C 70 130, 69 106, 70 82 Z" fill="var(--bg-card)" fill-opacity="0.95"/>' +
+            '<path d="M 79 77 C 86 70, 114 70, 121 77 L 118 90 C 110 87, 90 87, 82 90 Z" fill="var(--accent)" fill-opacity="0.11" stroke-opacity="0.4"/>' +
+            '<path d="M 81 135 C 88 140, 112 140, 119 135 L 116 146 C 108 148, 92 148, 84 146 Z" fill="var(--accent)" fill-opacity="0.09" stroke-opacity="0.34"/>' +
+            '<rect x="82" y="92" width="36" height="40" rx="8" fill="none" stroke-opacity="0.24"/>' +
+            '<path d="M 79 50 L 88 47 M 121 50 L 112 47" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.88"/>' +
+            '<path d="M 80 152 L 90 153 M 120 152 L 110 153" stroke="var(--red-text)" stroke-width="1.8" stroke-opacity="0.7"/>' +
+            mirror +
+          '</g>'
+        );
+      case 'coupe':
+        return (
+          '<g stroke="var(--accent)" stroke-opacity="0.64" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M 73 56 C 78 42, 88 37, 100 37 C 112 37, 122 42, 127 56 L 128 84 C 132 106, 134 128, 129 147 L 122 158 C 115 162, 85 162, 78 158 L 71 147 C 66 128, 68 106, 72 84 Z" fill="var(--bg-card)" fill-opacity="0.95"/>' +
+            '<path d="M 81 84 C 87 75, 113 75, 119 84 L 115 97 C 108 94, 92 94, 85 97 Z" fill="var(--accent)" fill-opacity="0.12" stroke-opacity="0.42"/>' +
+            '<path d="M 85 122 C 91 124, 109 124, 115 122 L 111 144 C 106 147, 94 147, 89 144 Z" fill="var(--accent)" fill-opacity="0.10" stroke-opacity="0.34"/>' +
+            '<path d="M 85 99 L 115 99 L 113 120 L 87 120 Z" fill="none" stroke-opacity="0.24"/>' +
+            '<path d="M 86 46 L 90 73 M 114 46 L 110 73" stroke-opacity="0.32"/>' +
+            '<path d="M 79 47 L 88 43 M 121 47 L 112 43" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.9"/>' +
+            '<path d="M 79 156 L 121 156" stroke="var(--red-text)" stroke-width="1.8" stroke-opacity="0.72"/>' +
+            mirror +
+          '</g>'
+        );
+      case 'ev_fastback':
+        return (
+          '<g stroke="var(--accent)" stroke-opacity="0.62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M 74 55 C 79 42, 89 38, 100 38 C 111 38, 121 42, 126 55 L 130 84 C 132 108, 131 130, 127 148 L 120 158 C 113 162, 87 162, 80 158 L 73 148 C 69 130, 68 108, 70 84 Z" fill="var(--bg-card)" fill-opacity="0.95"/>' +
+            '<path d="M 80 76 C 87 68, 113 68, 120 76 L 118 134 C 113 146, 87 146, 82 134 Z" fill="var(--accent)" fill-opacity="0.11" stroke-opacity="0.38"/>' +
+            '<line x1="82" y1="95" x2="118" y2="95" stroke-opacity="0.26"/>' +
+            '<line x1="82" y1="122" x2="118" y2="122" stroke-opacity="0.22"/>' +
+            '<path d="M 81 45 C 90 42, 110 42, 119 45" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.88"/>' +
+            '<path d="M 82 156 C 92 158, 108 158, 118 156" stroke="var(--red-text)" stroke-width="1.8" stroke-opacity="0.72"/>' +
+            mirror +
+          '</g>'
+        );
+      case 'minivan':
+        return (
+          '<g stroke="var(--accent)" stroke-opacity="0.62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M 71 49 C 75 40, 86 38, 100 38 C 114 38, 125 40, 129 49 L 133 70 L 133 149 C 132 158, 127 162, 119 162 L 81 162 C 73 162, 68 158, 67 149 L 67 70 Z" fill="var(--bg-card)" fill-opacity="0.95"/>' +
+            '<path d="M 75 64 C 84 58, 116 58, 125 64 L 123 78 C 113 75, 87 75, 77 78 Z" fill="var(--accent)" fill-opacity="0.11" stroke-opacity="0.4"/>' +
+            '<rect x="78" y="81" width="44" height="68" rx="6" fill="none" stroke-opacity="0.24"/>' +
+            '<line x1="80" y1="104" x2="120" y2="104" stroke-opacity="0.18"/>' +
+            '<line x1="80" y1="128" x2="120" y2="128" stroke-opacity="0.18"/>' +
+            '<path d="M 78 151 L 122 151 L 120 158 L 80 158 Z" fill="var(--accent)" fill-opacity="0.09" stroke-opacity="0.34"/>' +
+            '<path d="M 75 44 L 85 42 M 125 44 L 115 42" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.88"/>' +
+            mirror +
+          '</g>'
+        );
+      case 'pickup':
+        return (
+          '<g stroke="var(--accent)" stroke-opacity="0.62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M 70 46 C 74 39, 85 37, 100 37 C 115 37, 126 39, 130 46 L 134 68 L 134 154 C 134 159, 130 162, 124 162 L 76 162 C 70 162, 66 159, 66 154 L 66 68 Z" fill="var(--bg-card)" fill-opacity="0.95"/>' +
+            '<path d="M 76 72 C 84 67, 116 67, 124 72 L 122 83 C 112 80, 88 80, 78 83 Z" fill="var(--accent)" fill-opacity="0.11" stroke-opacity="0.4"/>' +
+            '<rect x="78" y="85" width="44" height="25" rx="4" fill="none" stroke-opacity="0.28"/>' +
+            '<rect x="74" y="116" width="52" height="40" rx="3" fill="var(--accent)" fill-opacity="0.06" stroke-opacity="0.44"/>' +
+            '<line x1="84" y1="119" x2="84" y2="153" stroke-opacity="0.22"/>' +
+            '<line x1="94" y1="119" x2="94" y2="153" stroke-opacity="0.22"/>' +
+            '<line x1="106" y1="119" x2="106" y2="153" stroke-opacity="0.22"/>' +
+            '<line x1="116" y1="119" x2="116" y2="153" stroke-opacity="0.22"/>' +
+            '<path d="M 74 42 L 85 40 M 126 42 L 115 40" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.88"/>' +
+            mirror +
+          '</g>'
+        );
+      default: // sedan
+        return (
+          '<g stroke="var(--accent)" stroke-opacity="0.62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M 74 56 C 79 44, 89 39, 100 39 C 111 39, 121 44, 126 56 L 130 82 C 131 106, 131 128, 127 147 L 121 157 C 115 161, 85 161, 79 157 L 73 147 C 69 128, 69 106, 70 82 Z" fill="var(--bg-card)" fill-opacity="0.95"/>' +
+            '<path d="M 80 79 C 86 71, 114 71, 120 79 L 117 92 C 109 89, 91 89, 83 92 Z" fill="var(--accent)" fill-opacity="0.11" stroke-opacity="0.4"/>' +
+            '<path d="M 83 128 C 90 135, 110 135, 117 128 L 114 119 C 107 121, 93 121, 86 119 Z" fill="var(--accent)" fill-opacity="0.09" stroke-opacity="0.34"/>' +
+            '<rect x="84" y="94" width="32" height="23" rx="6" fill="none" stroke-opacity="0.24"/>' +
+            '<path d="M 84 49 L 87 69 M 116 49 L 113 69" stroke-opacity="0.25"/>' +
+            '<path d="M 82 145 L 118 145" stroke-opacity="0.22"/>' +
+            '<path d="M 80 47 L 90 44 M 120 47 L 110 44" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.88"/>' +
+            '<path d="M 80 156 L 91 157 M 120 156 L 109 157" stroke="var(--red-text)" stroke-width="1.8" stroke-opacity="0.7"/>' +
+            mirror +
+          '</g>'
+        );
+    }
+  }
+
   function renderStudioHealthRing(car, zones) {
     const wrap = document.getElementById('studioHealthRingWrap');
     if (!wrap || !car) return;
@@ -542,36 +671,48 @@ window.GP_APP = (function () {
       ? (en ? 'Optimal' : 'ოპტიმალური')
       : (score >= 55 ? (en ? 'Attention Soon' : 'საჭიროებს ყურადღებას') : (en ? 'Action Needed' : 'დაუყოვნებელი შემოწმება'));
 
-    // ONLY 4 small pulsing zone dots on silhouette — ZERO floating text labels!
+    const hasPhoto = !!(car.photoDataUrl && car.photoDataUrl.startsWith('data:image/'));
+    const bodyType = resolveCarBodyType(car);
+    const photoDotCoords = {
+      hood:   { x: 100, y: 34 },
+      brakes: { x: 34,  y: 100 },
+      cabin:  { x: 166, y: 100 },
+      rear:   { x: 100, y: 166 }
+    };
+
+    // ONLY 4 small pulsing zone dots — ZERO floating text labels!
     const dotsSvg = zones.map(z => {
       const m = z.items.length === 0 ? { fill: 'var(--accent)', pulse: false } : hudLevelMeta(z.level);
       const isHi = highlightedStudioZone === z.key;
+      const cx = hasPhoto ? (photoDotCoords[z.key] ? photoDotCoords[z.key].x : z.sCx) : z.sCx;
+      const cy = hasPhoto ? (photoDotCoords[z.key] ? photoDotCoords[z.key].y : z.sCy) : z.sCy;
       return `
         <g class="studio-dot-btn" onclick="window.GP_APP.openServiceMapModal('${z.key}')" role="button" tabindex="0" aria-label="${U.esc(en ? z.labelEn : z.label)}">
-          <circle class="studio-dot-pulse" cx="${z.sCx}" cy="${z.sCy}" r="${isHi ? '7.5' : '5.5'}" fill="${m.fill}" opacity="0.45"/>
-          <circle cx="${z.sCx}" cy="${z.sCy}" r="${isHi ? '5.2' : '4.0'}" fill="${m.fill}" stroke="var(--bg-card)" stroke-width="1.6"/>
+          <circle class="studio-dot-pulse" cx="${cx}" cy="${cy}" r="${isHi ? '7.5' : '5.5'}" fill="${m.fill}" opacity="0.45"/>
+          <circle cx="${cx}" cy="${cy}" r="${isHi ? '5.2' : '4.0'}" fill="${m.fill}" stroke="var(--bg-card)" stroke-width="1.6"/>
         </g>
       `;
     }).join('');
 
+    const centerpieceSvg = hasPhoto
+      ? `<defs><clipPath id="studioPhotoClip"><circle cx="100" cy="100" r="71"/></clipPath></defs>
+         <image href="${U.esc(car.photoDataUrl)}" x="29" y="29" width="142" height="142" preserveAspectRatio="xMidYMid slice" clip-path="url(#studioPhotoClip)"/>
+         <circle cx="100" cy="100" r="71" fill="none" stroke="var(--accent)" stroke-opacity="0.38" stroke-width="1.5"/>`
+      : `<ellipse cx="100" cy="100" rx="46" ry="62" fill="var(--accent)" fill-opacity="0.045"/>
+         ${renderStudioCarBodySvg(bodyType)}`;
+
     wrap.innerHTML = `
       <div class="studio-ring-wrap">
+        <button type="button" class="studio-visual-btn" onclick="window.GP_APP.openVehicleVisualModal()" title="${en ? 'Vehicle silhouette & photo' : 'ავტომობილის ვიზუალი / ფოტო'}" aria-label="${en ? 'Vehicle silhouette and photo' : 'ავტომობილის ვიზუალი'}">
+          ${IC.camera(14)}
+        </button>
         <div class="studio-ring-box">
           <svg class="studio-ring-svg" viewBox="0 0 200 200" fill="none" aria-label="${en ? 'Vehicle health score' : 'ავტომობილის მდგომარეობა'}">
             <circle cx="100" cy="100" r="${radius}" stroke="var(--hairline)" stroke-width="6.5"/>
             <circle cx="100" cy="100" r="${radius}" stroke="${ringCol}" stroke-width="6.5" stroke-linecap="round"
               stroke-dasharray="${circum.toFixed(1)}" stroke-dashoffset="${dashOffset}"
               transform="rotate(-90 100 100)"/>
-            <ellipse cx="100" cy="100" rx="46" ry="62" fill="var(--accent)" fill-opacity="0.045"/>
-            <!-- Minimal Sculptural Top-Down Vehicle Silhouette -->
-            <g stroke="var(--accent)" stroke-opacity="0.56" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M 76 58 C 82 46, 91 42, 100 42 C 109 42, 118 46, 124 58 L 128 84 C 130 106, 130 124, 126 142 L 120 154 C 114 159, 107 160, 100 160 C 93 160, 86 159, 80 154 L 74 142 C 70 124, 70 106, 72 84 Z" fill="var(--bg-card)" fill-opacity="0.92"/>
-              <path d="M 81 80 C 86 72, 93 70, 100 70 C 107 70, 114 72, 119 80 L 116 93 C 109 90, 91 90, 84 93 Z" fill="var(--accent)" fill-opacity="0.09" stroke-opacity="0.35"/>
-              <path d="M 83 128 C 89 135, 94 137, 100 137 C 106 137, 111 135, 117 128 L 114 119 C 107 121, 93 121, 86 119 Z" fill="var(--accent)" fill-opacity="0.07" stroke-opacity="0.28"/>
-              <rect x="85" y="95" width="30" height="22" rx="6" stroke-opacity="0.22" fill="none"/>
-              <path d="M 84 48 L 91 45" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.85"/>
-              <path d="M 116 48 L 109 45" stroke="var(--accent-text)" stroke-width="2" stroke-opacity="0.85"/>
-            </g>
+            ${centerpieceSvg}
             ${dotsSvg}
           </svg>
         </div>
@@ -582,6 +723,118 @@ window.GP_APP = (function () {
         </div>
       </div>
     `;
+  }
+
+  function openVehicleVisualModal() {
+    const car = getActiveVehicle();
+    if (!car) return;
+    const en = isEn();
+    const hasPhoto = !!(car.photoDataUrl && car.photoDataUrl.startsWith('data:image/'));
+    const curType = resolveCarBodyType(car);
+    const isAuto = !car.bodyType;
+    const bodyList = D.BODY_TYPES || [];
+
+    U.openModal(`
+      <div class="modal-head">
+        <h3 class="modal-title">${IC.camera(17)} ${en ? 'Vehicle Visual & Photo' : 'ავტომობილის ვიზუალი'}</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
+      </div>
+      <p class="modal-sub">${en
+        ? 'Upload a photo of your car (stored 100% locally on your device) or pick your body silhouette.'
+        : 'ატვირთეთ თქვენი ავტომობილის რეალური ფოტო (ინახება 100% ლოკალურად) ან აირჩიეთ ძარის სილუეტი.'}</p>
+
+      <input type="file" id="vehPhotoFileInp" accept="image/*" style="display:none;" onchange="window.GP_APP.handleVehiclePhotoFile(this)" />
+      <div class="row" style="gap:8px;margin-bottom:14px;">
+        <button type="button" class="btn btn-cyan" style="flex:1;" onclick="document.getElementById('vehPhotoFileInp').click()">
+          ${IC.camera(15)} ${hasPhoto ? (en ? 'Change Photo' : 'ფოტოს შეცვლა') : (en ? 'Upload My Car Photo' : 'ჩემი ავტომობილის ფოტო')}
+        </button>
+        ${hasPhoto ? `
+          <button type="button" class="btn btn-danger btn-sm" style="flex:0 0 auto;padding:9px 11px;" onclick="window.GP_APP.clearVehiclePhoto()" title="${en ? 'Remove photo' : 'ფოტოს წაშლა'}">
+            ${IC.trash(15)}
+          </button>
+        ` : ''}
+      </div>
+
+      <div class="row-between" style="margin-bottom:7px;">
+        <span style="font-size:11.5px;font-weight:700;color:var(--muted);">${en ? 'Studio Silhouette' : 'ძარის ტიპი (სილუეტი)'}</span>
+        ${!isAuto ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;font-size:11px;" onclick="window.GP_APP.setVehicleBodyType('')">${en ? 'Auto-detect' : 'ავტომატური'}</button>` : `<span style="font-size:11px;color:var(--accent-text);font-weight:700;">${en ? 'Auto' : 'ავტომატური'}</span>`}
+      </div>
+
+      <div class="body-type-grid">
+        ${bodyList.map(bt => {
+          const active = !hasPhoto && curType === bt.id;
+          return `
+            <button type="button" class="body-type-card ${active ? 'active' : ''}" onclick="window.GP_APP.setVehicleBodyType('${bt.id}')">
+              <svg viewBox="48 32 104 136" width="38" height="48" fill="none" aria-hidden="true">
+                ${renderStudioCarBodySvg(bt.id)}
+              </svg>
+              <span>${U.esc(en ? bt.en : bt.ka)}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `);
+  }
+
+  function setVehicleBodyType(typeId) {
+    const car = getActiveVehicle();
+    if (!car) return;
+    car.bodyType = typeId || '';
+    car.photoDataUrl = '';
+    persist();
+    renderGarageTab();
+    U.closeModal();
+    U.showToast(isEn() ? 'Vehicle silhouette updated' : 'ძარის სილუეტი განახლდა');
+  }
+
+  function clearVehiclePhoto() {
+    const car = getActiveVehicle();
+    if (!car) return;
+    car.photoDataUrl = '';
+    persist();
+    renderGarageTab();
+    openVehicleVisualModal();
+    U.showToast(isEn() ? 'Photo removed' : 'ფოტო წაიშალა');
+  }
+
+  function handleVehiclePhotoFile(input) {
+    const car = getActiveVehicle();
+    if (!car || !input || !input.files || !input.files[0]) return;
+    const file = input.files[0];
+    const reader = new FileReader();
+    reader.onload = function (ev) {
+      const img = new Image();
+      img.onload = function () {
+        try {
+          const size = 320;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          const minSide = Math.min(img.width, img.height);
+          const sx = Math.max(0, (img.width - minSide) / 2);
+          const sy = Math.max(0, (img.height - minSide) / 2);
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          if (dataUrl && dataUrl.length < 260000) {
+            car.photoDataUrl = dataUrl;
+            persist();
+            renderGarageTab();
+            U.closeModal();
+            U.showToast(isEn() ? 'Vehicle photo saved locally' : 'ავტომობილის ფოტო შენახულია');
+          } else {
+            U.showToast(isEn() ? 'Image is too large' : 'სურათის ზომა ძალიან დიდია');
+          }
+        } catch (err) {
+          U.showToast(isEn() ? 'Could not process image' : 'სურათის დამუშავება ვერ მოხერხდა');
+        }
+      };
+      img.onerror = function () {
+        U.showToast(isEn() ? 'Unsupported image format' : 'სურათის ფორმატი მხარდაჭერილი არ არის');
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
   }
 
   function highlightStudioZone(zoneKey) {
@@ -2920,6 +3173,10 @@ window.GP_APP = (function () {
     dismissReminderBanner,
     toggleRemindersEnabled,
     highlightStudioZone,
+    openVehicleVisualModal,
+    setVehicleBodyType,
+    clearVehiclePhoto,
+    handleVehiclePhotoFile,
     openServiceMapModal,
     selectHudZone,
     selectHudTracker,

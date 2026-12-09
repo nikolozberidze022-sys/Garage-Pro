@@ -1,4 +1,4 @@
 {
-  "ka": "ახალი v1 Studio დიზაინი (3+1 ნავიგაცია), უახლოესი ავტოგასამართი სადგურები (7 ქსელი), A → B უბნები, 0–22.5 კმ/სთ საცობის ფიზიკა, 5-ნაბიჯიანი გზამკვლევი და ოფლაინ შეხსენებები.",
-  "en": "New v1 Studio redesign (3+1 navigation), offline Nearest Fuel Stations across 7 brands, A → B neighborhood routes, 0–22.5 km/h tiered traffic physics, 5-step Spotlight guide, and local reminders."
+  "ka": "უახლოესი სადგურების მისამართების სუფთა ქართული კოდირება და უბნების ჩვენება, ლოკაციის ნებართვის ოფიციალური მოთხოვნა, 8 ძარის სილუეტი + საკუთარი ავტომობილის ფოტოს ატვირთვა და Play Store-ის იურიდიული თავსებადობა.",
+  "en": "Clean Georgian UTF-8 fuel station addresses with district names, explicit foreground Location permission prompt for Nearest Stations, 8 architectural vehicle silhouettes + local car photo upload, and Play Store IP/ODbL compliance."
 }

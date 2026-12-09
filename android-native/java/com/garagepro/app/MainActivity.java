@@ -151,6 +151,23 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == AutoTripBridge.REQ_FG_LOCATION) {
+            boolean granted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                final String js = "if (window.GP_PRICES && window.GP_PRICES.onNativeLocationPermissionResult) { window.GP_PRICES.onNativeLocationPermissionResult(" + (granted ? "true" : "false") + "); }";
+                getBridge().getWebView().post(() -> {
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        getBridge().getWebView().evaluateJavascript(js, null);
+                    }
+                });
+            }
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         isAppInForeground = true;

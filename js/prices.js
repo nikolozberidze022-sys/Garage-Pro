@@ -7,7 +7,7 @@
 
 window.GP_PRICES = (function () {
   const CACHE_KEY = 'garage_pro_prices_cache_v3';
-  const STATIONS_CACHE_KEY = 'garage_pro_stations_cache_v1';
+  const STATIONS_CACHE_KEY = 'garage_pro_stations_cache_v2';
 
   const FUEL_GRADES = {
     reg: { label: 'რეგულარი 92', labelEn: 'Regular 92', short: '92' },
@@ -42,6 +42,7 @@ window.GP_PRICES = (function () {
   let priceData = loadCachedPrices();
   let stationsDb = loadCachedStationsDb();
   let stationsDbPromise = null;
+  let pendingNearestBrandId = null;
   let customConsOverride = null;
   let syncing = false;
 
@@ -86,6 +87,8 @@ window.GP_PRICES = (function () {
 
   function loadCachedStationsDb() {
     try {
+      // Purge v1 cache that could contain mojibake strings from older build
+      localStorage.removeItem('garage_pro_stations_cache_v1');
       const raw = localStorage.getItem(STATIONS_CACHE_KEY);
       if (raw) {
         const p = JSON.parse(raw);
@@ -328,24 +331,129 @@ window.GP_PRICES = (function () {
     return (km < 10 ? km.toFixed(1) : Math.round(km)) + (en ? ' km' : ' კმ');
   }
 
+  function getNativeLastLocationFallback() {
+    try {
+      if (window.GarageProNative && typeof window.GarageProNative.getLastKnownForegroundLocation === 'function') {
+        const raw = window.GarageProNative.getLastKnownForegroundLocation();
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.lat === 'number' && typeof parsed.lng === 'number' && isFinite(parsed.lat) && isFinite(parsed.lng)) {
+            return { lat: parsed.lat, lng: parsed.lng };
+          }
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
   function getForegroundPositionOnce() {
     return new Promise((resolve, reject) => {
       if (!('geolocation' in navigator)) {
+        const fb = getNativeLastLocationFallback();
+        if (fb) { resolve(fb); return; }
         reject(new Error('unsupported'));
         return;
       }
       navigator.geolocation.getCurrentPosition(
         pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        err => reject(err),
-        { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 }
+        err => {
+          const fb = getNativeLastLocationFallback();
+          if (fb && !(err && err.code === 1)) {
+            resolve(fb);
+            return;
+          }
+          reject(err);
+        },
+        { enableHighAccuracy: true, timeout: 7500, maximumAge: 60000 }
       );
     });
+  }
+
+  function formatStationLocation(s, en) {
+    let addr = String(s.address || '').trim();
+    if (/^[\d\s\-/]+$/.test(addr)) addr = '';
+    const city = String(s.city || '').trim();
+    let place = '';
+    if (window.GP_DISTRICTS && typeof window.GP_DISTRICTS.resolvePlace === 'function') {
+      const resolved = window.GP_DISTRICTS.resolvePlace(s.lat, s.lng);
+      if (resolved) place = en ? resolved.en : resolved.ka;
+    }
+    if (addr && city) {
+      if (addr.toLowerCase().includes(city.toLowerCase())) return addr;
+      return addr + ', ' + city;
+    }
+    if (addr) {
+      if (place && !addr.toLowerCase().includes(place.toLowerCase())) return addr + ', ' + place;
+      return addr;
+    }
+    if (city) {
+      if (place && !city.toLowerCase().includes(place.toLowerCase()) && !place.toLowerCase().includes(city.toLowerCase())) {
+        return place + ', ' + city;
+      }
+      return city;
+    }
+    return place || (en ? 'Georgia' : 'საქართველო');
+  }
+
+  function formatStationTitle(s, stMeta, en) {
+    const nm = String(s.name || '').trim();
+    if (!nm) return stMeta.name;
+    if (en && /[\u10A0-\u10FF]/.test(nm) && nm.length <= 14) {
+      return stMeta.name;
+    }
+    return nm;
+  }
+
+  function requestNearestLocationPermission() {
+    try {
+      if (window.GarageProNative && typeof window.GarageProNative.requestForegroundLocationOnly === 'function') {
+        window.GarageProNative.requestForegroundLocationOnly();
+        return;
+      }
+    } catch (e) {}
+    if (pendingNearestBrandId) {
+      const id = pendingNearestBrandId;
+      pendingNearestBrandId = null;
+      openNearestStationsModal(id);
+    }
+  }
+
+  function openAppLocationSettings() {
+    try {
+      if (window.GarageProNative && typeof window.GarageProNative.openAppLocationSettings === 'function') {
+        window.GarageProNative.openAppLocationSettings();
+      }
+    } catch (e) {}
+  }
+
+  function openDeviceLocationSettings() {
+    try {
+      if (window.GarageProNative && typeof window.GarageProNative.openDeviceLocationSettings === 'function') {
+        window.GarageProNative.openDeviceLocationSettings();
+      }
+    } catch (e) {}
+  }
+
+  function onNativeLocationPermissionResult(granted) {
+    const brandId = pendingNearestBrandId;
+    if (!brandId) return;
+    if (granted) {
+      pendingNearestBrandId = null;
+      openNearestStationsModal(brandId);
+      return;
+    }
+    const stations = priceData.stations || FALLBACK_DATA.stations;
+    const stMeta = stations.find(s => s.id === brandId) || { id: brandId, name: brandId, color: 'var(--accent)' };
+    const app = window.GP_APP;
+    const mode = (app && app.state && app.state.fuelCalc && app.state.fuelCalc.mode) || 'std';
+    renderNearestResultsModal(stMeta, mode, null, stationsDb, 'denied');
   }
 
   function renderNearestResultsModal(stMeta, mode, userPos, db, errReason) {
     const U = window.GP_UTILS;
     const IC = window.GP_ICONS;
     const en = isEn();
+    const isNative = !!(window.GarageProNative && typeof window.GarageProNative.isAvailable === 'function' && window.GarageProNative.isAvailable());
     const allBrand = (db && Array.isArray(db.stations) ? db.stations : []).filter(s => s.brand === stMeta.id);
 
     const title = en
@@ -388,14 +496,15 @@ window.GP_PRICES = (function () {
         ${fallbackNote ? `<div class="info-strip" style="margin-bottom:10px;padding:8px 10px;font-size:11.5px;">${U.esc(fallbackNote)}</div>` : ''}
         <div class="nearest-list">
           ${top3.map((s, i) => {
-            const addrLine = [s.address, s.city].filter(Boolean).join(', ') || (en ? 'Georgia' : 'საქართველო');
+            const addrLine = formatStationLocation(s, en);
+            const titleLine = formatStationTitle(s, stMeta, en);
             return `
               <div class="nearest-item">
                 <div class="nearest-item-top">
                   <div style="min-width:0;flex:1;">
                     <div class="nearest-name">
                       <span class="nearest-rank">${i + 1}</span>
-                      <span>${U.esc(s.name || stMeta.name)}</span>
+                      <span>${U.esc(titleLine)}</span>
                       ${s.self ? `<span class="badge badge-ok" style="font-size:9.5px;padding:1px 6px;">${en ? 'Self' : 'თვითმომს.'}</span>` : ''}
                     </div>
                     <div class="nearest-addr">${U.esc(addrLine)}</div>
@@ -416,18 +525,32 @@ window.GP_PRICES = (function () {
         </div>
       `;
     } else {
-      const msg = errReason === 'denied'
+      const msg = errReason === 'gps_off'
         ? (en
-          ? 'Location access is disabled. Enable location permissions in device settings, or open Google Maps directly to see nearby stations.'
-          : 'ლოკაციის წვდომა გამორთულია. გააქტიურეთ GPS მოწყობილობის პარამეტრებში ან გახსენით Google Maps პირდაპირ.')
-        : (en
-          ? 'Could not determine your current GPS position right now. Make sure Location is enabled or view stations directly on Google Maps.'
-          : 'მიმდინარე GPS კოორდინატების განსაზღვრა ვერ მოხერხდა. შეამოწმეთ, ჩართულია თუ არა ლოკაცია, ან იხილეთ სადგურები Google Maps-ზე.');
+          ? 'Device Location (GPS) is turned off. Turn on Location to calculate distances to nearby stations, or view them directly on Google Maps.'
+          : 'მოწყობილობაზე ლოკაცია (GPS) გამორთულია. ჩართეთ GPS უახლოესი სადგურების საპოვნელად ან გახსენით Google Maps პირდაპირ.')
+        : (errReason === 'denied'
+          ? (en
+            ? 'Location permission was not granted. Allow Location access in device settings to find nearby stations, or open Google Maps directly.'
+            : 'ლოკაციაზე წვდომა არ არის დაშვებული. დაუშვით ლოკაცია მოწყობილობის პარამეტრებში ან გახსენით Google Maps პირდაპირ.')
+          : (en
+            ? 'Could not determine your current GPS position right now. Make sure Location is enabled or view stations directly on Google Maps.'
+            : 'მიმდინარე GPS კოორდინატების განსაზღვრა ვერ მოხერხდა. შეამოწმეთ, ჩართულია თუ არა ლოკაცია, ან იხილეთ სადგურები Google Maps-ზე.'));
 
       bodyHtml = `
         <div class="info-strip" style="margin-bottom:12px;padding:10px 12px;line-height:1.5;font-size:12.5px;">
           ${U.esc(msg)}
         </div>
+        ${isNative && errReason === 'gps_off' ? `
+          <button type="button" class="btn btn-cyan btn-sm" style="width:100%;margin-bottom:8px;" onclick="window.GP_PRICES.openDeviceLocationSettings()">
+            ${IC.mapPin(13)} ${en ? 'Turn on GPS' : 'GPS-ის ჩართვა'}
+          </button>
+        ` : ''}
+        ${isNative && errReason === 'denied' ? `
+          <button type="button" class="btn btn-cyan btn-sm" style="width:100%;margin-bottom:8px;" onclick="window.GP_PRICES.openAppLocationSettings()">
+            ${IC.settings(13)} ${en ? 'Open App Settings' : 'პარამეტრების გახსნა'}
+          </button>
+        ` : ''}
         <button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-bottom:8px;" onclick="window.GP_PRICES.openNearestStationsModal('${U.esc(stMeta.id)}')">
           ${IC.refresh(13)} ${en ? 'Try GPS again' : 'ხელახლა ცდა'}
         </button>
@@ -448,6 +571,9 @@ window.GP_PRICES = (function () {
           ${IC.externalLink(14)} ${en ? 'View all on Google Maps' : 'ყველას ნახვა Google Maps-ზე'}
         </button>
       </div>
+      <div style="text-align:center;font-size:10px;color:var(--muted);margin-top:8px;opacity:0.85;">
+        ${en ? 'Station locations: © OpenStreetMap contributors' : 'სადგურების რუკის მონაცემები: © OpenStreetMap contributors'}
+      </div>
     `);
   }
 
@@ -461,7 +587,39 @@ window.GP_PRICES = (function () {
     const stMeta = stations.find(s => s.id === brandId) || { id: brandId, name: brandId, color: 'var(--accent)' };
     const mode = (app && app.state && app.state.fuelCalc && app.state.fuelCalc.mode) || 'std';
 
-    // Strict foreground-only geolocation — NEVER triggers ACCESS_BACKGROUND_LOCATION
+    // Strict foreground-only Location check on Native Android — NEVER triggers ACCESS_BACKGROUND_LOCATION
+    const native = window.GarageProNative;
+    if (native && typeof native.hasForegroundLocationPermission === 'function') {
+      if (!native.hasForegroundLocationPermission()) {
+        pendingNearestBrandId = stMeta.id;
+        U.openModal(`
+          <div class="modal-head">
+            <h3 class="modal-title">${IC.mapPin(17)} ${en ? 'Location Access Required' : 'ლოკაციაზე წვდომა'}</h3>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()">${IC.x(15)}</button>
+          </div>
+          <p class="modal-sub" style="line-height:1.55;">
+            ${en
+              ? ('To find the nearest ' + U.esc(stMeta.name) + ' stations and calculate exact distances, Garage PRO needs foreground location access (only while using the app). Your coordinates stay 100% on your device.')
+              : ('უახლოესი ' + U.esc(stMeta.name) + ' ავტოგასამართი სადგურების საპოვნელად და მანძილის გამოსათვლელად საჭიროა მიმდინარე ლოკაციაზე წვდომა (მხოლოდ აპლიკაციის გამოყენებისას). კოორდინატები მუშავდება მხოლოდ თქვენს მოწყობილობაზე.')}
+          </p>
+          <div class="modal-actions" style="flex-direction:column;gap:8px;margin-top:12px;">
+            <button type="button" class="btn btn-cyan" style="width:100%;" onclick="window.GP_PRICES.requestNearestLocationPermission()">
+              ${IC.mapPin(15)} ${en ? 'Allow Location Access' : 'ლოკაციის დაშვება'}
+            </button>
+            <button type="button" class="btn btn-ghost" style="width:100%;" onclick="window.GP_PRICES.openBrandSearchOnMaps('${U.esc(stMeta.name)}', null, null)">
+              ${IC.externalLink(14)} ${en ? 'View all on Google Maps' : 'ყველას ნახვა Google Maps-ზე'}
+            </button>
+          </div>
+        `);
+        return;
+      }
+      if (typeof native.isLocationServiceEnabled === 'function' && !native.isLocationServiceEnabled()) {
+        const dbEarly = await loadStationsDb();
+        renderNearestResultsModal(stMeta, mode, null, dbEarly, 'gps_off');
+        return;
+      }
+    }
+
     U.openModal(`
       <div class="modal-head">
         <h3 class="modal-title">${IC.mapPin(17)} ${U.esc(en ? ('Finding nearest ' + stMeta.name) : ('იძებნება უახლოესი ' + stMeta.name))}</h3>
@@ -880,7 +1038,7 @@ window.GP_PRICES = (function () {
           </div>
         </div>
       `;
-    }).join('');
+    }).join('') + `<div style="font-size:10.5px;color:var(--muted);text-align:center;padding:8px 4px 2px;line-height:1.4;">${en ? 'Fuel prices are informational and may vary slightly at the station.' : 'საწვავის ფასები საინფორმაციო ხასიათისაა და შესაძლოა მცირედ განსხვავდებოდეს სადგურზე არსებული ტარიფისგან.'}</div>`;
   }
 
   return {
@@ -898,6 +1056,10 @@ window.GP_PRICES = (function () {
     buildCheapestHeroHtml,
     buildStationsListHtml,
     openNearestStationsModal,
+    requestNearestLocationPermission,
+    onNativeLocationPermissionResult,
+    openAppLocationSettings,
+    openDeviceLocationSettings,
     navigateToStation,
     openBrandSearchOnMaps,
     openAllDiscountsModal,

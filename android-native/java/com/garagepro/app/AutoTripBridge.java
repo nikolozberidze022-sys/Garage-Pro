@@ -10,6 +10,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -46,7 +48,8 @@ public class AutoTripBridge {
     public static final String KEY_LAST_ERROR = "auto_last_error";
     public static final String KEY_LAST_AUTO_EVENT = "lastAutoEvent";
     public static final String KEY_CONNECTED_BT = "connected_bt_macs";
-    private static final int REQ_PERMS = 4041;
+    public static final int REQ_PERMS = 4041;
+    public static final int REQ_FG_LOCATION = 4045;
 
     public static void recordAutoEvent(Context context, String message) {
         if (context == null || message == null) return;
@@ -124,6 +127,115 @@ public class AutoTripBridge {
                 }
             }
         });
+    }
+
+    /**
+     * Strict foreground-only Location check & request for Nearest Fuel Stations.
+     * NEVER requests ACCESS_BACKGROUND_LOCATION, BLUETOOTH_CONNECT, or POST_NOTIFICATIONS.
+     */
+    @JavascriptInterface
+    public boolean hasForegroundLocationPermission() {
+        try {
+            return ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    @JavascriptInterface
+    public boolean isLocationServiceEnabled() {
+        try {
+            LocationManager lm = (LocationManager) activity.getSystemService(Context.LOCATION_SERVICE);
+            if (lm == null) return false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return lm.isLocationEnabled();
+            }
+            return lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        } catch (Throwable e) {
+            return true;
+        }
+    }
+
+    @JavascriptInterface
+    public void requestForegroundLocationOnly() {
+        activity.runOnUiThread(() -> {
+            if (hasForegroundLocationPermission()) {
+                if (webView != null) {
+                    webView.post(() -> webView.evaluateJavascript(
+                        "if (window.GP_PRICES && window.GP_PRICES.onNativeLocationPermissionResult) { window.GP_PRICES.onNativeLocationPermissionResult(true); }",
+                        null
+                    ));
+                }
+                return;
+            }
+            ActivityCompat.requestPermissions(
+                activity,
+                new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                },
+                REQ_FG_LOCATION
+            );
+        });
+    }
+
+    @JavascriptInterface
+    public void openAppLocationSettings() {
+        activity.runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + activity.getPackageName())
+                );
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(intent);
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    @JavascriptInterface
+    public void openDeviceLocationSettings() {
+        activity.runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(intent);
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    @SuppressLint("MissingPermission")
+    @JavascriptInterface
+    public String getLastKnownForegroundLocation() {
+        try {
+            if (!hasForegroundLocationPermission()) return "";
+            LocationManager lm = (LocationManager) activity.getSystemService(Context.LOCATION_SERVICE);
+            if (lm == null) return "";
+            Location best = null;
+            List<String> providers = lm.getProviders(true);
+            if (providers != null) {
+                for (String p : providers) {
+                    try {
+                        Location l = lm.getLastKnownLocation(p);
+                        if (l == null) continue;
+                        if (best == null || l.getTime() > best.getTime()) {
+                            best = l;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+            if (best == null) return "";
+            JSONObject obj = new JSONObject();
+            obj.put("lat", best.getLatitude());
+            obj.put("lng", best.getLongitude());
+            obj.put("accuracy", best.getAccuracy());
+            obj.put("ageMs", Math.max(0L, System.currentTimeMillis() - best.getTime()));
+            return obj.toString();
+        } catch (Throwable e) {
+            return "";
+        }
     }
 
     /**

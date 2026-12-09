@@ -63,6 +63,8 @@ window.GP_STORAGE = (function () {
       fuelCalibrationCount: Math.max(0, Math.round(Number(v.fuelCalibrationCount || 0))),
       btAddress: String(v.btAddress || ''),
       btName: String(v.btName || ''),
+      bodyType: String(v.bodyType || ''),
+      photoDataUrl: (typeof v.photoDataUrl === 'string' && v.photoDataUrl.startsWith('data:image/') && v.photoDataUrl.length < 300000) ? v.photoDataUrl : '',
       specs: {
         oilSpec: (v.specs && v.specs.oilSpec) || preset.oilSpec,
         coolant: (v.specs && v.specs.coolant) || preset.coolant,
