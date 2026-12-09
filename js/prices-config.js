@@ -7,10 +7,10 @@
 window.GP_PRICES_CONFIG = {
   "remoteUrl": "https://raw.githubusercontent.com/nikolozberidze022-sys/Garage-Pro/main/data/prices.json",
   "versionUrl": "https://raw.githubusercontent.com/nikolozberidze022-sys/Garage-Pro/main/data/version.json",
-  "appVersionCode": 125,
-  "appVersionName": "1.0.25",
-  "appReleaseNotes": "ახალი v1 Studio დიზაინი (3+1 ნავიგაცია), უახლოესი ავტოგასამართი სადგურები (7 ქსელი), A → B უბნები, 0–22.5 კმ/სთ საცობის ფიზიკა, 5-ნაბიჯიანი გზამკვლევი და ოფლაინ შეხსენებები.",
-  "appReleaseNotesEn": "New v1 Studio redesign (3+1 navigation), offline Nearest Fuel Stations across 7 brands, A → B neighborhood routes, 0–22.5 km/h tiered traffic physics, 5-step Spotlight guide, and local reminders.",
+  "appVersionCode": 126,
+  "appVersionName": "1.0.26",
+  "appReleaseNotes": "უახლოესი სადგურების მისამართების სუფთა ქართული კოდირება და უბნების ჩვენება, ლოკაციის ნებართვის ოფიციალური მოთხოვნა, 8 ძარის სილუეტი + საკუთარი ავტომობილის ფოტოს ატვირთვა და Play Store-ის იურიდიული თავსებადობა.",
+  "appReleaseNotesEn": "Clean Georgian UTF-8 fuel station addresses with district names, explicit foreground Location permission prompt for Nearest Stations, 8 architectural vehicle silhouettes + local car photo upload, and Play Store IP/ODbL compliance.",
   "apkUrl": "https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk",
   "isNativeApk": false,
   "isPlayStore": false
