@@ -1,6 +1,6 @@
 /* ==========================================================================
    Garage PRO — GPS Trip Tracker, Speed-Tiered Fuel Physics & Native Auto-Sync
-   100% offline • A→B District Routing • 0-8 / 8-22.5 km/h Traffic Tiers
+   100% offline • A→B District Routing • 0-8 / 8-14.5 km/h Traffic Tiers
    300-Trip Monthly Auto-Archiving • Prominent Disclosure Split Permissions
    Strict formal KA/EN literary copy • Zero system emojis
    ========================================================================== */
@@ -20,7 +20,7 @@ window.GP_GPS = (function () {
   /* ==================== SPEED-TIERED TRAFFIC & ECU PHYSICS MODEL ==================== */
   const IDLE_MAX_KMH = 5.0;
   const HEAVY_TRAFFIC_MAX_KMH = 8.0;
-  const TRAFFIC_MAX_KMH = 22.5; // 14 MPH equivalent
+  const TRAFFIC_MAX_KMH = 14.5; // 9 MPH equivalent
   const MPG_FACTOR = 235.214583;
   const COLD_START_GAP_MS = 7200000;
   const MAX_DETAILED_TRIPS = 300;
@@ -231,39 +231,39 @@ window.GP_GPS = (function () {
         let spdM = 1.0;
         if (movingSpeed > 100) spdM = 1 + Math.min(0.36, (movingSpeed - 100) * 0.0075 * aeroFactor);
         else if (movingSpeed >= 40 && movingSpeed <= 80) spdM = 0.91;
-        else if (movingSpeed >= 22.5 && movingSpeed < 40) spdM = 0.95;
+        else if (movingSpeed >= 14.5 && movingSpeed < 40) spdM = 0.95;
         const driveKwh = (km / 100) * (baseCons * 0.93 * spdM * styleFactor);
         flatEstQty = Math.max(0.05, hvacKwh + driveKwh);
         trafficOverheadQty = hvacKwh;
       } else if (isHybrid) {
         const idleL = idleHours * 0.22;
-        const crawlL = crawlHours * 0.34;
-        const slowL = slowHours * 0.14;
+        const crawlL = crawlHours * 0.26;
+        const slowL = slowHours * 0.08;
         let spdM = 1.0;
-        if (movingSpeed < 22.5) spdM = 1 + Math.min(0.18, (22.5 - movingSpeed) * 0.011);
+        if (movingSpeed < 14.5) spdM = 1 + Math.min(0.16, (14.5 - movingSpeed) * 0.012);
         else if (movingSpeed >= 40 && movingSpeed <= 85) spdM = 0.90;
         else if (movingSpeed > 105) spdM = 1 + Math.min(0.32, (movingSpeed - 105) * 0.0065 * aeroFactor);
         const driveL = (km / 100) * (baseCons * 0.91 * spdM * styleFactor) + (hardAccelL * 0.7 * massFactor);
         flatEstQty = Math.max(0.02, idleL + crawlL + slowL + driveL + coldStartL);
         trafficOverheadQty = idleL + crawlL + slowL;
       } else {
-        const baseIdleLph = Math.min(1.55, Math.max(0.75, 0.54 + (engineL * 0.23)));
+        const baseIdleLph = Math.min(1.40, Math.max(0.55, 0.36 + (engineL * 0.20)));
         let idleLph = isDiesel ? (baseIdleLph * 0.72) : baseIdleLph;
         if (isLpg) idleLph *= 1.18;
 
         // Tiered traffic fuel penalties:
-        // 0-5 km/h standstill idle + 5-8 km/h 1st-gear heavy crawl + 8-22.5 km/h moderate urban slowdown
+        // 0-5 km/h standstill idle + 5-8 km/h 1st-gear heavy crawl + 8-14.5 km/h moderate urban slowdown
         const idleL = idleHours * idleLph;
-        const crawlL = crawlHours * (idleLph * 0.62) * massFactor;
-        const slowUrbanL = slowHours * (idleLph * 0.24) * massFactor;
+        const crawlL = crawlHours * (idleLph * 0.35) * massFactor;
+        const slowUrbanL = slowHours * (idleLph * 0.08) * massFactor;
 
         const movingBaseRate = baseCons * 0.76;
         let speedMult = 1.0;
-        if (movingSpeed > 0 && movingSpeed < 22.5) {
-          speedMult = 1.12 + Math.min(0.24, (22.5 - movingSpeed) / 55);
-        } else if (movingSpeed >= 22.5 && movingSpeed < 40) {
-          // Smooth transition from urban slowdown (1.12) to normal urban (1.00)
-          speedMult = 1.00 + ((40 - movingSpeed) / 17.5) * 0.12;
+        if (movingSpeed > 0 && movingSpeed < 14.5) {
+          speedMult = 1.08 + Math.min(0.18, (14.5 - movingSpeed) / 55);
+        } else if (movingSpeed >= 14.5 && movingSpeed < 40) {
+          // Smooth transition from urban slowdown (1.08) to normal urban (1.00)
+          speedMult = 1.00 + ((40 - movingSpeed) / 25.5) * 0.08;
         } else if (movingSpeed >= 40 && movingSpeed < 58) {
           // Transition into optimal cruising band (1.00 -> 0.86)
           speedMult = 1.00 - ((movingSpeed - 40) / 18) * 0.14;
@@ -279,7 +279,7 @@ window.GP_GPS = (function () {
         }
 
         const effStops = stopCount > 0 ? stopCount : Math.round((heavyFrac * 1.45 + slowFrac * 0.55) * km);
-        const stopStartL = effStops * (0.011 * (0.75 + engineL * 0.15) * massFactor);
+        const stopStartL = effStops * (0.008 * (0.75 + engineL * 0.15) * massFactor);
 
         const driveL = (km / 100) * (movingBaseRate * speedMult * styleFactor) + stopStartL + (hardAccelL * massFactor);
         flatEstQty = Math.max(0.02, idleL + crawlL + slowUrbanL + driveL + coldStartL);
@@ -331,7 +331,7 @@ window.GP_GPS = (function () {
     estQty = Number(estQty.toFixed(2));
     const unitPrice = (window.GP_PRICES && typeof window.GP_PRICES.getReferenceUnitPrice === 'function')
       ? window.GP_PRICES.getReferenceUnitPrice(car)
-      : (eng.isEv ? 0.55 : 4.05);
+      : (eng.isEv ? 0.65 : 4.05);
     const estGel = Number((estQty * unitPrice).toFixed(2));
     const trafficQty = Math.min(estQty * 0.72, trafficOverheadQty * calFactor);
     const trafficGel = Number((trafficQty * unitPrice).toFixed(2));
@@ -1714,9 +1714,9 @@ window.GP_GPS = (function () {
     const trafficTimeStr = formatMinutesHuman(sum.trafficMin);
     const trafficBreakdown = (sum.heavyMin > 0 || sum.slowMin > 0)
       ? (en
-        ? ('Heavy 0–8: ' + sum.heavyMin + 'm • Slow 8–22.5: ' + sum.slowMin + 'm')
-        : ('მძიმე 0–8: ' + sum.heavyMin + ' წთ • ნელი 8–22.5: ' + sum.slowMin + ' წთ'))
-      : (en ? '0–22.5 km/h urban traffic' : '0–22.5 კმ/სთ საცობი');
+        ? ('Heavy 0–8: ' + sum.heavyMin + 'm • Slow 8–14.5: ' + sum.slowMin + 'm')
+        : ('მძიმე 0–8: ' + sum.heavyMin + ' წთ • ნელი 8–14.5: ' + sum.slowMin + ' წთ'))
+      : (en ? '0–14.5 km/h urban traffic' : '0–14.5 კმ/სთ საცობი');
 
     box.innerHTML = `
       <div class="trips-summary-card">
@@ -1948,7 +1948,7 @@ window.GP_GPS = (function () {
           ? `<div class="trip-tier-legend">
               <span><i style="background:var(--green);"></i>${en ? 'Free' : 'თავისუფალი'} ${an.freePct}%</span>
               ${an.hasBucketSplit
-                ? `<span><i style="background:var(--amber);"></i>${en ? 'Slow (8–22.5)' : 'ნელი (8–22.5)'} ${an.slowPct || 0}% (${an.slowMin} ${en ? 'm' : 'წთ'})</span>
+                ? `<span><i style="background:var(--amber);"></i>${en ? 'Slow (8–14.5)' : 'ნელი (8–14.5)'} ${an.slowPct || 0}% (${an.slowMin} ${en ? 'm' : 'წთ'})</span>
                    <span><i style="background:var(--red);"></i>${en ? 'Heavy (0–8)' : 'მძიმე (0–8)'} ${an.heavyPct || 0}% (${an.heavyMin} ${en ? 'm' : 'წთ'})</span>`
                 : `<span><i style="background:var(--red);"></i>${en ? 'Traffic' : 'საცობი'} ${an.trafficPct}% (${an.trafficMin} ${en ? 'm' : 'წთ'})</span>`}
             </div>`
@@ -1973,7 +1973,7 @@ window.GP_GPS = (function () {
 
                 <div class="trip-grp">
                   <div class="trip-grp-head">
-                    <span>${en ? 'Traffic 0–22.5 km/h' : 'საცობი 0–22.5 კმ/სთ'} (${an.durMin} ${en ? 'min' : 'წთ'})</span>
+                    <span>${en ? 'Traffic 0–14.5 km/h' : 'საცობი 0–14.5 კმ/სთ'} (${an.durMin} ${en ? 'min' : 'წთ'})</span>
                     <strong style="color:${an.trafficPct >= 35 ? 'var(--amber-text)' : 'var(--green-text)'};">${an.trafficPct !== null ? (an.trafficPct + '% (' + an.trafficMin + (en ? ' min)' : ' წთ)')) : '—'}</strong>
                   </div>
                   ${an.trafficPct !== null ? `

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'garage-pro-v33';
+const CACHE_NAME = 'garage-pro-v34';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const ASSETS = [
   './data/brand-logos.js',
   './data/georgia-districts.js',
   './data/stations.json',
+  './data/ev-stations.json',
   './data/obd.js',
   './data/guide.js',
   './data/prices.json',
@@ -78,7 +79,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-While-Revalidate for static HTML/CSS/JS assets and data/stations.json
+  // Stale-While-Revalidate for static HTML/CSS/JS assets and data/stations.json / data/ev-stations.json
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(event.request, { ignoreSearch: true }).then((cached) => {

@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - 'data/prices.json'
       - 'data/stations.json'
+      - 'data/ev-stations.json'
       - 'data/version.json'
       - 'js/prices-config.js'
       - 'card.html'

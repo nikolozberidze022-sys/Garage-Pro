@@ -21,6 +21,7 @@ window.GP_STORAGE = (function () {
       fuelCalc: { budgetGel: 50, grade: 'prem', discount: 0, mode: 'std' },
       stationDiscounts: {},
       customPrices: {},
+      customEvPrices: {},
       autoGps: { enabled: false, androidAuto: false, androidAutoExplicit: false },
       vehicles: [],
       activeTrip: null
@@ -131,6 +132,7 @@ window.GP_STORAGE = (function () {
     root.fuelCalc = Object.assign({ budgetGel: 50, grade: 'prem', discount: 0, mode: 'std' }, parsed.fuelCalc || {});
     root.stationDiscounts = (parsed.stationDiscounts && typeof parsed.stationDiscounts === 'object') ? parsed.stationDiscounts : {};
     root.customPrices = (parsed.customPrices && typeof parsed.customPrices === 'object') ? parsed.customPrices : {};
+    root.customEvPrices = (parsed.customEvPrices && typeof parsed.customEvPrices === 'object') ? parsed.customEvPrices : {};
 
     const rawAuto = (parsed.autoGps && typeof parsed.autoGps === 'object') ? parsed.autoGps : {};
     const explicitAa = rawAuto.androidAutoExplicit === true;

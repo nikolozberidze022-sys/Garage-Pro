@@ -1,4 +1,4 @@
-name: Monthly Georgia Fuel Stations Sync (OpenStreetMap)
+name: Monthly Georgia Fuel & EV Stations Sync (OpenStreetMap)
 
 on:
   schedule:
@@ -16,18 +16,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Sync Georgia 7-brand fuel stations from Overpass API
+      - name: Sync Georgia fuel & EV charging stations from Overpass API
         run: python3 scripts/update_stations.py
 
-      - name: Commit updated data/stations.json if changed
+      - name: Commit updated data/stations.json and data/ev-stations.json if changed
         run: |
           git config user.name "Garage PRO Bot"
           git config user.email "bot@garagepro.local"
-          if git diff --quiet data/stations.json; then
-            echo "data/stations.json unchanged"
+          if git diff --quiet data/stations.json data/ev-stations.json; then
+            echo "data/stations.json and data/ev-stations.json unchanged"
           else
-            git add data/stations.json
-            git commit -m "chore: monthly update of Georgia fuel stations database"
+            git add data/stations.json data/ev-stations.json
+            git commit -m "chore: monthly update of Georgia fuel & EV stations database"
             git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git push
           fi

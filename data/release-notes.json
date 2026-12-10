@@ -1,4 +1,4 @@
 {
-  "ka": "უახლოესი სადგურების მისამართების სუფთა ქართული კოდირება და უბნების ჩვენება, ლოკაციის ნებართვის ოფიციალური მოთხოვნა, 8 ძარის სილუეტი + საკუთარი ავტომობილის ფოტოს ატვირთვა და Play Store-ის იურიდიული თავსებადობა.",
-  "en": "Clean Georgian UTF-8 fuel station addresses with district names, explicit foreground Location permission prompt for Nearest Stations, 8 architectural vehicle silhouettes + local car photo upload, and Play Store IP/ODbL compliance."
+  "ka": "საცობის ზღვარი დაზუსტდა 14.5 კმ/სთ-ზე და გადაკალიბრდა საქალაქო წვის ფიზიკა (~1 ლ/100კმ გადამეტების გარეშე), განახლდა საქართველოს EV დამუხტვის 2026 წლის 8 ტარიფი რედაქტორით და დაემატა უახლოესი EV სადგურების ოფლაინ ძებნა.",
+  "en": "Traffic threshold refined to 14.5 km/h with recalibrated urban fuel physics, 8 realistic 2026 Georgia EV charging tariffs with custom tariff editor & household tiers, and offline Nearest EV Charging Station finder."
 }

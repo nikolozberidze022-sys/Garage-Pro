@@ -33,7 +33,7 @@ import org.json.JSONObject;
  * - Speed-tiered traffic buckets:
  *     * IDLE_MAX_KMH = 5.0f (standstill idleMs)
  *     * HEAVY_TRAFFIC_MAX_KMH = 8.0f (heavy crawl 0-8 km/h heavyTrafficMs)
- *     * TRAFFIC_MAX_KMH = 22.5f (moderate traffic 8-22.5 km/h slowTrafficMs; trafficMs = heavy + slow)
+ *     * TRAFFIC_MAX_KMH = 14.5f (moderate traffic 8-14.5 km/h slowTrafficMs; trafficMs = heavy + slow)
  * - Captures startLat/startLng & endLat/endLng for 100% offline A->B district resolution on-device.
  * - Filtered elevation (altGainM/altLossM) with Android O+ optional vertical accuracy guard.
  * - Routes post-trip checks cleanly through SideloadUpdater + LocalReminderManager.
@@ -55,7 +55,7 @@ public class AutoTripService extends Service implements LocationListener {
 
     private static final float IDLE_MAX_KMH = 5.0f;
     private static final float HEAVY_TRAFFIC_MAX_KMH = 8.0f;
-    private static final float TRAFFIC_MAX_KMH = 22.5f;
+    private static final float TRAFFIC_MAX_KMH = 14.5f;
 
     private static final long DISCONNECT_WATCHDOG_MS = 60_000L;
     private static final float WATCHDOG_MOVE_KMH = 6.0f;

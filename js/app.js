@@ -1734,7 +1734,7 @@ window.GP_APP = (function () {
     const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
     const stName = stEl.value;
     const unitP = eng.isEv
-      ? 0.55
+      ? window.GP_PRICES.getReferenceUnitPrice(car)
       : window.GP_PRICES.getStationUnitPrice(stName, state.fuelCalc.grade, state.fuelCalc.mode);
 
     const gel = parseFloat(gelEl.value);
@@ -2899,7 +2899,7 @@ window.GP_APP = (function () {
         selector: '#navTabTrips',
         title: en ? 'Automatic Trips, A → B Routes & Traffic' : 'ავტომატური მგზავრობა და საცობის ანალიზი',
         desc: en
-          ? 'Bind your vehicle Bluetooth once to automatically record mileage, A → B districts, monthly fuel spend, and 0–22.5 km/h traffic impact.'
+          ? 'Bind your vehicle Bluetooth once to automatically record mileage, A → B districts, monthly fuel spend, and 0–14.5 km/h traffic impact.'
           : 'დააკავშირეთ ავტომობილის Bluetooth ერთხელ — აპლიკაცია თავად აღრიცხავს გარბენს, A → B უბნებს, საცობში დახარჯულ დროსა და თვიურ ხარჯს.'
       },
       {
