@@ -7,10 +7,10 @@
 window.GP_PRICES_CONFIG = {
   "remoteUrl": "https://raw.githubusercontent.com/nikolozberidze022-sys/Garage-Pro/main/data/prices.json",
   "versionUrl": "https://raw.githubusercontent.com/nikolozberidze022-sys/Garage-Pro/main/data/version.json",
-  "appVersionCode": 127,
-  "appVersionName": "1.0.27",
-  "appReleaseNotes": "საცობის ზღვარი დაზუსტდა 14.5 კმ/სთ-ზე და გადაკალიბრდა საქალაქო წვის ფიზიკა (~1 ლ/100კმ გადამეტების გარეშე), განახლდა საქართველოს EV დამუხტვის 2026 წლის 8 ტარიფი რედაქტორით და დაემატა უახლოესი EV სადგურების ოფლაინ ძებნა.",
-  "appReleaseNotesEn": "Traffic threshold refined to 14.5 km/h with recalibrated urban fuel physics, 8 realistic 2026 Georgia EV charging tariffs with custom tariff editor & household tiers, and offline Nearest EV Charging Station finder.",
+  "appVersionCode": 128,
+  "appVersionName": "1.0.28",
+  "appReleaseNotes": "გამოსწორდა ზეთისა და ვადების ლოკალური შეხსენებები, პარკირების QR ბარათის დასაბეჭდი რეჟიმი და ბმულის კოპირება, დაემატა კმ ↔ მილის ავტომატური კონვერტაცია და MPG გადამრთველი, დაზუსტდა მულტი-მანქანის Bluetooth/GPS ლოგიკა, EV დამუხტვის 8 ქსელის აღრიცხვა და სრული ინგლისური ლოკალიზაცია.",
+  "appReleaseNotesEn": "Fixed local oil & deadline reminder notifications, printable Parking QR Card preview & link copying, automatic km ↔ mi odometer/service conversion, MPG baseline toggle, multi-car Bluetooth/GPS handling, 8-network EV charging logs, and complete English localization across PDF, guides, and 199 OBD codes.",
   "apkUrl": "https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk",
   "isNativeApk": false,
   "isPlayStore": false
