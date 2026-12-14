@@ -63,8 +63,17 @@ window.GP_QR_CARD = (function () {
   function getInputs() {
     const phoneEl = document.getElementById('qrPhoneInput');
     const plateEl = document.getElementById('qrPlateInput');
-    const rawPhone = phoneEl ? phoneEl.value.trim() : '';
-    const rawPlate = plateEl ? plateEl.value.trim() : '';
+    let rawPhone = '';
+    let rawPlate = '';
+    if (phoneEl || plateEl) {
+      rawPhone = phoneEl ? phoneEl.value.trim() : '';
+      rawPlate = plateEl ? plateEl.value.trim() : '';
+    } else {
+      const map = loadMap();
+      const saved = map[getCarKey()] || map.default || null;
+      rawPhone = saved && saved.phone ? String(saved.phone).trim() : '';
+      rawPlate = saved && saved.plate ? String(saved.plate).trim() : '';
+    }
     const digits = normalizePhone(rawPhone);
     const platePretty = formatPlate(rawPlate);
     const plateClean = rawPlate.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
@@ -74,7 +83,14 @@ window.GP_QR_CARD = (function () {
   function persistCurrentInputs() {
     const { rawPhone, rawPlate } = getInputs();
     const map = loadMap();
-    map[getCarKey()] = { phone: rawPhone, plate: rawPlate, style: currentStyle };
+    const prev = map[getCarKey()] || {};
+    const phoneEl = document.getElementById('qrPhoneInput');
+    const plateEl = document.getElementById('qrPlateInput');
+    map[getCarKey()] = {
+      phone: phoneEl ? rawPhone : (rawPhone || prev.phone || ''),
+      plate: plateEl ? rawPlate : (rawPlate || prev.plate || ''),
+      style: currentStyle
+    };
     saveMap(map);
   }
 
@@ -321,34 +337,41 @@ window.GP_QR_CARD = (function () {
   }
 
   function openPrintPreview() {
+    const isEn = !!(window.GP_I18N && window.GP_I18N.isEn());
+    const IC = window.GP_ICONS;
     const { digits, platePretty } = getInputs();
     if (!digits || digits.length < 7) {
-      window.GP_UTILS.showToast('ჯერ შეიყვანე ტელეფონის ნომერი');
+      window.GP_UTILS.showToast(isEn ? 'Enter phone number first' : 'ჯერ შეიყვანე ტელეფონის ნომერი');
       return;
     }
     updatePreview(true);
     const canvas = document.getElementById('qrCardCanvas');
     if (!canvas) return;
     const dataUrl = canvas.toDataURL('image/png');
-    const titleSub = platePretty ? ('სერია: ' + platePretty + ' • ნომერი დაფარულია') : 'ნომერი დაფარულია • სამუდამო ბარათი';
+    const titleSub = platePretty
+      ? ((isEn ? 'Plate: ' : 'სერია: ') + platePretty + (isEn ? ' • Number hidden' : ' • ნომერი დაფარულია'))
+      : (isEn ? 'Number hidden • Permanent card' : 'ნომერი დაფარულია • სამუდამო ბარათი');
 
     const html = `
       <div class="modal-head">
         <div>
-          <div style="font-weight:800; font-size:calc(16px * var(--fs));">დასაბეჭდი QR ბარათი</div>
+          <div style="font-weight:800; font-size:calc(16px * var(--fs));">${isEn ? 'Printable QR Card' : 'დასაბეჭდი QR ბარათი'}</div>
           <div style="font-size:calc(12px * var(--fs)); color:var(--muted); margin-top:2px;">${window.GP_UTILS.esc(titleSub)}</div>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()" aria-label="დახურვა">✕</button>
+        <div class="row" style="gap:6px;">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.openQrCardModal()">${isEn ? '← Back' : '← უკან'}</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_UTILS.closeModal()" aria-label="${isEn ? 'Close' : 'დახურვა'}">${IC ? IC.x(15) : '×'}</button>
+        </div>
       </div>
       <div class="seg-bar" style="margin:10px 0;">
-        <button type="button" class="seg-btn ${currentStyle === 'dark' ? 'active' : ''}" id="qrModalStyleDark" onclick="window.GP_QR_CARD.setStyle('dark')">მუქი (პრემიუმ)</button>
-        <button type="button" class="seg-btn ${currentStyle === 'light' ? 'active' : ''}" id="qrModalStyleLight" onclick="window.GP_QR_CARD.setStyle('light')">თეთრი (საბეჭდი)</button>
+        <button type="button" class="seg-btn ${currentStyle === 'dark' ? 'active' : ''}" id="qrModalStyleDark" onclick="window.GP_QR_CARD.setStyle('dark')">${isEn ? 'Dark (Premium)' : 'მუქი (პრემიუმ)'}</button>
+        <button type="button" class="seg-btn ${currentStyle === 'light' ? 'active' : ''}" id="qrModalStyleLight" onclick="window.GP_QR_CARD.setStyle('light')">${isEn ? 'Light (Printable)' : 'თეთრი (საბეჭდი)'}</button>
       </div>
       <img id="qrModalPreviewImg" src="${dataUrl}" alt="Garage PRO QR Card" style="width:100%; height:auto; display:block; border-radius:14px; border:1px solid var(--hairline); margin-bottom:12px;" />
-      <button type="button" class="btn btn-cyan" style="width:100%; margin-bottom:8px;" onclick="window.GP_QR_CARD.shareOrSavePng()">ბარათის შენახვა / გაზიარება (PNG)</button>
+      <button type="button" class="btn btn-cyan" style="width:100%; margin-bottom:8px;" onclick="window.GP_QR_CARD.shareOrSavePng()">${isEn ? 'Save / Share Card (PNG)' : 'ბარათის შენახვა / გაზიარება (PNG)'}</button>
       <div class="row" style="gap:8px;">
-        <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.openMiniPage()">მინი-გვერდის ნახვა</button>
-        <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.copyMiniLink()">ბმულის კოპირება</button>
+        <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.openMiniPage()">${isEn ? 'Open Mini-Page' : 'მინი-გვერდის ნახვა'}</button>
+        <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.copyMiniLink()">${isEn ? 'Copy Link' : 'ბმულის კოპირება'}</button>
       </div>
     `;
     window.GP_UTILS.openModal(html);

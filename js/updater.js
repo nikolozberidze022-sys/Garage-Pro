@@ -344,11 +344,12 @@ window.GP_UPDATER = (function () {
   async function check(manualClick) {
     renderVersionLabel();
     if (isPlayStoreBuild()) return;
+    const isEn = !!(window.GP_I18N && window.GP_I18N.isEn());
     const cfg = getCurrentConfig();
     const IC = window.GP_ICONS;
     const btn = document.getElementById('checkUpdateBtn');
     if (btn && manualClick) {
-      btn.innerHTML = 'მოწმდება...';
+      btn.innerHTML = isEn ? 'Checking...' : 'მოწმდება...';
       btn.disabled = true;
     }
 
@@ -373,13 +374,12 @@ window.GP_UPDATER = (function () {
     }
 
     if (btn && manualClick) {
-      btn.innerHTML = IC.refresh(14) + ' განახლების შემოწმება';
+      btn.innerHTML = IC.refresh(14) + (isEn ? ' Check for Updates' : ' განახლების შემოწმება');
       btn.disabled = false;
-      if (window.GP_I18N && window.GP_I18N.isEn()) window.GP_I18N.applyToDom(btn);
     }
 
     if (!remote) {
-      if (manualClick) window.GP_UTILS.showToast('ოფლაინ რეჟიმი — შემოწმება ვერ მოხერხდა');
+      if (manualClick) window.GP_UTILS.showToast(isEn ? 'Offline mode — update check unavailable' : 'ოფლაინ რეჟიმი — შემოწმება ვერ მოხერხდა');
       return;
     }
 
@@ -387,7 +387,7 @@ window.GP_UPDATER = (function () {
     if (remote.versionCode > Number(cfg.appVersionCode || 0)) {
       dismissedCode = null;
       showBanner(remote);
-      if (manualClick) window.GP_UTILS.showToast('დაემატა ახალი ვერსია v' + remote.version);
+      if (manualClick) window.GP_UTILS.showToast(isEn ? ('New version available: v' + remote.version) : ('დაემატა ახალი ვერსია v' + remote.version));
     } else {
       renderWhatsNew(remote);
       if (manualClick) {

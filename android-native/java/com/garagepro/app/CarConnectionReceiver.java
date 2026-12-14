@@ -68,7 +68,7 @@ public class CarConnectionReceiver extends BroadcastReceiver {
                     String carName = findCarNameStatic(bindings, activeVehicleId);
                     startServiceSafe(context, activeVehicleId, carName, st.label.isEmpty() ? "Android Auto" : st.label, "car_mode", true);
                 } else {
-                    notifyTriggerDisconnected(context, prefs, "car_mode", "Android Auto");
+                    notifyTriggerDisconnected(context, prefs, "car_mode", "Android Auto", "");
                 }
                 return;
             }
@@ -89,7 +89,7 @@ public class CarConnectionReceiver extends BroadcastReceiver {
             if ((UiModeManager.ACTION_EXIT_CAR_MODE.equals(action)
                     || CarModeDetector.ACTION_EXIT_CAR_MODE_PRIORITIZED.equals(action)) && allowAndroidAuto) {
                 if (!CarModeDetector.isCarConnected(context)) {
-                    notifyTriggerDisconnected(context, prefs, "car_mode", "Car Mode");
+                    notifyTriggerDisconnected(context, prefs, "car_mode", "Car Mode", "");
                 }
                 return;
             }
@@ -106,7 +106,7 @@ public class CarConnectionReceiver extends BroadcastReceiver {
                     startServiceSafe(context, activeVehicleId, carName, "Android Auto", "car_mode", true);
                 } else if (dockState == Intent.EXTRA_DOCK_STATE_UNDOCKED) {
                     if (!CarModeDetector.isCarConnected(context)) {
-                        notifyTriggerDisconnected(context, prefs, "car_mode", "Car Dock");
+                        notifyTriggerDisconnected(context, prefs, "car_mode", "Car Dock", "");
                     }
                 }
                 return;
@@ -124,17 +124,18 @@ public class CarConnectionReceiver extends BroadcastReceiver {
                     String boundAddr = b.optString("btAddress", "");
                     if (!boundAddr.isEmpty() && boundAddr.equalsIgnoreCase(addr)) {
                         String btName = b.optString("btName", "Bluetooth");
+                        String boundVehId = b.optString("vehicleId", activeVehicleId);
                         if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)) {
                             startServiceSafe(
                                 context,
-                                b.optString("vehicleId", activeVehicleId),
+                                boundVehId,
                                 b.optString("carName", "Garage PRO"),
                                 btName,
                                 "bluetooth",
                                 true
                             );
                         } else {
-                            notifyTriggerDisconnected(context, prefs, "bluetooth", btName);
+                            notifyTriggerDisconnected(context, prefs, "bluetooth", btName, boundVehId);
                         }
                         return;
                     }
@@ -269,7 +270,7 @@ public class CarConnectionReceiver extends BroadcastReceiver {
         }
     }
 
-    private static void notifyTriggerDisconnected(Context context, SharedPreferences prefs, String triggerType, String triggerName) {
+    private static void notifyTriggerDisconnected(Context context, SharedPreferences prefs, String triggerType, String triggerName, String disconnectedVehicleId) {
         if (!isLiveTripActive(prefs)) {
             AutoTripBridge.recordAutoEvent(context, "DISCONNECT_IDLE: " + triggerType + " (" + triggerName + ")");
             return;
@@ -279,6 +280,7 @@ public class CarConnectionReceiver extends BroadcastReceiver {
             i.setAction(AutoTripService.ACTION_TRIGGER_DISCONNECTED);
             i.putExtra(AutoTripService.EXTRA_TRIGGER_TYPE, triggerType);
             i.putExtra(AutoTripService.EXTRA_TRIGGER_NAME, triggerName);
+            i.putExtra(AutoTripService.EXTRA_VEHICLE_ID, disconnectedVehicleId != null ? disconnectedVehicleId : "");
             context.startService(i);
             AutoTripBridge.recordAutoEvent(context, "DISCONNECT_SENT: " + triggerType + " (" + triggerName + ")");
         } catch (Throwable e) {

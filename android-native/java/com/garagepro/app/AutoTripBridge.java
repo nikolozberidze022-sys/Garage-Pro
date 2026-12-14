@@ -50,6 +50,7 @@ public class AutoTripBridge {
     public static final String KEY_CONNECTED_BT = "connected_bt_macs";
     public static final int REQ_PERMS = 4041;
     public static final int REQ_FG_LOCATION = 4045;
+    public static final int REQ_PERMS_THEN_BG = 4046;
 
     public static void recordAutoEvent(Context context, String message) {
         if (context == null || message == null) return;
@@ -85,6 +86,10 @@ public class AutoTripBridge {
      */
     @JavascriptInterface
     public void requestForegroundAutoTripPermissions() {
+        requestForegroundAutoTripPermissionsInternal(REQ_PERMS);
+    }
+
+    private void requestForegroundAutoTripPermissionsInternal(final int reqCode) {
         activity.runOnUiThread(() -> {
             List<String> needed = new ArrayList<>();
             if (ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
@@ -102,19 +107,20 @@ public class AutoTripBridge {
                 }
             }
             if (!needed.isEmpty()) {
-                ActivityCompat.requestPermissions(activity, needed.toArray(new String[0]), REQ_PERMS);
+                ActivityCompat.requestPermissions(activity, needed.toArray(new String[0]), reqCode);
             }
         });
     }
 
     /**
      * Background location permission ONLY — called strictly after user taps Accept on the in-app Prominent Disclosure modal.
+     * If foreground location is not yet granted, requests foreground permissions first via REQ_PERMS_THEN_BG and chains cleanly.
      */
     @JavascriptInterface
     public void requestBackgroundLocationPermission() {
         activity.runOnUiThread(() -> {
             if (ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                requestForegroundAutoTripPermissions();
+                requestForegroundAutoTripPermissionsInternal(REQ_PERMS_THEN_BG);
                 return;
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

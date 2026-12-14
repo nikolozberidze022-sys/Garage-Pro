@@ -12,6 +12,7 @@ import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -70,18 +71,59 @@ public class LocalReminderManager {
                 if (v == null) continue;
                 String vid = v.optString("id", "v" + i);
                 String carName = v.optString("name", "Garage PRO");
+                boolean isMi = "mi".equalsIgnoreCase(v.optString("unit", "km"));
+                double odo = v.optDouble("odometer", 0.0);
 
                 // 1) Engine Oil threshold check (<= 500 km or <= 100 km)
+                Integer remKmObj = null;
+                int remDisp = 0;
+                String oilDueAt = v.optString("oilDueOdo", "0");
+
                 if (v.has("oilRemKm") && !v.isNull("oilRemKm")) {
-                    int remKm = v.optInt("oilRemKm", 99999);
-                    String oilDueAt = v.optString("oilDueOdo", "0");
+                    int rKm = v.optInt("oilRemKm", 99999);
+                    remKmObj = rKm;
+                    remDisp = v.has("oilRemDisp") ? v.optInt("oilRemDisp", rKm) : (isMi ? (int) Math.round(rKm / 1.609344) : rKm);
+                } else {
+                    JSONArray trackers = v.optJSONArray("trackers");
+                    if (trackers != null) {
+                        for (int tIdx = 0; tIdx < trackers.length(); tIdx++) {
+                            JSONObject tr = trackers.optJSONObject(tIdx);
+                            if (tr == null) continue;
+                            String tName = tr.optString("name", "").toLowerCase(Locale.ROOT);
+                            boolean isEngineOil = (tName.contains("ზეთ") || tName.contains("oil"))
+                                && !tName.contains("კარობ")
+                                && !tName.contains("კოლოფ")
+                                && !tName.contains("რედუქტორ")
+                                && !tName.contains("ხიდ")
+                                && !tName.contains("დიფერ")
+                                && !tName.contains("ჰიდრავ")
+                                && !tName.contains("gear")
+                                && !tName.contains("trans")
+                                && !tName.contains("diff");
+                            if (!isEngineOil) continue;
+                            if (tr.isNull("lastOdo") || !tr.has("lastOdo")) continue;
+                            double interval = tr.optDouble("interval", 0.0);
+                            if (interval <= 0) continue;
+                            double lastOdo = tr.optDouble("lastOdo", 0.0);
+                            double remNative = interval - Math.max(0.0, odo - lastOdo);
+                            remDisp = (int) Math.round(remNative);
+                            remKmObj = (int) Math.round(isMi ? (remNative * 1.609344) : remNative);
+                            oilDueAt = String.valueOf(Math.round(lastOdo + interval));
+                            break;
+                        }
+                    }
+                }
+
+                if (remKmObj != null) {
+                    int remKm = remKmObj;
+                    String unitTxt = isMi ? (isEn ? " mi" : " მილი") : (isEn ? " km" : " კმ");
                     if (remKm <= 100) {
                         String key = "notified_oil100_" + vid + "_" + oilDueAt;
                         if (!prefs.getBoolean(key, false)) {
                             String title = isEn ? (carName + " — Engine Oil Due") : (carName + " — ძრავის ზეთის შეცვლა");
                             String body = isEn
-                                ? (remKm <= 0 ? "Engine oil interval reached. Please schedule service." : ("Only " + remKm + " km remaining until engine oil change."))
-                                : (remKm <= 0 ? "ძრავის ზეთის შეცვლის ინტერვალი ამოიწურა." : ("ძრავის ზეთის შეცვლამდე დარჩენილია " + remKm + " კმ."));
+                                ? (remDisp <= 0 ? "Engine oil interval reached. Please schedule service." : ("Only " + remDisp + unitTxt + " remaining until engine oil change."))
+                                : (remDisp <= 0 ? "ძრავის ზეთის შეცვლის ინტერვალი ამოიწურა." : ("ძრავის ზეთის შეცვლამდე დარჩენილია " + remDisp + unitTxt + "."));
                             if (post(ctx, NOTIF_BASE_ID + (++notifOffset), isEn, title, body)) {
                                 prefs.edit().putBoolean(key, true).apply();
                             }
@@ -91,8 +133,8 @@ public class LocalReminderManager {
                         if (!prefs.getBoolean(key, false)) {
                             String title = isEn ? (carName + " — Engine Oil Soon") : (carName + " — ძრავის ზეთი მალე შესაცვლელია");
                             String body = isEn
-                                ? (remKm + " km remaining until your scheduled engine oil change.")
-                                : ("ძრავის ზეთის შეცვლამდე დარჩენილია " + remKm + " კმ.");
+                                ? (remDisp + unitTxt + " remaining until your scheduled engine oil change.")
+                                : ("ძრავის ზეთის შეცვლამდე დარჩენილია " + remDisp + unitTxt + ".");
                             if (post(ctx, NOTIF_BASE_ID + (++notifOffset), isEn, title, body)) {
                                 prefs.edit().putBoolean(key, true).apply();
                             }
@@ -107,9 +149,25 @@ public class LocalReminderManager {
                         JSONObject dl = dls.optJSONObject(j);
                         if (dl == null) continue;
                         String dlTitle = dl.optString("title", "");
-                        String dlDate = dl.optString("date", "");
-                        if (dlDate.isEmpty() || !dl.has("daysLeft")) continue;
-                        int daysLeft = dl.optInt("daysLeft", 999);
+                        if (dlTitle.isEmpty()) {
+                            dlTitle = dl.optString("name", "");
+                        }
+                        if (isEn) {
+                            if ("ტექინსპექტირება".equals(dlTitle)) dlTitle = "Technical Inspection";
+                            else if ("ავტოდაზღვევა".equals(dlTitle)) dlTitle = "Auto Insurance";
+                        }
+                        String dlDate = dl.optString("date", "").trim();
+                        if (dlDate.isEmpty()) continue;
+
+                        Integer daysLeftObj = computeDaysUntilIso(dlDate, now);
+                        int daysLeft;
+                        if (daysLeftObj != null) {
+                            daysLeft = daysLeftObj;
+                        } else if (dl.has("daysLeft") && !dl.isNull("daysLeft")) {
+                            daysLeft = dl.optInt("daysLeft", 999);
+                        } else {
+                            continue;
+                        }
                         if (daysLeft < -3 || daysLeft > 7) continue;
 
                         String bucket = (daysLeft <= 1) ? "d1" : "d7";
@@ -117,7 +175,9 @@ public class LocalReminderManager {
                         if (!prefs.getBoolean(key, false)) {
                             String title = isEn ? (carName + " — Upcoming Deadline") : (carName + " — კალენდარული ვადა");
                             String body;
-                            if (daysLeft <= 0) {
+                            if (daysLeft < 0) {
+                                body = isEn ? (dlTitle + " expired (" + dlDate + ").") : (dlTitle + " — ვადა ამოიწურა (" + dlDate + ").");
+                            } else if (daysLeft == 0) {
                                 body = isEn ? (dlTitle + " is due today (" + dlDate + ").") : (dlTitle + " — ვადა დღეს იწურება (" + dlDate + ").");
                             } else if (daysLeft == 1) {
                                 body = isEn ? (dlTitle + " expires tomorrow (" + dlDate + ").") : (dlTitle + " — დარჩენილია 1 დღე (" + dlDate + ").");
@@ -132,6 +192,38 @@ public class LocalReminderManager {
                 }
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static Integer computeDaysUntilIso(String isoDate, long nowMs) {
+        if (isoDate == null) return null;
+        String[] parts = isoDate.trim().split("-");
+        if (parts.length != 3) return null;
+        try {
+            int y = Integer.parseInt(parts[0]);
+            int m = Integer.parseInt(parts[1]) - 1;
+            int d = Integer.parseInt(parts[2]);
+
+            Calendar today = Calendar.getInstance();
+            today.setTimeInMillis(nowMs);
+            today.set(Calendar.HOUR_OF_DAY, 0);
+            today.set(Calendar.MINUTE, 0);
+            today.set(Calendar.SECOND, 0);
+            today.set(Calendar.MILLISECOND, 0);
+
+            Calendar target = Calendar.getInstance();
+            target.set(Calendar.YEAR, y);
+            target.set(Calendar.MONTH, m);
+            target.set(Calendar.DAY_OF_MONTH, d);
+            target.set(Calendar.HOUR_OF_DAY, 0);
+            target.set(Calendar.MINUTE, 0);
+            target.set(Calendar.SECOND, 0);
+            target.set(Calendar.MILLISECOND, 0);
+
+            long diffMs = target.getTimeInMillis() - today.getTimeInMillis();
+            return Math.round(diffMs / 86400000.0f);
+        } catch (Throwable e) {
+            return null;
+        }
     }
 
     private static boolean canPostNotifications(Context ctx) {

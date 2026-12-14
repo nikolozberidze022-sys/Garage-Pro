@@ -277,6 +277,14 @@ public class AutoTripService extends Service implements LocationListener {
                 }
                 String trigType = intent.getStringExtra(EXTRA_TRIGGER_TYPE);
                 String trigLabel = intent.getStringExtra(EXTRA_TRIGGER_NAME);
+                String discVehId = intent.getStringExtra(EXTRA_VEHICLE_ID);
+                if ("bluetooth".equals(trigType)
+                        && discVehId != null && !discVehId.isEmpty()
+                        && vehicleId != null && !vehicleId.isEmpty()
+                        && !discVehId.equals(vehicleId)) {
+                    AutoTripBridge.recordAutoEvent(this, "DISCONNECT_IGNORED: different vehicle (" + discVehId + " != " + vehicleId + ")");
+                    return START_STICKY;
+                }
                 if ("bluetooth".equals(trigType)) {
                     btTriggerConnected = false;
                 }

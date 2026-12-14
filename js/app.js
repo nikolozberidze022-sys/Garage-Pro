@@ -148,22 +148,51 @@ window.GP_APP = (function () {
   }
 
   /* ==================== LOCAL MAINTENANCE & DEADLINE REMINDERS ==================== */
+  function findEngineOilTracker(v) {
+    if (!v || !Array.isArray(v.trackers)) return null;
+    return v.trackers.find(t => {
+      const nm = String((t && t.name) || '');
+      return /ზეთ|oil/i.test(nm) && !/კარობ|კოლოფ|რედუქტორ|ხიდ|დიფერ|ჰიდრავ|gear|trans|diff|power steering/i.test(nm);
+    }) || null;
+  }
+
   function buildReminderSnapshot() {
     return {
       enabled: state.remindersEnabled !== false,
       lang: state.lang === 'en' ? 'en' : 'ka',
-      vehicles: (state.vehicles || []).map(v => ({
-        id: v.id,
-        name: (v.brand + ' ' + v.model).trim(),
-        unit: v.unit || 'km',
-        odometer: Math.round(Number(v.odometer || 0)),
-        trackers: (v.trackers || []).map(t => ({
-          id: t.id, name: t.name, interval: t.interval, lastOdo: t.lastOdo
-        })),
-        deadlines: (v.deadlines || []).filter(d => d && d.date).map(d => ({
-          id: d.id, name: d.name, date: d.date
-        }))
-      }))
+      vehicles: (state.vehicles || []).map(v => {
+        const isMi = v.unit === 'mi';
+        const odo = Math.round(Number(v.odometer || 0));
+        const oilTr = findEngineOilTracker(v);
+        let oilRemKm = null;
+        let oilRemDisp = null;
+        let oilDueOdo = '0';
+        if (oilTr && oilTr.lastOdo !== null && oilTr.lastOdo !== undefined && Number(oilTr.interval) > 0) {
+          const remNative = Number(oilTr.interval) - Math.max(0, odo - Number(oilTr.lastOdo));
+          oilRemDisp = Math.round(remNative);
+          oilRemKm = Math.round(isMi ? (remNative * D.MI_TO_KM) : remNative);
+          oilDueOdo = String(Math.round(Number(oilTr.lastOdo) + Number(oilTr.interval)));
+        }
+        return {
+          id: v.id,
+          name: (v.brand + ' ' + v.model).trim(),
+          unit: v.unit || 'km',
+          odometer: odo,
+          oilRemKm,
+          oilRemDisp,
+          oilDueOdo,
+          trackers: (v.trackers || []).map(t => ({
+            id: t.id, name: t.name, interval: t.interval, lastOdo: t.lastOdo
+          })),
+          deadlines: (v.deadlines || []).filter(d => d && d.date).map(d => ({
+            id: d.id,
+            name: d.name,
+            title: d.name,
+            date: d.date,
+            daysLeft: U.daysUntil(d.date)
+          }))
+        };
+      })
     };
   }
 
@@ -184,8 +213,8 @@ window.GP_APP = (function () {
     const uShort = U.unitShort(car.unit);
 
     // Oil tracker check (<= 500 km / ~310 mi)
-    const oilT = (car.trackers || []).find(t => /ზეთ|oil/i.test(String(t.name || '')) && t.lastOdo !== null && t.lastOdo !== undefined);
-    if (oilT) {
+    const oilT = findEngineOilTracker(car);
+    if (oilT && oilT.lastOdo !== null && oilT.lastOdo !== undefined) {
       const rem = oilT.interval - Math.max(0, car.odometer - oilT.lastOdo);
       const remKm = car.unit === 'mi' ? (rem * D.MI_TO_KM) : rem;
       if (remKm <= 500) {
@@ -843,6 +872,19 @@ window.GP_APP = (function () {
     if (car) renderStudioHealthRing(car, mapTrackersToHudZones(car));
   }
 
+  function getPhysicsBaseConsumption(car) {
+    if (!car) return { value: 8.5, source: 'norm' };
+    if (typeof car.customConsumption === 'number' && car.customConsumption > 0) {
+      return { value: Number(car.customConsumption.toFixed(1)), source: 'custom' };
+    }
+    const vProf = (D && typeof D.getVehicleFuelProfile === 'function') ? D.getVehicleFuelProfile(car) : null;
+    if (vProf && vProf.baseCons > 0) {
+      return { value: vProf.baseCons, source: 'model' };
+    }
+    const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
+    return { value: Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1)), source: 'norm' };
+  }
+
   function getEffectiveBaseConsumption(car) {
     if (!car) return { value: 8.5, source: 'norm' };
     if (typeof car.customConsumption === 'number' && car.customConsumption > 0) {
@@ -1172,6 +1214,8 @@ window.GP_APP = (function () {
   }
 
   /* ==================== UNIFIED CONSUMPTION & DEADLINES MODALS ==================== */
+  let consInputMode = 'l100'; // 'l100' | 'mpg'
+
   function openConsumptionModal() {
     const car = getActiveVehicle();
     if (!car) return;
@@ -1179,6 +1223,10 @@ window.GP_APP = (function () {
     const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
     const eff = getEffectiveBaseConsumption(car);
     const hasCustom = typeof car.customConsumption === 'number' && car.customConsumption > 0;
+    consInputMode = (!eng.isEv && car.unit === 'mi') ? 'mpg' : 'l100';
+    const initDispVal = (consInputMode === 'mpg' && eff.value > 0)
+      ? (235.214583 / eff.value).toFixed(1)
+      : eff.value.toFixed(1);
 
     U.openModal(`
       <div class="modal-head">
@@ -1188,9 +1236,17 @@ window.GP_APP = (function () {
       <p class="modal-sub">${en
         ? 'Used across the vehicle panel, fuel calculator, and trip estimates. Automatically improves when you log full-tank refuels.'
         : 'გამოიყენება მთავარ პანელზე, საწვავის კალკულატორსა და მგზავრობის გათვლებში.'}</p>
+      ${!eng.isEv ? `
+        <div class="seg-bar" style="margin-bottom:10px;">
+          <button type="button" class="seg-btn ${consInputMode === 'l100' ? 'active' : ''}" id="consModeL100" onclick="window.GP_APP.setConsInputMode('l100')">${en ? 'L / 100 km' : 'ლ / 100 კმ'}</button>
+          <button type="button" class="seg-btn ${consInputMode === 'mpg' ? 'active' : ''}" id="consModeMpg" onclick="window.GP_APP.setConsInputMode('mpg')">MPG (US)</button>
+        </div>
+      ` : ''}
       <div class="field" style="margin-bottom:10px;">
-        <label>${en ? ('Baseline (' + eng.unitLabel + ')') : ('საბაზისო ხარჯი (' + eng.unitLabel + ')')}</label>
-        <input type="number" id="consBaseInput" value="${eff.value.toFixed(1)}" step="0.1" min="0.5" max="50" inputmode="decimal" />
+        <label id="consBaseLbl">${consInputMode === 'mpg'
+          ? (en ? 'Baseline (MPG US)' : 'საბაზისო ხარჯი (MPG US)')
+          : (en ? ('Baseline (' + eng.unitLabel + ')') : ('საბაზისო ხარჯი (' + eng.unitLabel + ')'))}</label>
+        <input type="number" id="consBaseInput" value="${initDispVal}" step="0.1" min="0.5" max="95" inputmode="decimal" />
       </div>
       <div class="modal-actions">
         ${hasCustom ? `<button type="button" class="btn btn-ghost" onclick="window.GP_APP.resetBaseConsumption()">${en ? 'Auto' : 'ავტომატური'}</button>` : `<button type="button" class="btn btn-ghost" onclick="window.GP_UTILS.closeModal()">${en ? 'Cancel' : 'გაუქმება'}</button>`}
@@ -1199,22 +1255,59 @@ window.GP_APP = (function () {
     `);
   }
 
+  function setConsInputMode(mode) {
+    const next = mode === 'mpg' ? 'mpg' : 'l100';
+    if (next === consInputMode) return;
+    const inp = document.getElementById('consBaseInput');
+    if (inp) {
+      const cur = parseFloat(inp.value);
+      if (!isNaN(cur) && cur > 0) {
+        inp.value = (235.214583 / cur).toFixed(1);
+      }
+    }
+    consInputMode = next;
+    const bL = document.getElementById('consModeL100');
+    const bM = document.getElementById('consModeMpg');
+    if (bL) bL.classList.toggle('active', next === 'l100');
+    if (bM) bM.classList.toggle('active', next === 'mpg');
+    const lbl = document.getElementById('consBaseLbl');
+    if (lbl) {
+      const en = isEn();
+      lbl.textContent = next === 'mpg'
+        ? (en ? 'Baseline (MPG US)' : 'საბაზისო ხარჯი (MPG US)')
+        : (en ? 'Baseline (L/100km)' : 'საბაზისო ხარჯი (ლ/100კმ)');
+    }
+  }
+
   function saveBaseConsumption() {
     const car = getActiveVehicle();
     if (!car) return;
-    const inp = document.getElementById('consBaseInput');
-    const val = inp ? parseFloat(inp.value) : NaN;
-    if (isNaN(val) || val < 0.5 || val > 60) {
-      U.showToast(isEn() ? 'Enter realistic consumption (e.g. 9.5)' : 'მიუთითეთ სწორი ხარჯი (მაგ: 9.5)');
-      return;
-    }
+    const en = isEn();
     const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
-    car.customConsumption = Number(val.toFixed(1));
+    const inp = document.getElementById('consBaseInput');
+    const rawVal = inp ? parseFloat(inp.value) : NaN;
+    if (!eng.isEv && consInputMode === 'mpg') {
+      if (isNaN(rawVal) || rawVal < 4 || rawVal > 95) {
+        U.showToast(en ? 'Enter realistic MPG (e.g. 26.5)' : 'მიუთითეთ სწორი MPG მაჩვენებელი (მაგ: 26.5)');
+        return;
+      }
+      const l100 = 235.214583 / rawVal;
+      car.customConsumption = Number(l100.toFixed(1));
+    } else {
+      if (isNaN(rawVal) || rawVal < 0.5 || rawVal > 60) {
+        U.showToast(en ? 'Enter realistic consumption (e.g. 9.5)' : 'მიუთითეთ სწორი ხარჯი (მაგ: 9.5)');
+        return;
+      }
+      car.customConsumption = Number(rawVal.toFixed(1));
+    }
     window.GP_PRICES.clearCustomCons();
     U.closeModal();
     persist();
     renderAll();
-    U.showToast((isEn() ? 'Consumption saved: ' : 'ხარჯი შენახულია: ') + car.customConsumption.toFixed(1) + ' ' + eng.unitLabel);
+    const dispMsg = (!eng.isEv && car.unit === 'mi')
+      ? ((235.214583 / car.customConsumption).toFixed(1) + ' MPG (' + car.customConsumption.toFixed(1) + ' ' + (en ? 'L/100km' : 'ლ/100კმ') + ')')
+      : (car.customConsumption.toFixed(1) + ' ' + (en ? (eng.isEv ? 'kWh/100km' : 'L/100km') : eng.unitLabel));
+    U.showToast((en ? 'Consumption saved: ' : 'ხარჯი შენახულია: ') + dispMsg);
   }
 
   function resetBaseConsumption() {
@@ -1722,6 +1815,26 @@ window.GP_APP = (function () {
     fillLitersManual = true;
   }
 
+  function getStationOptionsForCar(car, existingStation) {
+    const en = isEn();
+    const eng = car ? (D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na) : D.ENGINE_TYPES.petrol_na;
+    const opts = [];
+    if (eng.isEv && window.GP_PRICES && Array.isArray(window.GP_PRICES.EV_CHARGERS)) {
+      window.GP_PRICES.EV_CHARGERS.forEach(c => {
+        opts.push({ value: c.name, label: en ? c.nameEn : c.name });
+      });
+    } else {
+      ['Connect', 'Portal', 'Rompetrol', 'Gulf', 'Socar', 'Wissol', 'Lukoil'].forEach(s => {
+        opts.push({ value: s, label: s });
+      });
+    }
+    opts.push({ value: 'სხვა', label: en ? 'Other' : 'სხვა' });
+    if (existingStation && !opts.some(o => o.value === existingStation)) {
+      opts.unshift({ value: existingStation, label: existingStation });
+    }
+    return opts;
+  }
+
   function onFillInputAutoCalc() {
     const car = getActiveVehicle();
     if (!car) return;
@@ -1734,7 +1847,7 @@ window.GP_APP = (function () {
     const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
     const stName = stEl.value;
     const unitP = eng.isEv
-      ? window.GP_PRICES.getReferenceUnitPrice(car)
+      ? ((window.GP_PRICES.getEvChargerUnitPrice && window.GP_PRICES.getEvChargerUnitPrice(stName)) || window.GP_PRICES.getReferenceUnitPrice(car))
       : window.GP_PRICES.getStationUnitPrice(stName, state.fuelCalc.grade, state.fuelCalc.mode);
 
     const gel = parseFloat(gelEl.value);
@@ -1789,7 +1902,7 @@ window.GP_APP = (function () {
     const f = (car.fuelLogs || []).find(x => x.id === id);
     if (!f) return;
     const en = isEn();
-    const stations = ['Connect', 'Portal', 'Rompetrol', 'Gulf', 'Socar', 'Wissol', 'Lukoil', 'E-Space / EV', 'სხვა'];
+    const stOpts = getStationOptionsForCar(car, f.station);
     U.openModal(`
       <div class="modal-head">
         <h3 class="modal-title">${IC.edit(16)} ${en ? 'Edit Refuel Record' : 'ჩასხმის რედაქტირება'}</h3>
@@ -1803,7 +1916,7 @@ window.GP_APP = (function () {
         <div class="field">
           <label>${en ? 'Station' : 'სადგური'}</label>
           <select id="efStation">
-            ${stations.map(s => `<option value="${U.esc(s)}" ${f.station === s ? 'selected' : ''}>${U.esc(s)}</option>`).join('')}
+            ${stOpts.map(o => `<option value="${U.esc(o.value)}" ${f.station === o.value ? 'selected' : ''}>${U.esc(o.label)}</option>`).join('')}
           </select>
         </div>
         <div class="field">
@@ -1940,6 +2053,19 @@ window.GP_APP = (function () {
     if (fillOdo) fillOdo.placeholder = car.odometer;
     const fillQtyLbl = document.getElementById('fillQtyLbl');
     if (fillQtyLbl) fillQtyLbl.textContent = eng.isEv ? (en ? 'Energy (kWh)' : 'ენერგია (კვტ·სთ)') : (en ? 'Liters (L) • Auto' : 'ლიტრაჟი (ლ) • ავტო');
+    const fillStSel = document.getElementById('fillStation');
+    if (fillStSel) {
+      const prevSt = fillStSel.value;
+      const stOpts = getStationOptionsForCar(car, null);
+      fillStSel.innerHTML = stOpts.map(o => `<option value="${U.esc(o.value)}">${U.esc(o.label)}</option>`).join('');
+      if (prevSt && stOpts.some(o => o.value === prevSt)) {
+        fillStSel.value = prevSt;
+      } else if (eng.isEv) {
+        const defEv = stOpts.find(o => o.value.includes('Electrify') || o.value.includes('E-Space'));
+        if (defEv) fillStSel.value = defEv.value;
+      }
+      onFillInputAutoCalc();
+    }
 
     const thisMonthPrefix = U.todayIso().slice(0, 7);
     const monthFuelGel = (car.fuelLogs || [])
@@ -2192,6 +2318,7 @@ window.GP_APP = (function () {
   }
 
   function renderObdDb() {
+    const en = isEn();
     const inp = document.getElementById('obdSearch');
     const qRaw = (inp ? inp.value : '').trim().toLowerCase();
     const enAliases = {
@@ -2201,15 +2328,19 @@ window.GP_APP = (function () {
       coolant: 'გაგრილ', oil: 'ზეთ', catalyst: 'კატალიზ', battery: 'ბატარე'
     };
     const qAlt = enAliases[qRaw] || '';
+    const obdEnMap = D.OBD_EN || {};
+    const catEnMap = D.OBD_CAT_EN || {};
     const list = D.OBD_DB.filter(item => {
       if (!qRaw) return true;
-      const hay = (item.code + ' ' + item.cat + ' ' + item.title + ' ' + item.causes.join(' ') + ' ' + item.diy).toLowerCase();
+      const enEntry = obdEnMap[item.code];
+      const enBlob = enEntry ? (enEntry[0] + ' ' + enEntry[1] + ' ' + (enEntry[3] || []).join(' ') + ' ' + (enEntry[4] || '')) : '';
+      const hay = (item.code + ' ' + item.cat + ' ' + (catEnMap[item.cat] || '') + ' ' + item.title + ' ' + item.causes.join(' ') + ' ' + item.diy + ' ' + enBlob).toLowerCase();
       return hay.includes(qRaw) || (qAlt && hay.includes(qAlt));
     });
     const container = document.getElementById('obdDbList');
     if (!container) return;
     if (list.length === 0) {
-      container.innerHTML = `<div class="empty-msg">${isEn() ? 'Code not found — add it under My Notes' : 'კოდი ვერ მოიძებნა — შეგიძლიათ შეინახოთ „ჩანიშვნებში“'}</div>`;
+      container.innerHTML = `<div class="empty-msg">${en ? 'Code not found — add it under My Notes' : 'კოდი ვერ მოიძებნა — შეგიძლიათ შეინახოთ „ჩანიშვნებში“'}</div>`;
       return;
     }
     const shown = (!qRaw && list.length > 25) ? list.slice(0, 25) : list;
@@ -2220,24 +2351,31 @@ window.GP_APP = (function () {
         const ic = D.WARN_ICONS[ik];
         return ic ? `<div class="obd-icon-chip">${ic.svg}</div>` : '';
       }).join('') : '';
+      const enRec = en ? obdEnMap[item.code] : null;
+      const dispCat = en ? (catEnMap[item.cat] || item.cat) : item.cat;
+      const dispTitle = enRec ? enRec[0] : item.title;
+      const dispUrg = enRec ? enRec[1] : item.urgencyText;
+      const dispLights = enRec ? enRec[2] : item.lightsText;
+      const dispCauses = enRec ? enRec[3] : item.causes;
+      const dispDiy = enRec ? enRec[4] : item.diy;
       return `
         <div class="obd-acc">
           <button type="button" class="obd-acc-btn" onclick="window.GP_APP.toggleObdCode('${U.esc(item.code)}')">
             <div style="min-width:0;flex:1;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <span class="obd-code">${U.esc(item.code)}</span>
-                <span style="font-size:11px;color:var(--muted);font-weight:600;">${U.esc(item.cat)}</span>
-                <span class="badge ${bCls}" style="padding:2px 7px;font-size:10.5px;">${U.esc(item.urgencyText)}</span>
+                <span style="font-size:11px;color:var(--muted);font-weight:600;">${U.esc(dispCat)}</span>
+                <span class="badge ${bCls}" style="padding:2px 7px;font-size:10.5px;">${U.esc(dispUrg)}</span>
               </div>
-              <div class="obd-title">${U.esc(item.title)}</div>
+              <div class="obd-title">${U.esc(dispTitle)}</div>
             </div>
             <span style="color:var(--muted);flex-shrink:0;">${opened ? IC.chevUp(16) : IC.chevDown(16)}</span>
           </button>
           ${opened ? `
             <div class="obd-acc-body">
-              <div class="obd-lights-bar"><div class="obd-icons-group">${iconsHtml}</div><div class="obd-lights-txt">${item.lightsText}</div></div>
-              <ol class="obd-list">${item.causes.map(c => '<li>' + U.esc(c) + '</li>').join('')}</ol>
-              <div class="obd-diy"><strong>${isEn() ? 'Check:' : 'შემოწმება:'}</strong> ${U.esc(item.diy)}</div>
+              <div class="obd-lights-bar"><div class="obd-icons-group">${iconsHtml}</div><div class="obd-lights-txt">${dispLights}</div></div>
+              <ol class="obd-list">${dispCauses.map(c => '<li>' + U.esc(c) + '</li>').join('')}</ol>
+              <div class="obd-diy"><strong>${en ? 'Check:' : 'შემოწმება:'}</strong> ${U.esc(dispDiy)}</div>
             </div>
           ` : ''}
         </div>
@@ -2614,8 +2752,33 @@ window.GP_APP = (function () {
   function saveSpecsModal() {
     const car = getActiveVehicle();
     if (!car) return;
+    const prevUnit = car.unit === 'mi' ? 'mi' : 'km';
+    const nextUnit = document.getElementById('mSpUnit').value === 'mi' ? 'mi' : 'km';
     car.engineVol = document.getElementById('mSpVol').value.trim();
-    car.unit = document.getElementById('mSpUnit').value === 'mi' ? 'mi' : 'km';
+    if (prevUnit !== nextUnit) {
+      const factor = nextUnit === 'mi' ? (1 / D.MI_TO_KM) : D.MI_TO_KM;
+      const prevExact = typeof car.odometerExact === 'number' ? car.odometerExact : Number(car.odometer || 0);
+      car.odometerExact = Number((prevExact * factor).toFixed(2));
+      car.odometer = Math.max(0, Math.round(car.odometerExact));
+      (car.trackers || []).forEach(t => {
+        if (typeof t.interval === 'number' && t.interval > 0) {
+          t.interval = Math.max(100, Math.round((t.interval * factor) / 100) * 100);
+        }
+        if (t.lastOdo !== null && t.lastOdo !== undefined && !isNaN(Number(t.lastOdo))) {
+          t.lastOdo = Math.max(0, Math.round(Number(t.lastOdo) * factor));
+        }
+      });
+      (car.fuelLogs || []).forEach(f => {
+        if (typeof f.odo === 'number' && f.odo > 0) f.odo = Math.round(f.odo * factor);
+      });
+      (car.maintLogs || []).forEach(m => {
+        if (typeof m.odo === 'number' && m.odo > 0) m.odo = Math.round(m.odo * factor);
+      });
+      (car.obdLogs || []).forEach(o => {
+        if (typeof o.odo === 'number' && o.odo > 0) o.odo = Math.round(o.odo * factor);
+      });
+    }
+    car.unit = nextUnit;
     car.specs.oilSpec = document.getElementById('mSpOil').value.trim();
     car.specs.coolant = document.getElementById('mSpCool').value.trim();
     car.specs.tires = document.getElementById('mSpTires').value.trim();
@@ -2653,6 +2816,7 @@ window.GP_APP = (function () {
         <div class="row" style="gap:8px;">
           <button type="button" class="btn btn-green btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.shareOrSavePng()">${en ? 'Save / Share' : 'შენახვა / გაზიარება'}</button>
           <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.openMiniPage()">${en ? 'Mini-Page' : 'მინი-გვერდი'}</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="window.GP_QR_CARD.copyMiniLink()">${en ? 'Copy Link' : 'ბმულის კოპირება'}</button>
         </div>
       </div>
     `);
@@ -2679,28 +2843,34 @@ window.GP_APP = (function () {
   function renderDriverGuide() {
     const listEl = document.getElementById('driverGuideList');
     if (!listEl) return;
+    const en = isEn();
     const guides = D.DRIVER_GUIDES || [];
     listEl.innerHTML = guides.map(g => {
       const opened = openGuideId === g.id;
       const ytUrl = g.ytUrl || ('https://www.youtube.com/results?search_query=' + encodeURIComponent(g.ytQuery || g.title));
+      const gTitle = (en && g.titleEn) ? g.titleEn : g.title;
+      const gBadge = (en && g.badgeEn) ? g.badgeEn : g.badge;
+      const gSub = (en && g.subEn) ? g.subEn : g.sub;
+      const gSvg = (en && g.svgEn) ? g.svgEn : g.svg;
+      const gSteps = (en && Array.isArray(g.stepsEn)) ? g.stepsEn : g.steps;
       return `
         <div class="guide-item">
           <button type="button" class="obd-acc-btn" onclick="window.GP_APP.toggleGuide('${U.esc(g.id)}')">
             <div style="min-width:0;flex:1;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span style="font-weight:700;font-size:13.5px;">${U.esc(g.title)}</span>
-                <span class="badge badge-info" style="padding:2px 7px;font-size:10px;">${U.esc(g.badge)}</span>
+                <span style="font-weight:700;font-size:13.5px;">${U.esc(gTitle)}</span>
+                <span class="badge badge-info" style="padding:2px 7px;font-size:10px;">${U.esc(gBadge)}</span>
               </div>
-              <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${U.esc(g.sub)}</div>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${U.esc(gSub)}</div>
             </div>
             <span style="color:var(--muted);flex-shrink:0;">${opened ? IC.chevUp(16) : IC.chevDown(16)}</span>
           </button>
           ${opened ? `
             <div class="obd-acc-body">
-              <div class="guide-diagram">${g.svg}</div>
-              <ol class="guide-steps">${g.steps.map(s => '<li>' + U.esc(s) + '</li>').join('')}</ol>
+              <div class="guide-diagram">${gSvg}</div>
+              <ol class="guide-steps">${gSteps.map(s => '<li>' + U.esc(s) + '</li>').join('')}</ol>
               <a href="${U.esc(ytUrl)}" target="_blank" rel="noopener" onclick="return window.GP_APP.openExternalLink('${U.esc(ytUrl)}')" class="btn btn-cyan btn-sm" style="width:100%;text-align:center;">
-                ${IC.youtube(15)} <span>${isEn() ? 'Video Tutorial' : 'ვიდეო ინსტრუქცია'}</span>
+                ${IC.youtube(15)} <span>${en ? 'Video Tutorial' : 'ვიდეო ინსტრუქცია'}</span>
               </a>
             </div>
           ` : ''}
@@ -3181,9 +3351,11 @@ window.GP_APP = (function () {
     selectHudZone,
     selectHudTracker,
     openConsumptionModal,
+    setConsInputMode,
     saveBaseConsumption,
     resetBaseConsumption,
     getEffectiveBaseConsumption,
+    getPhysicsBaseConsumption,
     openDeadlinesModal,
     openDeadlineModal,
     saveDeadline,

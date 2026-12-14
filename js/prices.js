@@ -330,6 +330,24 @@ window.GP_PRICES = (function () {
     return pr ? pr.effP : null;
   }
 
+  function getEvChargerUnitPrice(chargerNameOrId) {
+    const q = String(chargerNameOrId || '').trim().toLowerCase();
+    if (!q || q === 'სხვა' || q === 'other') return null;
+    const mappedId = q === 'e-space / ev' ? 'espace' : q;
+    const ch = EV_CHARGERS.find(c =>
+      c.id === mappedId ||
+      c.name.toLowerCase() === q ||
+      c.nameEn.toLowerCase() === q ||
+      (c.queryName && c.queryName.toLowerCase() === q)
+    );
+    if (!ch) return null;
+    const app = window.GP_APP;
+    const customMap = (app && app.state && app.state.customEvPrices) || {};
+    const custom = Number(customMap[ch.id]);
+    if (!isNaN(custom) && custom > 0) return Number(custom.toFixed(2));
+    return Number(ch.price.toFixed(2));
+  }
+
   /* ==================== OFFLINE NEAREST FUEL STATION FINDER ==================== */
   function haversineKm(lat1, lng1, lat2, lng2) {
     if (window.GP_DISTRICTS && typeof window.GP_DISTRICTS.haversineKm === 'function') {
@@ -1483,6 +1501,7 @@ window.GP_PRICES = (function () {
     getActiveConsumption,
     getReferenceUnitPrice,
     getStationUnitPrice,
+    getEvChargerUnitPrice,
     getBestStationSummary,
     countActiveCardDiscounts,
     buildCheapestHeroHtml,

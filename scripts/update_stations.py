@@ -118,6 +118,7 @@ EV_NETWORK_DISPLAY = {
 VALID_EV_NETWORKS = set(EV_NETWORK_DISPLAY.keys())
 
 CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
+FOREIGN_SCRIPT_RE = re.compile(r"[\u0130\u0131\u015E\u015F\u011E\u011F\u0259\u018F\u0530-\u058F]")
 MOJIBAKE_RE = re.compile(r"áƒ|Ð[\x80-\xBF]|Ñ[\x80-\xBF]|Ã[\x80-\xBF]")
 
 
@@ -139,7 +140,7 @@ def repair_text(val):
 
 def is_inside_georgia(lat, lng, name="", city="", addr=""):
     # Coarse Georgia envelope
-    if not (41.04 <= lat <= 43.55 and 40.00 <= lng <= 46.75):
+    if not (41.05 <= lat <= 43.55 and 40.00 <= lng <= 46.72):
         return False
     # Exclude northern Caucasus (Russia: Sochi/Adler, Nalchik, Baksan, Nazran, Vladikavkaz)
     if lng < 40.15 and lat > 43.38:
@@ -150,9 +151,22 @@ def is_inside_georgia(lat, lng, name="", city="", addr=""):
         return False
     if lng > 45.3 and lat > 42.55:
         return False
-    # Reject entries whose name/city/address are purely Cyrillic (e.g., cross-border Russian stations)
+    # Exclude southern & eastern borders (Turkey: Hopa/Kemalpasa/Artvin/Posof/Ardahan, Armenia, Azerbaijan: Qazakh/Zaqatala)
+    if lng < 41.55 and lat < 41.521:
+        return False
+    if 41.55 <= lng < 43.45 and lat < 41.15:
+        return False
+    if 43.45 <= lng <= 45.02 and lat < 41.18:
+        return False
+    if lng > 45.02 and lat < 41.36:
+        return False
+    if lng > 46.40 and lat < 41.80:
+        return False
+    # Reject entries whose name/city/address are purely Cyrillic or contain Turkish/Azeri/Armenian script
     blob = f"{name} {city} {addr}"
     if CYRILLIC_RE.search(blob) and not re.search(r"[\u10A0-\u10FF]", blob):
+        return False
+    if FOREIGN_SCRIPT_RE.search(blob):
         return False
     return True
 

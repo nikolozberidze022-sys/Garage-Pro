@@ -84,6 +84,31 @@ window.GP_UTILS = (function () {
     if (bg) bg.classList.remove('open');
   }
 
+  function copyText(txt, toastMsg) {
+    const val = String(txt == null ? '' : txt);
+    const done = () => showToast(toastMsg || 'დაკოპირდა ✓');
+    const fallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = val;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        done();
+      } catch (e) {
+        showToast('კოპირება ვერ მოხერხდა');
+      }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).then(done, fallback);
+    } else {
+      fallback();
+    }
+  }
+
   return {
     makeId,
     esc,
@@ -95,6 +120,7 @@ window.GP_UTILS = (function () {
     unitShort,
     showToast,
     openModal,
-    closeModal
+    closeModal,
+    copyText
   };
 })();

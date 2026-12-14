@@ -164,6 +164,33 @@ public class MainActivity extends BridgeActivity {
                     }
                 });
             }
+            return;
+        }
+        if (requestCode == AutoTripBridge.REQ_PERMS_THEN_BG) {
+            boolean hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            if (hasFine && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(
+                        this,
+                        new String[]{ Manifest.permission.ACCESS_BACKGROUND_LOCATION },
+                        AutoTripBridge.REQ_PERMS + 1
+                    );
+                }
+            }
+        }
+        if (requestCode == AutoTripBridge.REQ_PERMS
+                || requestCode == AutoTripBridge.REQ_PERMS + 1
+                || requestCode == AutoTripBridge.REQ_PERMS_THEN_BG) {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().post(() -> {
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        getBridge().getWebView().evaluateJavascript(
+                            "if (window.GP_GPS && window.GP_GPS.renderUi) { window.GP_GPS.renderUi(); }",
+                            null
+                        );
+                    }
+                });
+            }
         }
     }
 

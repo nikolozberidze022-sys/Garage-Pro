@@ -188,9 +188,11 @@ window.GP_GPS = (function () {
     const massFactor = Number(vProf.massFactor || 1.0);
     const aeroFactor = Number(vProf.aeroFactor || 1.0);
 
-    const baseCons = (app && typeof app.getEffectiveBaseConsumption === 'function' && car)
-      ? app.getEffectiveBaseConsumption(car).value
-      : vProf.baseCons;
+    const baseCons = (app && typeof app.getPhysicsBaseConsumption === 'function' && car)
+      ? app.getPhysicsBaseConsumption(car).value
+      : ((app && typeof app.getEffectiveBaseConsumption === 'function' && car)
+          ? app.getEffectiveBaseConsumption(car).value
+          : vProf.baseCons);
 
     const tFrac = (trafficPct !== null ? trafficPct : 20) / 100;
     const heavyFrac = activeMs > 0 ? (heavyTrafficMs / activeMs) : tFrac;
