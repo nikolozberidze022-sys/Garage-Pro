@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19 09:57",
+  "updatedAt": "2026-12-19 14:56",
   "source": "ოფიციალური ლაივ ტარიფები (სტანდარტული + თვითმომსახურება)",
   "stations": [
     {
@@ -43,10 +43,10 @@
       "name": "Rompetrol",
       "color": "#f59e0b",
       "prices": {
-        "reg": 3.81,
-        "prem": 4.02,
-        "sup": 4.42,
-        "diesel": 4.79,
+        "reg": 3.91,
+        "prem": 4.12,
+        "sup": 4.52,
+        "diesel": 4.89,
         "lpg": 1.9
       },
       "selfPrices": {
