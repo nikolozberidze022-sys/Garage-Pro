@@ -702,6 +702,17 @@ def load_existing_cameras():
                 rec["endLng"] = round(float(c["endLng"]), 5)
                 if c.get("lengthKm") is not None:
                     rec["lengthKm"] = round(float(c["lengthKm"]), 1)
+                raw_pts = c.get("pts")
+                if isinstance(raw_pts, list) and len(raw_pts) >= 2:
+                    clean_pts = []
+                    for pt in raw_pts:
+                        if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                            plat = round(float(pt[0]), 5)
+                            plng = round(float(pt[1]), 5)
+                            if is_inside_georgia(plat, plng):
+                                clean_pts.append([plat, plng])
+                    if len(clean_pts) >= 2:
+                        rec["pts"] = clean_pts
             cleaned.append(rec)
         return cleaned
     except Exception:

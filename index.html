@@ -235,13 +235,14 @@
 
         <!-- Compact Live GPS Recording Deck -->
         <div class="card gps-card" id="gpsCard">
-          <div class="gps-con-top">
-            <div class="row" style="gap:7px;min-width:0;">
-              <span id="gpsStatusBadge" class="badge badge-info">მზადაა</span>
-              <span class="gps-con-odo tnum" id="gpsNextOdo">ოდომეტრი: <strong>0</strong></span>
+          <div class="gps-con-top" style="margin-bottom:5px;">
+            <span id="gpsStatusBadge" class="badge badge-info">მზადაა</span>
+            <div class="row" style="gap:5px;flex-shrink:0;">
+              <button type="button" class="gps-ac-chip" id="gpsAcToggleBtn" onclick="window.GP_GPS.toggleAcActive()" title="კონდიციონერი (A/C)">A/C</button>
+              <button type="button" class="gps-auto-chip" id="gpsAutoChip" onclick="window.GP_GPS.openAutoGpsModal()">ავტო-ჩართვა</button>
             </div>
-            <button type="button" class="gps-auto-chip" id="gpsAutoChip" onclick="window.GP_GPS.openAutoGpsModal()">ავტო-ჩართვა</button>
           </div>
+          <div class="gps-con-odo tnum" id="gpsNextOdo" style="margin-bottom:9px;">ოდომეტრი: <strong>0</strong></div>
 
           <div class="gps-deck">
             <div class="gps-gauge">

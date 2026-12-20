@@ -51,7 +51,7 @@ window.GP_RADAR = (function () {
   let lastFixPos = null;
   let lastFixTs = 0;
 
-  let activeSection = null; // { id, enteredTs, distKm, samples: [] }
+  let activeSection = null; // { id, entryTimeMs, lastLat, lastLng, traveledKm, lastFrac, dir }
   let activeAlert = null;   // { kind: 'fixed'|'section'|'cruise', ... }
   let selectedPoi = null;   // { id, kind, lat, lng, title, sub, limit, badge }
   let screenPins = [];      // [{ x, y, r, poi }]
@@ -118,6 +118,40 @@ window.GP_RADAR = (function () {
     const projLat = aLat + (bLat - aLat) * t;
     const projLng = aLng + (bLng - aLng) * t;
     return { distKm: haversineKm(pLat, pLng, projLat, projLng), t: t };
+  }
+
+  function getSectionPolyline(cam) {
+    if (cam && Array.isArray(cam.pts) && cam.pts.length >= 2) {
+      return cam.pts;
+    }
+    return [[cam.lat, cam.lng], [cam.endLat, cam.endLng]];
+  }
+
+  function projectOntoPolyline(lat, lng, pts) {
+    let totalKm = 0;
+    const segLens = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const len = haversineKm(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+      segLens.push(len);
+      totalKm += len;
+    }
+    let bestDistKm = Infinity;
+    let bestCumKm = 0;
+    let bestBearing = 0;
+    let cum = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const seg = distToSegmentKm(lat, lng, a[0], a[1], b[0], b[1]);
+      if (seg.distKm < bestDistKm) {
+        bestDistKm = seg.distKm;
+        bestCumKm = cum + segLens[i] * seg.t;
+        bestBearing = bearingDeg(a[0], a[1], b[0], b[1]);
+      }
+      cum += segLens[i];
+    }
+    const frac = totalKm > 0.001 ? Math.max(0, Math.min(1, bestCumKm / totalKm)) : 0;
+    return { distKm: bestDistKm, t: frac, segBearing: bestBearing, totalKm: totalKm };
   }
 
   /* ==================== OFFLINE DATABASES ==================== */
@@ -221,33 +255,85 @@ window.GP_RADAR = (function () {
     const alertDistM = prefs.alertDistanceM;
     const en = isEn();
 
-    // 1. Check Section Control Average-Speed Corridors first
+    // 1. Check Section Control Average-Speed Corridors first (multi-segment polyline, 350m corridor)
     let matchedSection = null;
+    let bestSecDist = Infinity;
     for (let i = 0; i < camerasList.length; i++) {
       const c = camerasList[i];
       if (c.type !== 'section' || typeof c.endLat !== 'number' || typeof c.endLng !== 'number') continue;
-      const seg = distToSegmentKm(lat, lng, c.lat, c.lng, c.endLat, c.endLng);
-      if (seg.distKm <= 0.22) {
-        matchedSection = { cam: c, t: seg.t };
-        break;
+      const pts = getSectionPolyline(c);
+      const proj = projectOntoPolyline(lat, lng, pts);
+      if (proj.distKm <= 0.35 && proj.distKm < bestSecDist) {
+        bestSecDist = proj.distKm;
+        matchedSection = { cam: c, t: proj.t, segBearing: proj.segBearing, polyKm: proj.totalKm };
       }
     }
 
     if (matchedSection) {
       const c = matchedSection.cam;
+      const nowMs = Date.now();
       if (!activeSection || activeSection.id !== c.id) {
-        activeSection = { id: c.id, samples: [] };
+        let initDir = 1;
+        if (speedKmh >= 8 && typeof heading === 'number' && !isNaN(heading)) {
+          const diff = angleDiffDeg(heading, matchedSection.segBearing);
+          if (diff > 100) initDir = -1;
+          else if (diff < 80) initDir = 1;
+          else initDir = matchedSection.t > 0.6 ? -1 : 1;
+        } else if (matchedSection.t > 0.65) {
+          initDir = -1;
+        }
+        activeSection = {
+          id: c.id,
+          entryTimeMs: nowMs,
+          lastTickMs: nowMs,
+          lastLat: lat,
+          lastLng: lng,
+          traveledKm: 0,
+          lastFrac: matchedSection.t,
+          dir: initDir
+        };
         playRadarChime(false);
+      } else {
+        // Update direction from heading or progression delta along polyline
+        const dtFrac = matchedSection.t - activeSection.lastFrac;
+        if (Math.abs(dtFrac) >= 0.0025) {
+          activeSection.dir = dtFrac < 0 ? -1 : 1;
+          activeSection.lastFrac = matchedSection.t;
+        } else if (speedKmh >= 12 && typeof heading === 'number' && !isNaN(heading)) {
+          const diff = angleDiffDeg(heading, matchedSection.segBearing);
+          if (diff > 115) activeSection.dir = -1;
+          else if (diff < 65) activeSection.dir = 1;
+        }
+        // True section-camera physics: accumulate real distance traveled (including traffic & stops)
+        if (isDemo) {
+          const dtDemoH = Math.max(0, (nowMs - (activeSection.lastTickMs || nowMs)) / 3600000);
+          activeSection.traveledKm += Math.max(0, speedKmh) * dtDemoH;
+          activeSection.lastTickMs = nowMs;
+          activeSection.lastLat = lat;
+          activeSection.lastLng = lng;
+        } else {
+          const stepKm = haversineKm(activeSection.lastLat, activeSection.lastLng, lat, lng);
+          if (stepKm >= 0.002 && stepKm <= 0.8) {
+            activeSection.traveledKm += stepKm;
+            activeSection.lastLat = lat;
+            activeSection.lastLng = lng;
+          }
+          activeSection.lastTickMs = nowMs;
+        }
       }
-      if (speedKmh > 5) {
-        activeSection.samples.push(speedKmh);
-        if (activeSection.samples.length > 120) activeSection.samples.shift();
+
+      const elapsedHrs = Math.max(0, (nowMs - activeSection.entryTimeMs) / 3600000);
+      let avgSpd = Math.round(speedKmh);
+      if (elapsedHrs >= (3 / 3600) && activeSection.traveledKm >= 0.025) {
+        avgSpd = Math.round(Math.min(240, Math.max(0, activeSection.traveledKm / elapsedHrs)));
       }
-      const avgSpd = activeSection.samples.length > 0
-        ? Math.round(activeSection.samples.reduce((a, b) => a + b, 0) / activeSection.samples.length)
-        : Math.round(speedKmh);
-      const totalKm = Number(c.lengthKm || haversineKm(c.lat, c.lng, c.endLat, c.endLng));
-      const remKm = Math.max(0.1, totalKm * (1 - matchedSection.t));
+
+      const totalKm = Number(c.lengthKm || matchedSection.polyKm || haversineKm(c.lat, c.lng, c.endLat, c.endLng));
+      const isReverse = activeSection.dir === -1;
+      const remKm = isReverse
+        ? Math.max(0.1, totalKm * matchedSection.t)
+        : Math.max(0.1, totalKm * (1 - matchedSection.t));
+      const progressFrac = isReverse ? (1 - matchedSection.t) : matchedSection.t;
       const over = avgSpd > c.limit;
       if (over) playRadarChime(true);
 
@@ -258,7 +344,7 @@ window.GP_RADAR = (function () {
         speed: Math.round(speedKmh),
         avgSpeed: avgSpd,
         remKm: remKm,
-        pct: Math.min(100, Math.max(4, Math.round(matchedSection.t * 100))),
+        pct: Math.min(100, Math.max(4, Math.round(progressFrac * 100))),
         title: over
           ? (en ? ('Section Over-Speed • ' + avgSpd + '/' + c.limit) : ('სექციური • საშ. ' + avgSpd + ' / ' + c.limit))
           : (en ? ('Section Control • Avg ' + avgSpd + '/' + c.limit) : ('სექციური • საშ. ' + avgSpd + ' / ' + c.limit)),
@@ -559,7 +645,17 @@ window.GP_RADAR = (function () {
       demoProgress = 0.83;
       demoSpeed = 118;
       zoomIdx = 2;
-      activeSection = { id: 'sec_e60_mtskheta', samples: [115, 118, 120] };
+      const ptSec = getDemoPoint(demoProgress);
+      activeSection = {
+        id: 'sec_e60_mtskheta',
+        entryTimeMs: Date.now() - 36000,
+        lastTickMs: Date.now(),
+        lastLat: ptSec.lat,
+        lastLng: ptSec.lng,
+        traveledKm: (118 * 36) / 3600,
+        lastFrac: 0.22,
+        dir: 1
+      };
       const cSec = camerasList.find(c => c.id === 'sec_e60_mtskheta') || camerasList.find(c => c.type === 'section');
       if (cSec) selectCameraPoi(cSec);
     }
@@ -743,23 +839,35 @@ window.GP_RADAR = (function () {
       ctx.restore();
     }
 
-    // Draw Section Control Purple Corridors
+    // Draw Section Control Purple Corridors (full multi-segment polyline support)
     camerasList.forEach(c => {
       if (c.type !== 'section' || typeof c.endLat !== 'number' || typeof c.endLng !== 'number') return;
-      const p1 = projectLatLng(c.lat, c.lng, cLat, cLng, halfKm, w, h);
-      const p2 = projectLatLng(c.endLat, c.endLng, cLat, cLng, halfKm, w, h);
-      if (Math.max(p1.x, p2.x) < -40 || Math.min(p1.x, p2.x) > w + 40 || Math.max(p1.y, p2.y) < -40 || Math.min(p1.y, p2.y) > h + 40) return;
+      const rawPts = getSectionPolyline(c);
+      const projPts = rawPts.map(p => projectLatLng(p[0], p[1], cLat, cLng, halfKm, w, h));
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      projPts.forEach(p => {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      });
+      if (maxX < -40 || minX > w + 40 || maxY < -40 || minY > h + 40) return;
 
       ctx.save();
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(168, 85, 247, 0.30)';
       ctx.lineWidth = 11;
-      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      ctx.beginPath();
+      projPts.forEach((p, idx) => { if (idx === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+      ctx.stroke();
 
       ctx.strokeStyle = '#c084fc';
       ctx.lineWidth = 3;
       ctx.setLineDash([7, 5]);
-      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      ctx.beginPath();
+      projPts.forEach((p, idx) => { if (idx === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+      ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
     });
@@ -799,11 +907,17 @@ window.GP_RADAR = (function () {
         ctx.lineWidth = isSel ? 2.5 : 1.5;
         ctx.strokeStyle = '#ffffff';
         ctx.stroke();
+        // Crisp Canvas vector lightning bolt (no system emoji)
         ctx.fillStyle = '#05130d';
-        ctx.font = '900 9px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('⚡', pt.x, pt.y + 0.5);
+        ctx.beginPath();
+        ctx.moveTo(pt.x + 1.0, pt.y - 4.8);
+        ctx.lineTo(pt.x - 3.3, pt.y + 0.5);
+        ctx.lineTo(pt.x - 0.2, pt.y + 0.5);
+        ctx.lineTo(pt.x - 1.1, pt.y + 4.8);
+        ctx.lineTo(pt.x + 3.3, pt.y - 0.6);
+        ctx.lineTo(pt.x + 0.2, pt.y - 0.6);
+        ctx.closePath();
+        ctx.fill();
         screenPins.push({ x: pt.x, y: pt.y, r: 17, raw: s, kind: 'ev' });
       }
     }
@@ -811,8 +925,13 @@ window.GP_RADAR = (function () {
     // Always draw Speed Cameras & Section Gates crisply on top
     camerasList.forEach(c => {
       const isSec = c.type === 'section';
-      const lat = isSec && typeof c.endLat === 'number' ? ((c.lat + c.endLat) * 0.5) : c.lat;
-      const lng = isSec && typeof c.endLng === 'number' ? ((c.lng + c.endLng) * 0.5) : c.lng;
+      let lat = c.lat, lng = c.lng;
+      if (isSec && typeof c.endLat === 'number' && typeof c.endLng === 'number') {
+        const poly = getSectionPolyline(c);
+        const midIdx = Math.floor(poly.length / 2);
+        lat = poly[midIdx][0];
+        lng = poly[midIdx][1];
+      }
       const pt = projectLatLng(lat, lng, cLat, cLng, halfKm, w, h);
       if (pt.x < -20 || pt.x > w + 20 || pt.y < -20 || pt.y > h + 20) return;
 
@@ -1166,12 +1285,14 @@ window.GP_RADAR = (function () {
           <!-- Selected POI Card + 3-Navigator Launch Row -->
           <div class="card radar-poi-card" id="radarSelectedPoiBox"></div>
 
+          <!-- Active Cockpit Screen-On Audio Notice -->
+          <div class="radar-screen-note" id="radarScreenNote"></div>
+
           <!-- Transparency & Attribution Footer -->
           <div class="radar-disclaimer" id="radarDisclaimerTxt"></div>
         </div>
       `;
       bindCanvasInteractions();
-      startAnimLoop();
     }
 
     const uEl = document.getElementById('radarHudUnit');
@@ -1180,6 +1301,12 @@ window.GP_RADAR = (function () {
     if (jf) jf.textContent = en ? 'Camera 60' : 'კამერა 60';
     const js = document.getElementById('radarJumpSectionBtn');
     if (js) js.textContent = en ? 'Section 110' : 'სექციური 110';
+    const sn = document.getElementById('radarScreenNote');
+    if (sn) {
+      sn.innerHTML = `<span style="color:var(--accent-text);flex-shrink:0;margin-top:1px;">${IC.volumeOn(13)}</span><span>${en
+        ? 'Live audio camera alerts work while the app remains open on screen in Cockpit mode.'
+        : 'ცოცხალი ხმოვანი გაფრთხილებები მუშაობს მაშინ, როდესაც აპლიკაცია გახსნილია ეკრანზე (Cockpit რეჟიმი).'}</span>`;
+    }
     const ds = document.getElementById('radarDisclaimerTxt');
     if (ds) {
       ds.textContent = en
@@ -1193,14 +1320,30 @@ window.GP_RADAR = (function () {
     evaluateRadarPosition(userPos.lat, userPos.lng, isLive || isDemo ? userPos.speedKmh : 0, userPos.heading);
     renderSelectedPoiCard();
     drawRadarCanvas();
+    startAnimLoop();
+  }
+
+  function stopAnimLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
   }
 
   function startAnimLoop() {
-    cancelAnimationFrame(rafId);
+    stopAnimLoop();
+    const tab = document.getElementById('tab-radar');
+    if (document.visibilityState === 'hidden' || !tab || !tab.classList.contains('active')) {
+      return;
+    }
     let lastDraw = 0;
     function frame(now) {
-      const tab = document.getElementById('tab-radar');
-      if (tab && tab.classList.contains('active') && (now - lastDraw) > 90) {
+      const curTab = document.getElementById('tab-radar');
+      if (document.visibilityState === 'hidden' || !curTab || !curTab.classList.contains('active')) {
+        rafId = null;
+        return;
+      }
+      if ((now - lastDraw) > 90) {
         lastDraw = now;
         drawRadarCanvas();
       }
@@ -1209,13 +1352,30 @@ window.GP_RADAR = (function () {
     rafId = requestAnimationFrame(frame);
   }
 
+  function onTabLeave() {
+    stopAnimLoop();
+  }
+
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') releaseWakeLock();
-    else if (isLive) requestWakeLock();
+    if (document.visibilityState === 'hidden') {
+      stopAnimLoop();
+      releaseWakeLock();
+    } else {
+      if (isLive) requestWakeLock();
+      const tab = document.getElementById('tab-radar');
+      if (tab && tab.classList.contains('active')) startAnimLoop();
+    }
   });
 
   return {
     renderUi,
+    onTabLeave,
+    stopAnimLoop,
+    startAnimLoop,
+    evaluateRadarPosition,
+    projectOntoPolyline,
+    getSectionPolyline,
+    getActiveAlert: () => activeAlert,
     toggleLiveRadar,
     startLiveRadar,
     stopLiveRadar,

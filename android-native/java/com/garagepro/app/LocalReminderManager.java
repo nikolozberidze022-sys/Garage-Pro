@@ -170,8 +170,10 @@ public class LocalReminderManager {
                         }
                         if (daysLeft < -3 || daysLeft > 7) continue;
 
+                        String dlId = dl.optString("id", "").trim();
+                        if (dlId.isEmpty()) dlId = String.valueOf(j);
                         String bucket = (daysLeft <= 1) ? "d1" : "d7";
-                        String key = "notified_dl_" + vid + "_" + dlDate + "_" + bucket;
+                        String key = "notified_dl_" + vid + "_" + dlId + "_" + dlDate + "_" + bucket;
                         if (!prefs.getBoolean(key, false)) {
                             String title = isEn ? (carName + " — Upcoming Deadline") : (carName + " — კალენდარული ვადა");
                             String body;

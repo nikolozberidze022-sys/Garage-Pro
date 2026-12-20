@@ -206,6 +206,15 @@ window.GP_APP = (function () {
     if (forceEval) renderReminderBanner();
   }
 
+  function localizeDeadlineName(name, en) {
+    const raw = String(name || '').trim();
+    if (!en) return raw;
+    if (raw === 'ტექინსპექტირება') return 'Technical Inspection';
+    if (raw === 'ავტოდაზღვევა') return 'Auto Insurance';
+    if (raw === 'დაზღვევა') return 'Insurance';
+    return raw;
+  }
+
   function findUrgentWebAlerts(car) {
     if (!car || state.remindersEnabled === false) return [];
     const en = isEn();
@@ -219,6 +228,7 @@ window.GP_APP = (function () {
       const remKm = car.unit === 'mi' ? (rem * D.MI_TO_KM) : rem;
       if (remKm <= 500) {
         alerts.push({
+          kind: 'oil',
           urgent: remKm <= 100,
           text: rem <= 0
             ? (en ? ('Engine oil overdue by ' + U.fmtInt(Math.abs(rem)) + ' ' + uShort) : ('ძრავის ზეთის შეცვლას გადაცილდა ' + U.fmtInt(Math.abs(rem)) + ' ' + uShort))
@@ -232,17 +242,24 @@ window.GP_APP = (function () {
       if (!d || !d.date) return;
       const days = U.daysUntil(d.date);
       if (days !== null && days <= 7) {
+        const dlTitle = localizeDeadlineName(d.name, en);
         alerts.push({
+          kind: 'deadline',
           urgent: days <= 1,
           text: days < 0
-            ? (d.name + (en ? ' expired' : ' — ვადაგასულია'))
+            ? (dlTitle + (en ? ' expired' : ' — ვადაგასულია'))
             : (days === 0
-              ? (d.name + (en ? ' expires today' : ' — იწურება დღეს'))
-              : (d.name + (en ? (' in ' + days + ' days') : (' — დარჩა ' + days + ' დღე'))))
+              ? (dlTitle + (en ? ' expires today' : ' — იწურება დღეს'))
+              : (dlTitle + (en ? (' in ' + days + (days === 1 ? ' day' : ' days')) : (' — დარჩა ' + days + ' დღე'))))
         });
       }
     });
     return alerts;
+  }
+
+  function handleReminderBannerClick(kind) {
+    if (kind === 'deadline') openDeadlinesModal();
+    else openServiceMapModal('hood');
   }
 
   function renderReminderBanner() {
@@ -268,12 +285,12 @@ window.GP_APP = (function () {
     const top = alerts[0];
     el.style.display = 'block';
     el.innerHTML = `
-      <div class="reminder-alert-banner ${top.urgent ? 'urgent' : ''}">
+      <div class="reminder-alert-banner ${top.urgent ? 'urgent' : ''}" role="button" tabindex="0" onclick="window.GP_APP.handleReminderBannerClick('${U.esc(top.kind || 'oil')}')">
         <div class="row" style="gap:8px;min-width:0;flex:1;">
           <span style="color:${top.urgent ? 'var(--red-text)' : 'var(--amber-text)'};">${IC.bell(16)}</span>
           <div style="font-size:12px;font-weight:700;line-height:1.35;">${U.esc(top.text)}${alerts.length > 1 ? (' (+' + (alerts.length - 1) + ')') : ''}</div>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 6px;flex-shrink:0;" onclick="window.GP_APP.dismissReminderBanner()" aria-label="${isEn() ? 'Dismiss' : 'დახურვა'}">${IC.x(13)}</button>
+        <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 6px;flex-shrink:0;" onclick="event.stopPropagation(); window.GP_APP.dismissReminderBanner()" aria-label="${isEn() ? 'Dismiss' : 'დახურვა'}">${IC.x(13)}</button>
       </div>
     `;
   }
@@ -479,8 +496,12 @@ window.GP_APP = (function () {
   }
 
   function switchTab(tabId) {
+    const prevTab = activeTab;
     const valid = ['garage', 'radar', 'fuel', 'trips'].includes(tabId) ? tabId : 'garage';
     activeTab = valid;
+    if (prevTab === 'radar' && valid !== 'radar' && window.GP_RADAR && typeof window.GP_RADAR.onTabLeave === 'function') {
+      window.GP_RADAR.onTabLeave();
+    }
     document.querySelectorAll('.tab-view').forEach(s => s.classList.remove('active'));
     const target = document.getElementById('tab-' + valid);
     if (target) target.classList.add('active');
@@ -898,17 +919,25 @@ window.GP_APP = (function () {
       const img = new Image();
       img.onload = function () {
         try {
-          const size = 320;
+          const outW = 640;
+          const outH = 380;
+          const targetRatio = outW / outH;
+          const imgRatio = img.width / Math.max(1, img.height);
+          let sx = 0, sy = 0, sw = img.width, sh = img.height;
+          if (imgRatio > targetRatio) {
+            sw = img.height * targetRatio;
+            sx = Math.max(0, (img.width - sw) / 2);
+          } else {
+            sh = img.width / targetRatio;
+            sy = Math.max(0, (img.height - sh) / 2);
+          }
           const canvas = document.createElement('canvas');
-          canvas.width = size;
-          canvas.height = size;
+          canvas.width = outW;
+          canvas.height = outH;
           const ctx = canvas.getContext('2d');
-          const minSide = Math.min(img.width, img.height);
-          const sx = Math.max(0, (img.width - minSide) / 2);
-          const sy = Math.max(0, (img.height - minSide) / 2);
-          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
           const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-          if (dataUrl && dataUrl.length < 260000) {
+          if (dataUrl && dataUrl.length < 280000) {
             car.photoDataUrl = dataUrl;
             persist();
             renderGarageTab();
@@ -1002,17 +1031,20 @@ window.GP_APP = (function () {
   }
 
   function computeDeadlinesBarPct(car) {
+    const en = isEn();
     const dated = (car.deadlines || [])
       .filter(d => d && d.date && U.daysUntil(d.date) !== null)
       .map(d => ({ ...d, days: U.daysUntil(d.date) }))
       .sort((a, b) => a.days - b.days);
     if (dated.length === 0) return { pct: 50, color: 'var(--accent)', label: '+', unset: true };
     const d = dated[0].days;
-    if (d <= 0) return { pct: 12, color: 'var(--red)', label: '0%', unset: false };
-    if (d <= 14) return { pct: Math.max(18, Math.round(18 + d * 1.4)), color: 'var(--amber)', label: null, unset: false };
-    if (d <= 30) return { pct: Math.round(40 + (d - 14) * 1.2), color: 'var(--amber)', label: null, unset: false };
+    if (d < 0) return { pct: 10, color: 'var(--red)', label: en ? (d + 'd') : (d + ' დღე'), unset: false };
+    if (d === 0) return { pct: 14, color: 'var(--red)', label: en ? 'Today' : 'დღეს!', unset: false };
+    const dayTxt = en ? (d + 'd') : (d + ' დღე');
+    if (d <= 14) return { pct: Math.max(18, Math.round(18 + d * 1.4)), color: 'var(--amber)', label: dayTxt, unset: false };
+    if (d <= 30) return { pct: Math.round(40 + (d - 14) * 1.2), color: 'var(--amber)', label: dayTxt, unset: false };
     const p = Math.min(100, Math.round(62 + Math.min(38, d / 7)));
-    return { pct: p, color: 'var(--green)', label: null, unset: false };
+    return { pct: p, color: 'var(--green)', label: dayTxt, unset: false };
   }
 
   function renderGarageTab() {
@@ -1162,10 +1194,18 @@ window.GP_APP = (function () {
     const telCard = document.getElementById('studioTelemetryCard');
     if (telCard) {
       const zHood = zones.find(z => z.key === 'hood');
+      const zCabin = zones.find(z => z.key === 'cabin');
       const zRear = zones.find(z => z.key === 'rear');
       const zBrakes = zones.find(z => z.key === 'brakes');
 
-      const barOil = computeZoneRemainingPct(zHood);
+      const barHood = computeZoneRemainingPct(zHood);
+      const barCabin = computeZoneRemainingPct(zCabin);
+      let barOil = barHood;
+      let barOilZone = 'hood';
+      if (!barCabin.unset && (barHood.unset || barCabin.pct < barHood.pct)) {
+        barOil = barCabin;
+        barOilZone = 'cabin';
+      }
       const barRear = computeZoneRemainingPct(zRear);
       const barBrakes = computeZoneRemainingPct(zBrakes);
       const barDl = computeDeadlinesBarPct(car);
@@ -1179,10 +1219,10 @@ window.GP_APP = (function () {
         : (score >= 55 ? (en ? 'Check Soon' : 'ყურადღება') : (en ? 'Action Due' : 'სერვისი'));
 
       const eqBars = [
-        { lbl: eng.isEv ? (en ? 'Drive' : 'ძრავი') : (en ? 'Oil' : 'ზეთი'), pct: barOil.pct, txt: barOil.unset ? '—' : (barOil.pct + '%'), col: barOil.color, act: "window.GP_APP.openServiceMapModal('hood')" },
+        { lbl: eng.isEv ? (en ? 'Drive' : 'ძრავი') : (en ? 'Oil' : 'ზეთი'), pct: barOil.pct, txt: barOil.unset ? '—' : (barOil.pct + '%'), col: barOil.color, act: "window.GP_APP.openServiceMapModal('" + barOilZone + "')" },
         { lbl: en ? 'Chassis' : 'სავალი', pct: barRear.pct, txt: barRear.unset ? '—' : (barRear.pct + '%'), col: barRear.color, act: "window.GP_APP.openServiceMapModal('rear')" },
         { lbl: en ? 'Brakes' : 'მუხრუჭი', pct: barBrakes.pct, txt: barBrakes.unset ? '—' : (barBrakes.pct + '%'), col: barBrakes.color, act: "window.GP_APP.openServiceMapModal('brakes')" },
-        { lbl: en ? 'Deadlines' : 'ვადები', pct: barDl.pct, txt: barDl.label || (barDl.pct + '%'), col: barDl.color, act: 'window.GP_APP.openDeadlinesModal()' }
+        { lbl: en ? 'Deadlines' : 'ვადები', pct: barDl.pct, txt: barDl.label || '+', col: barDl.color, act: 'window.GP_APP.openDeadlinesModal()' }
       ];
 
       telCard.innerHTML = `
@@ -1465,6 +1505,9 @@ window.GP_APP = (function () {
       car.customConsumption = Number(rawVal.toFixed(1));
     }
     window.GP_PRICES.clearCustomCons();
+    if (window.GP_GPS && typeof window.GP_GPS.recomputeAutoLearning === 'function') {
+      window.GP_GPS.recomputeAutoLearning(car);
+    }
     U.closeModal();
     persist();
     renderAll();
@@ -1479,10 +1522,47 @@ window.GP_APP = (function () {
     if (!car) return;
     car.customConsumption = null;
     window.GP_PRICES.clearCustomCons();
+    if (window.GP_GPS && typeof window.GP_GPS.recomputeAutoLearning === 'function') {
+      window.GP_GPS.recomputeAutoLearning(car);
+    }
     U.closeModal();
     persist();
     renderAll();
     U.showToast(isEn() ? 'Reset to automatic baseline' : 'დაბრუნდა ავტომატური ხარჯი');
+  }
+
+  function addOneYearIso(isoDate) {
+    const parts = String(isoDate || '').split('-');
+    if (parts.length !== 3) return '';
+    const y = parseInt(parts[0], 10) + 1;
+    const m = parseInt(parts[1], 10);
+    let day = parseInt(parts[2], 10);
+    if (isNaN(y) || isNaN(m) || isNaN(day)) return '';
+    if (m === 2 && day === 29) {
+      const isLeap = (y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0);
+      if (!isLeap) day = 28;
+    }
+    return String(y).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+  }
+
+  function renewDeadlineOneYear(id) {
+    const car = getActiveVehicle();
+    if (!car) return;
+    const d = (car.deadlines || []).find(x => x.id === id);
+    if (!d) return;
+    const days = d.date ? U.daysUntil(d.date) : null;
+    const baseIso = (days !== null && days > 0) ? d.date : U.todayIso();
+    const nextIso = addOneYearIso(baseIso);
+    if (!nextIso) return;
+    d.date = nextIso;
+    persist();
+    syncLocalReminders(true);
+    renderAll();
+    openDeadlinesModal();
+    const en = isEn();
+    U.showToast(en
+      ? (localizeDeadlineName(d.name, true) + ' renewed until ' + nextIso)
+      : (d.name + ' გახანგრძლივდა (+1 წელი): ' + nextIso));
   }
 
   function openDeadlinesModal() {
@@ -1495,6 +1575,8 @@ window.GP_APP = (function () {
       ? `<div class="empty-msg">${en ? 'No deadlines yet — add technical inspection or insurance' : 'ვადები ჯერ არ არის მითითებული'}</div>`
       : dlList.map(d => {
           const days = d.date ? U.daysUntil(d.date) : null;
+          const dispName = localizeDeadlineName(d.name, en);
+          const isRenewable = /ტექინსპექტ|ინსპექტირ|დაზღვევ|inspection|insur/i.test(String(d.name || '')) || d.id === 'dl_insp' || d.id === 'dl_ins';
           let badgeHtml = `<button type="button" class="set-chip" style="border:none;cursor:pointer;" onclick="window.GP_APP.openDeadlineModal('${U.esc(d.id)}')">${IC.plus(11)} ${en ? 'Set' : 'მითითება'}</button>`;
           if (days !== null) {
             let bCls = 'badge-ok', bTxt = days + (en ? ' d' : ' დღე');
@@ -1504,15 +1586,24 @@ window.GP_APP = (function () {
             badgeHtml = `<span class="badge ${bCls}">${bTxt}</span>`;
           }
           return `
-            <div class="dl-item">
-              <div style="min-width:0;">
-                <div class="dl-name">${U.esc(d.name)}</div>
-                <div class="dl-sub">${d.date ? ((en ? 'Due: ' : 'ვადა: ') + U.esc(d.date)) : (en ? 'Date not set' : 'თარიღი მითითებული არ არის')}${d.note ? ' • ' + U.esc(d.note) : ''}</div>
+            <div class="dl-item" style="flex-direction:column;align-items:stretch;">
+              <div class="row-between" style="gap:8px;">
+                <div style="min-width:0;flex:1;">
+                  <div class="dl-name">${U.esc(dispName)}</div>
+                  <div class="dl-sub">${d.date ? ((en ? 'Due: ' : 'ვადა: ') + U.esc(d.date)) : (en ? 'Date not set' : 'თარიღი მითითებული არ არის')}${d.note ? ' • ' + U.esc(d.note) : ''}</div>
+                </div>
+                <div class="dl-right">
+                  ${badgeHtml}
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.openDeadlineModal('${U.esc(d.id)}')" aria-label="Edit">${IC.edit(13)}</button>
+                </div>
               </div>
-              <div class="dl-right">
-                ${badgeHtml}
-                <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_APP.openDeadlineModal('${U.esc(d.id)}')" aria-label="Edit">${IC.edit(13)}</button>
-              </div>
+              ${isRenewable ? `
+                <div class="dl-renew-row">
+                  <button type="button" class="btn btn-green btn-sm" style="padding:5px 10px;font-size:11px;" onclick="window.GP_APP.renewDeadlineOneYear('${U.esc(d.id)}')">
+                    ${IC.check(12)} ${en ? 'Completed (+1 Year)' : 'გავიარე (+1 წელი)'}
+                  </button>
+                </div>
+              ` : ''}
             </div>
           `;
         }).join('');
@@ -1524,6 +1615,9 @@ window.GP_APP = (function () {
       </div>
       <div style="margin-bottom:10px;">${rowsHtml}</div>
       <button type="button" class="btn btn-cyan" style="width:100%;" onclick="window.GP_APP.openAddDeadlineModal()">${IC.plus(15)} ${en ? 'Add New Deadline' : 'ახალი ვადის დამატება'}</button>
+      <a href="https://pti.ge" target="_blank" rel="noopener" onclick="return window.GP_APP.openExternalLink('https://pti.ge')" class="btn btn-ghost btn-sm" style="width:100%;margin-top:8px;justify-content:center;text-decoration:none;">
+        ${IC.shield(13)} <span>${en ? 'Verify inspection date on pti.ge ↗' : 'ტექინსპექტირების ვადის შემოწმება (pti.ge) ↗'}</span>
+      </a>
     `);
   }
 
@@ -2046,6 +2140,7 @@ window.GP_APP = (function () {
     car.fuelLogs.unshift({
       id: U.makeId('f'),
       date: U.todayIso(),
+      createdAt: Date.now(),
       odo,
       liters: Number(liters.toFixed(2)),
       gel: Number(gel.toFixed(2)),
@@ -2055,6 +2150,9 @@ window.GP_APP = (function () {
     document.getElementById('fillLiters').value = '';
     document.getElementById('fillGel').value = '';
     fillLitersManual = false;
+    if (window.GP_GPS && typeof window.GP_GPS.recomputeAutoLearning === 'function') {
+      window.GP_GPS.recomputeAutoLearning(car);
+    }
     persist();
     renderAll();
     U.showToast(isEn() ? 'Refuel saved' : 'ჩასხმა შენახულია');
@@ -2124,6 +2222,9 @@ window.GP_APP = (function () {
     f.liters = Number(liters.toFixed(2));
     f.odo = parseInt(document.getElementById('efOdo').value, 10) || f.odo;
     f.full = document.getElementById('efFull').checked;
+    if (window.GP_GPS && typeof window.GP_GPS.recomputeAutoLearning === 'function') {
+      window.GP_GPS.recomputeAutoLearning(car);
+    }
     U.closeModal();
     persist();
     renderAll();
@@ -2134,6 +2235,9 @@ window.GP_APP = (function () {
     const car = getActiveVehicle();
     if (!car) return;
     car.fuelLogs = car.fuelLogs.filter(x => x.id !== id);
+    if (window.GP_GPS && typeof window.GP_GPS.recomputeAutoLearning === 'function') {
+      window.GP_GPS.recomputeAutoLearning(car);
+    }
     persist();
     renderAll();
     U.showToast(isEn() ? 'Deleted' : 'წაიშალა');
@@ -2284,6 +2388,12 @@ window.GP_APP = (function () {
         title: en ? 'Quick Refuel' : 'სწრაფი ჩასხმა',
         sub: en ? 'Log refuel with automatic liter calculation' : 'საწვავის ჩასხმის აღრიცხვა ავტომატური ლიტრაჟით',
         act: "window.GP_UTILS.closeModal(); window.GP_APP.switchTab('fuel'); window.GP_APP.setFuelSubTab('refuels'); setTimeout(()=>{ const el=document.getElementById('fillGel'); if(el) el.focus(); }, 120);"
+      },
+      {
+        ico: IC.calendar(17),
+        title: en ? 'Calendar Deadlines (Inspection & Insurance)' : 'კალენდარული ვადები (ტექინსპექტირება და დაზღვევა)',
+        sub: en ? 'Manage due dates, 1-tap +1 year renewal & pti.ge check' : 'ვადების კონტროლი, 1-კლიკით +1 წლით განახლება და pti.ge',
+        act: 'window.GP_APP.openDeadlinesModal()'
       },
       {
         ico: IC.activity(17),
@@ -3167,7 +3277,7 @@ window.GP_APP = (function () {
     const slides = [
       {
         ico: IC.fuel(30),
-        title: en ? 'Know Where to Refuel for Less' : 'იცოდე სად ჩაასხა ყველაზე იაფად',
+        title: en ? 'Know Where to Refuel for Less' : 'იცოდეთ, სად ჩაასხათ ყველაზე იაფად',
         body: en
           ? 'Compare daily standard and self-service prices across all 7 Georgian chains, apply your loyalty cards, and navigate to the nearest station offline.'
           : 'შეადარეთ საქართველოს 7 ქსელის სტანდარტული და თვითმომსახურების ფასები, გამოიყენეთ ფასდაკლების ბარათები და იპოვეთ უახლოესი სადგური ოფლაინ.'
@@ -3512,6 +3622,7 @@ window.GP_APP = (function () {
     openSettingsModal,
     openPrivacyPolicy,
     syncLocalReminders,
+    handleReminderBannerClick,
     dismissReminderBanner,
     toggleRemindersEnabled,
     highlightStudioZone,
@@ -3529,6 +3640,7 @@ window.GP_APP = (function () {
     getEffectiveBaseConsumption,
     getPhysicsBaseConsumption,
     openDeadlinesModal,
+    renewDeadlineOneYear,
     openDeadlineModal,
     saveDeadline,
     deleteDeadline,

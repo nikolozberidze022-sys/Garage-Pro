@@ -1,4 +1,4 @@
-const CACHE_NAME = 'garage-pro-v36';
+const CACHE_NAME = 'garage-pro-v37';
 const ASSETS = [
   './',
   './index.html',

@@ -341,7 +341,7 @@ window.GP_QR_CARD = (function () {
     const IC = window.GP_ICONS;
     const { digits, platePretty } = getInputs();
     if (!digits || digits.length < 7) {
-      window.GP_UTILS.showToast(isEn ? 'Enter phone number first' : 'ჯერ შეიყვანე ტელეფონის ნომერი');
+      window.GP_UTILS.showToast(isEn ? 'Enter phone number first' : 'ჯერ შეიყვანეთ ტელეფონის ნომერი');
       return;
     }
     updatePreview(true);
@@ -395,9 +395,10 @@ window.GP_QR_CARD = (function () {
   }
 
   async function shareOrSavePng() {
+    const isEn = !!(window.GP_I18N && window.GP_I18N.isEn());
     const { digits, plateClean } = getInputs();
     if (!digits || digits.length < 7) {
-      window.GP_UTILS.showToast('ჯერ შეიყვანე ტელეფონის ნომერი');
+      window.GP_UTILS.showToast(isEn ? 'Enter phone number first' : 'ჯერ შეიყვანეთ ტელეფონის ნომერი');
       return;
     }
     updatePreview(true);
@@ -410,7 +411,7 @@ window.GP_QR_CARD = (function () {
     if (window.GarageProNative && typeof window.GarageProNative.shareImageBase64 === 'function') {
       const b64 = dataUrl.split(',')[1];
       window.GarageProNative.shareImageBase64(filename, b64);
-      window.GP_UTILS.showToast('QR ბარათი მზადაა გასაზიარებლად');
+      window.GP_UTILS.showToast(isEn ? 'QR card ready to share' : 'QR ბარათი მზადაა გასაზიარებლად');
       return;
     }
 
@@ -422,7 +423,7 @@ window.GP_QR_CARD = (function () {
         if (navigator.canShare({ files: [file] })) {
           await navigator.share({
             files: [file],
-            title: 'Garage PRO — საქარე მინის QR ბარათი'
+            title: isEn ? 'Garage PRO — Windshield Privacy QR Card' : 'Garage PRO — საქარე მინის QR ბარათი'
           });
           return;
         }
@@ -439,16 +440,17 @@ window.GP_QR_CARD = (function () {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      window.GP_UTILS.showToast('QR ბარათი შენახულია (PNG)');
+      window.GP_UTILS.showToast(isEn ? 'QR card saved (PNG)' : 'QR ბარათი შენახულია (PNG)');
     } catch (e) {
-      window.GP_UTILS.showToast('ვერ მოხერხდა შენახვა');
+      window.GP_UTILS.showToast(isEn ? 'Could not save file' : 'შენახვა ვერ მოხერხდა');
     }
   }
 
   function openMiniPage() {
+    const isEn = !!(window.GP_I18N && window.GP_I18N.isEn());
     const { digits, plateClean } = getInputs();
     if (!digits || digits.length < 7) {
-      window.GP_UTILS.showToast('ჯერ შეიყვანე ტელეფონის ნომერი');
+      window.GP_UTILS.showToast(isEn ? 'Enter phone number first' : 'ჯერ შეიყვანეთ ტელეფონის ნომერი');
       return;
     }
     const url = buildCardUrl(digits, plateClean);
@@ -460,13 +462,14 @@ window.GP_QR_CARD = (function () {
   }
 
   function copyMiniLink() {
+    const isEn = !!(window.GP_I18N && window.GP_I18N.isEn());
     const { digits, plateClean } = getInputs();
     if (!digits || digits.length < 7) {
-      window.GP_UTILS.showToast('ჯერ შეიყვანე ტელეფონის ნომერი');
+      window.GP_UTILS.showToast(isEn ? 'Enter phone number first' : 'ჯერ შეიყვანეთ ტელეფონის ნომერი');
       return;
     }
     const url = buildCardUrl(digits, plateClean);
-    window.GP_UTILS.copyText(url, 'მინი-გვერდის სამუდამო ბმული დაკოპირდა');
+    window.GP_UTILS.copyText(url, isEn ? 'Permanent mini-page link copied' : 'მინი-გვერდის სამუდამო ბმული დაკოპირდა');
   }
 
   return {

@@ -2780,15 +2780,19 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 .showroom-tel-body {
   display: grid;
-  grid-template-columns: 136px 1fr;
-  gap: 12px;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 10px;
   align-items: stretch;
+}
+.showroom-tel-body > * {
+  min-width: 0;
 }
 .showroom-tel-left {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 9px;
+  min-width: 0;
 }
 .showroom-gauge-capsule {
   width: 100%;
@@ -2844,9 +2848,10 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 .showroom-eq-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
   align-items: end;
+  min-width: 0;
 }
 .showroom-eq-col {
   background: transparent;
@@ -2857,16 +2862,22 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  padding: 4px 2px;
+  padding: 4px 1px;
   border-radius: 11px;
   cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
   transition: background 0.14s ease;
 }
 .showroom-eq-col:active { background: var(--bg-elev); }
 .showroom-eq-pct {
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 800;
-  line-height: 1;
+  line-height: 1.05;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .showroom-eq-track {
   width: 9px;
@@ -2884,7 +2895,7 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .showroom-eq-lbl {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: var(--muted);
   white-space: nowrap;
@@ -3193,6 +3204,63 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   line-height: 1.45;
   padding: 2px 6px 4px;
 }
+.radar-screen-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--hairline);
+  font-size: 11px;
+  color: var(--text-soft);
+  line-height: 1.4;
+}
+
+/* Deadline 1-click renewal & clickable reminder banner & GPS A/C toggle */
+.reminder-alert-banner {
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+.reminder-alert-banner:active {
+  transform: scale(0.99);
+}
+.dl-renew-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--hairline);
+}
+.gps-ac-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: var(--bg-input);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.gps-ac-chip.on {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #38bdf8;
+}
+[data-theme="light"] .gps-ac-chip.on {
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.42);
+  color: #0369a1;
+}
 
 /* Ceramic Light Overrides for v2 Showroom */
 [data-theme="light"] .showroom-kpi-card,
@@ -3206,8 +3274,10 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 
 @media (max-width: 375px) {
-  .showroom-tel-body { grid-template-columns: 122px 1fr; gap: 8px; }
+  .showroom-tel-body { grid-template-columns: 116px minmax(0, 1fr); gap: 7px; }
   .showroom-gauge-val { font-size: 22px; }
+  .showroom-eq-pct { font-size: 9px; }
+  .showroom-eq-lbl { font-size: 8.8px; }
   .carbon-model-name { font-size: 19px; }
   .radar-map-stage { height: 256px; }
 }

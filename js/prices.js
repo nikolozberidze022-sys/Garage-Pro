@@ -1432,7 +1432,16 @@ window.GP_PRICES = (function () {
       return rows.map((r, idx) => {
         const isBest = idx === 0;
         const extraKm = Math.round(r.km - worstKm);
+        const extraMi = Math.round(extraKm / window.GP_DATA.MI_TO_KM);
         const primary = car.unit === 'mi' ? (U.fmtInt(r.mi) + ' mi') : (U.fmtInt(r.km) + (en ? ' km' : ' კმ'));
+        const secDist = car.unit === 'mi'
+          ? ('≈ ' + U.fmtInt(r.km) + (en ? ' km' : ' კმ'))
+          : ('≈ ' + U.fmtInt(r.mi) + ' mi');
+        const extraTxt = extraKm > 0
+          ? (car.unit === 'mi'
+              ? ('+' + extraMi + (en ? ' mi more' : ' mi მეტი'))
+              : ('+' + extraKm + (en ? ' km more' : ' კმ მეტი')))
+          : secDist;
         const glowW = Math.max(18, Math.min(100, Math.round((r.km / bestKm) * 100)));
         const tagHtml = r.isCustom
           ? `<span class="station-tag">${en ? 'Custom' : 'ხელით მითითებული'}</span>`
@@ -1454,7 +1463,7 @@ window.GP_PRICES = (function () {
             <div class="station-row-end">
               <div class="station-right">
                 <div class="station-dist tnum">${primary}</div>
-                <div class="station-extra tnum">${extraKm > 0 ? ('+' + extraKm + (en ? ' km more' : ' კმ მეტი')) : ('≈ ' + U.fmtInt(r.km) + (en ? ' km' : ' კმ'))}</div>
+                <div class="station-extra tnum">${extraTxt}</div>
               </div>
               ${r.isPublic ? `
                 <button type="button" class="station-pin-btn" onclick="window.GP_PRICES.openNearestEvStationsModal('${U.esc(r.id)}', event)" title="${en ? 'Nearest charging station' : 'უახლოესი დამუხტვის სადგური'}" aria-label="${en ? 'Nearest charging station' : 'უახლოესი დამუხტვის სადგური'}">

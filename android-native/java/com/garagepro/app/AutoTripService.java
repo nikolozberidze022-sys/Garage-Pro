@@ -12,6 +12,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -28,17 +32,18 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Hardened Foreground GPS Auto-Trip Service:
+ * Hardened 1 Hz Foreground GPS + Hardware Barometer Auto-Trip Service:
+ * - 1 Hz GPS polling (1000ms), 4.5m moving step threshold, adaptive stationary drift filter Math.max(12m, acc * 1.2).
+ * - 15-second GPS dropout / tunnel pause + real average-speed backfill (never falsely counts dropouts as 0 km/h traffic).
+ * - Pre-move warm-up idle tracking (preMoveIdleMs, capped at 5 min) included once movement begins.
+ * - Hardware barometer (Sensor.TYPE_PRESSURE, zero permissions) low-pass relative elevation (~0.5m) & live road grade,
+ *   gracefully falling back to GPS altitude with 14m hysteresis & verticalAccuracy <= 15m.
+ * - 1 Hz 5-zone distance buckets (0-15, 15-35, 35-60, 60-95, 95+ km/h), positive kinetic energy (posKineticSum),
+ *   integrated positive Vehicle Specific Power (vspEnergyKwh), and deceleration fuel cut-off time (dfcoMs).
+ * - Speed-tiered UI traffic buckets: IDLE <= 5.0, HEAVY 0-8.0, SLOW 8-14.5 km/h; stop-exit reset at 9.0 km/h.
  * - Smart 60-second Disconnect Watchdog + GPS Motion Guard + instant multi-car switch (Vehicle A -> Vehicle B).
- * - Speed-tiered traffic buckets:
- *     * IDLE_MAX_KMH = 5.0f (standstill idleMs)
- *     * HEAVY_TRAFFIC_MAX_KMH = 8.0f (heavy crawl 0-8 km/h heavyTrafficMs)
- *     * TRAFFIC_MAX_KMH = 14.5f (moderate traffic 8-14.5 km/h slowTrafficMs; trafficMs = heavy + slow)
- * - Captures startLat/startLng & endLat/endLng for 100% offline A->B district resolution on-device.
- * - Filtered elevation (altGainM/altLossM) with Android O+ optional vertical accuracy guard.
- * - Routes post-trip checks cleanly through SideloadUpdater + LocalReminderManager.
  */
-public class AutoTripService extends Service implements LocationListener {
+public class AutoTripService extends Service implements LocationListener, SensorEventListener {
     public static final String ACTION_START = "com.garagepro.app.ACTION_START_TRIP";
     public static final String ACTION_TRIGGER_DISCONNECTED = "com.garagepro.app.ACTION_TRIGGER_DISCONNECTED";
     public static final String ACTION_STOP_SAVE = "com.garagepro.app.ACTION_STOP_SAVE";
@@ -56,6 +61,17 @@ public class AutoTripService extends Service implements LocationListener {
     private static final float IDLE_MAX_KMH = 5.0f;
     private static final float HEAVY_TRAFFIC_MAX_KMH = 8.0f;
     private static final float TRAFFIC_MAX_KMH = 14.5f;
+    private static final float STOP_EXIT_KMH = 9.0f;
+
+    private static final long GPS_POLL_MS = 1000L;
+    private static final long TICKER_INTERVAL_MS = 1000L;
+    private static final long GPS_DROPOUT_PAUSE_MS = 15_000L;
+    private static final long PRE_MOVE_IDLE_CAP_MS = 300_000L;
+    private static final double BARO_ALPHA = 0.18;
+    private static final double BARO_HYSTERESIS_M = 0.5;
+    private static final double GPS_ALT_HYSTERESIS_M = 14.0;
+    private static final float GPS_VERT_ACC_MAX_M = 15.0f;
+    private static final double VSP_REF_MASS_TONS = 1.4; // 1400 kg reference vehicle mass
 
     private static final long DISCONNECT_WATCHDOG_MS = 60_000L;
     private static final float WATCHDOG_MOVE_KMH = 6.0f;
@@ -65,6 +81,8 @@ public class AutoTripService extends Service implements LocationListener {
     private static final long WAKE_LOCK_MAX_MS = 4L * 60L * 60L * 1000L;
 
     private LocationManager locationManager;
+    private SensorManager sensorManager;
+    private Sensor pressureSensor;
     private PowerManager.WakeLock wakeLock;
     private final Handler tickerHandler = new Handler(Looper.getMainLooper());
     private boolean isRunning = false;
@@ -81,14 +99,39 @@ public class AutoTripService extends Service implements LocationListener {
     private long lastLocationAt = 0L;
     private long lastMovementAt = 0L;
     private long lastGpsFixAt = 0L;
+    private boolean gpsDropoutPaused = false;
+    private int tickerCount = 0;
 
     private long activeMs = 0L;
     private long heavyTrafficMs = 0L;
     private long slowTrafficMs = 0L;
     private long trafficMs = 0L;
     private long idleMs = 0L;
+    private long preMoveIdleMs = 0L;
     private int stopCount = 0;
     private boolean wasInStop = false;
+
+    // 1 Hz 5-zone distance buckets (km) & physical VSP / DFCO accumulators
+    private double dist0_15 = 0.0;
+    private double dist15_35 = 0.0;
+    private double dist35_60 = 0.0;
+    private double dist60_95 = 0.0;
+    private double dist95Plus = 0.0;
+    private double posKineticSum = 0.0;
+    private double vspEnergyKwh = 0.0;
+    private long dfcoMs = 0L;
+    private double lastVspSpeedMs = -1.0;
+    private long lastVspAt = 0L;
+
+    // Hardware barometer (Sensor.TYPE_PRESSURE, zero permissions) relative elevation state
+    private boolean hasBarometer = false;
+    private boolean barometerRegistered = false;
+    private boolean usedBarometer = false;
+    private double smoothedPressureHpa = Double.NaN;
+    private double baroRefPressureHpa = Double.NaN;
+    private double baroRelAltM = Double.NaN;
+    private double lastBaroAltForStepM = Double.NaN;
+    private double lastBaroAltForGainM = Double.NaN;
 
     private boolean btTriggerConnected = false;
     private boolean trackedByCarProjection = false;
@@ -108,6 +151,46 @@ public class AutoTripService extends Service implements LocationListener {
     private double startLng = Double.NaN;
     private double endLat = Double.NaN;
     private double endLng = Double.NaN;
+
+    private static double safeRound(double v, double scale) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return 0.0;
+        return Math.round(v * scale) / scale;
+    }
+
+    private void accumulateDistanceZone(double segKm, double segSpeedKmh) {
+        if (segKm <= 0.0 || Double.isNaN(segKm)) return;
+        if (segSpeedKmh < 15.0) dist0_15 += segKm;
+        else if (segSpeedKmh < 35.0) dist15_35 += segKm;
+        else if (segSpeedKmh < 60.0) dist35_60 += segKm;
+        else if (segSpeedKmh < 95.0) dist60_95 += segKm;
+        else dist95Plus += segKm;
+    }
+
+    private void accumulateVspAndKinetic(double vNowMs, double vPrevMs, double dtSec, double roadGrade) {
+        if (dtSec < 0.25 || dtSec > 16.0 || Double.isNaN(vNowMs)) return;
+        double clampedGrade = Math.max(-0.18, Math.min(0.18, Double.isNaN(roadGrade) ? 0.0 : roadGrade));
+        boolean hasPrev = vPrevMs >= 0.0 && dtSec <= 3.5;
+        double vMean = hasPrev ? (0.5 * (vNowMs + vPrevMs)) : vNowMs;
+        double accel = hasPrev ? Math.max(-4.5, Math.min(4.5, (vNowMs - vPrevMs) / dtSec)) : 0.0;
+
+        if (hasPrev && vNowMs > vPrevMs && vNowMs <= 68.0) {
+            double dEk = 0.5 * (vNowMs * vNowMs - vPrevMs * vPrevMs);
+            double maxRealEk = Math.max(2.0, vMean * 4.5 * dtSec);
+            if (dEk > 0.0) {
+                posKineticSum += Math.min(dEk, maxRealEk);
+            }
+        }
+
+        // Standard Vehicle Specific Power (W/kg): inertial + grade + rolling resistance + aerodynamic v^3 drag
+        double vspWPerKg = vMean * (1.06 * accel + 9.80665 * clampedGrade + 9.80665 * 0.0115)
+            + 0.000302 * vMean * vMean * vMean;
+
+        if (vspWPerKg > 0.0) {
+            vspEnergyKwh += (vspWPerKg * VSP_REF_MASS_TONS * dtSec) / 3600.0;
+        } else if (vspWPerKg < -0.45 && (vMean * 3.6) > 25.0) {
+            dfcoMs += Math.round(dtSec * 1000.0);
+        }
+    }
 
     private boolean isAndroidAutoAllowed() {
         try {
@@ -135,7 +218,7 @@ public class AutoTripService extends Service implements LocationListener {
                 wasInStop = true;
                 stopCount++;
             }
-        } else if (speedKmh >= 14.0f) {
+        } else if (speedKmh >= STOP_EXIT_KMH) {
             wasInStop = false;
         }
     }
@@ -145,17 +228,40 @@ public class AutoTripService extends Service implements LocationListener {
         public void run() {
             if (!isRunning) return;
             long now = System.currentTimeMillis();
-            float effSpeed = (now - lastLocationAt > 4500L) ? 0f : currentSpeedKmh;
-            if (now - lastLocationAt > 4500L) {
+            tickerCount++;
+            long sinceFixMs = now - lastLocationAt;
+            float effSpeed = currentSpeedKmh;
+
+            if (sinceFixMs > 3500L && sinceFixMs <= GPS_DROPOUT_PAUSE_MS) {
+                // Pause traffic/idle accumulation during brief GPS dropouts or poor accuracy (<= 15s)
+                // instead of falsely forcing speed to 0 km/h; real average speed is backfilled on next valid fix.
+                gpsDropoutPaused = true;
+            } else if (sinceFixMs > GPS_DROPOUT_PAUSE_MS) {
+                // Extended blackout (> 15s, e.g. underground parking): safely mark stationary and reset accel delta
+                gpsDropoutPaused = false;
+                effSpeed = 0f;
                 currentSpeedKmh = 0f;
+                prevSpeedKmh = -1f;
+                lastVspSpeedMs = -1.0;
+                if (hasStartedMoving) {
+                    long dtMs = Math.min(2500L, Math.max(0L, now - lastSampleAt));
+                    if (dtMs > 0L) {
+                        accumulateSpeedBuckets(0f, dtMs);
+                        lastSampleAt = now;
+                    }
+                }
+            } else {
+                gpsDropoutPaused = false;
+                if (hasStartedMoving) {
+                    long dtMs = Math.min(2500L, Math.max(0L, now - lastSampleAt));
+                    if (dtMs > 0L) {
+                        accumulateSpeedBuckets(effSpeed, dtMs);
+                        lastSampleAt = now;
+                    }
+                }
             }
 
-            if (hasStartedMoving) {
-                long dtMs = Math.min(5000L, Math.max(0L, now - lastSampleAt));
-                if (dtMs > 0L) {
-                    accumulateSpeedBuckets(effSpeed, dtMs);
-                    lastSampleAt = now;
-                }
+            if (hasStartedMoving && (tickerCount % 2 == 0)) {
                 saveLiveState(true);
             }
 
@@ -174,9 +280,10 @@ public class AutoTripService extends Service implements LocationListener {
                 }
 
                 if (disconnectWatchdogActive) {
+                    float wdSpeed = (sinceFixMs > GPS_DROPOUT_PAUSE_MS) ? 0f : effSpeed;
                     if (btTriggerConnected || carNow) {
                         cancelDisconnectWatchdog("trigger reconnected");
-                    } else if (evaluateWatchdogShouldStop(now, effSpeed)) {
+                    } else if (!gpsDropoutPaused && evaluateWatchdogShouldStop(now, wdSpeed)) {
                         AutoTripBridge.recordAutoEvent(
                             AutoTripService.this,
                             "WATCHDOG_FINISH: 60s stationary -> save " + Math.round(totalMeters) + "m"
@@ -192,7 +299,7 @@ public class AutoTripService extends Service implements LocationListener {
                     return;
                 }
             }
-            tickerHandler.postDelayed(this, 2000L);
+            tickerHandler.postDelayed(this, TICKER_INTERVAL_MS);
         }
     };
 
@@ -200,7 +307,7 @@ public class AutoTripService extends Service implements LocationListener {
         if (disconnectWatchdogActive) return;
         disconnectWatchdogActive = true;
         watchdogBaselineMeters = totalMeters;
-        float effSpeed = (now - lastLocationAt > 4500L) ? 0f : currentSpeedKmh;
+        float effSpeed = (now - lastLocationAt > GPS_DROPOUT_PAUSE_MS) ? 0f : currentSpeedKmh;
         stationarySinceMs = (effSpeed < WATCHDOG_STATIONARY_KMH) ? now : 0L;
         AutoTripBridge.recordAutoEvent(this, "WATCHDOG_ARMED (60s): " + reason);
     }
@@ -234,8 +341,63 @@ public class AutoTripService extends Service implements LocationListener {
     public void onCreate() {
         super.onCreate();
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        if (sensorManager != null) {
+            pressureSensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE);
+            hasBarometer = (pressureSensor != null);
+        }
         ensureChannel();
     }
+
+    private void startBarometer(boolean resetBaseline) {
+        if (resetBaseline) {
+            smoothedPressureHpa = Double.NaN;
+            baroRefPressureHpa = Double.NaN;
+            baroRelAltM = Double.NaN;
+            lastBaroAltForStepM = Double.NaN;
+            lastBaroAltForGainM = Double.NaN;
+        }
+        if (sensorManager == null || pressureSensor == null || barometerRegistered) return;
+        try {
+            sensorManager.registerListener(this, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL);
+            barometerRegistered = true;
+        } catch (Throwable e) {
+            hasBarometer = false;
+            barometerRegistered = false;
+        }
+    }
+
+    private void stopBarometer() {
+        if (sensorManager != null && barometerRegistered) {
+            try {
+                sensorManager.unregisterListener(this);
+            } catch (Throwable ignored) {}
+        }
+        barometerRegistered = false;
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        if (!isRunning || event == null || event.sensor == null) return;
+        if (event.sensor.getType() != Sensor.TYPE_PRESSURE) return;
+        if (event.values == null || event.values.length == 0) return;
+        double p = event.values[0];
+        if (Double.isNaN(p) || p < 500.0 || p > 1150.0) return;
+
+        if (Double.isNaN(smoothedPressureHpa)) {
+            smoothedPressureHpa = p;
+            baroRefPressureHpa = p;
+        } else {
+            smoothedPressureHpa = smoothedPressureHpa + BARO_ALPHA * (p - smoothedPressureHpa);
+        }
+        if (baroRefPressureHpa > 0.0) {
+            baroRelAltM = 44330.0 * (1.0 - Math.pow(smoothedPressureHpa / baroRefPressureHpa, 1.0 / 5.255));
+            usedBarometer = true;
+        }
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -245,9 +407,10 @@ public class AutoTripService extends Service implements LocationListener {
                     return START_NOT_STICKY;
                 }
                 acquireWakeLock();
+                startBarometer(true);
                 startGpsUpdates();
                 tickerHandler.removeCallbacks(trafficTicker);
-                tickerHandler.postDelayed(trafficTicker, 2000L);
+                tickerHandler.postDelayed(trafficTicker, TICKER_INTERVAL_MS);
                 saveLiveState(true);
                 AutoTripBridge.recordAutoEvent(this, "SERVICE_RECOVERED: START_STICKY (" + Math.round(totalMeters) + "m)");
                 return START_STICKY;
@@ -364,13 +527,27 @@ public class AutoTripService extends Service implements LocationListener {
         lastLocationAt = startedAt;
         lastMovementAt = startedAt;
         lastGpsFixAt = 0L;
+        gpsDropoutPaused = false;
+        tickerCount = 0;
         activeMs = 0L;
         heavyTrafficMs = 0L;
         slowTrafficMs = 0L;
         trafficMs = 0L;
         idleMs = 0L;
+        preMoveIdleMs = 0L;
         stopCount = 0;
         wasInStop = false;
+        dist0_15 = 0.0;
+        dist15_35 = 0.0;
+        dist35_60 = 0.0;
+        dist60_95 = 0.0;
+        dist95Plus = 0.0;
+        posKineticSum = 0.0;
+        vspEnergyKwh = 0.0;
+        dfcoMs = 0L;
+        lastVspSpeedMs = -1.0;
+        lastVspAt = 0L;
+        usedBarometer = false;
         btTriggerConnected = "bluetooth".equals(incomingType);
         trackedByCarProjection = !"ხელით".equals(triggerName) && isAndroidAutoAllowed() && (
             "car_mode".equals(incomingType) || CarModeDetector.isCarConnected(this)
@@ -398,9 +575,10 @@ public class AutoTripService extends Service implements LocationListener {
 
         clearFailure();
         acquireWakeLock();
+        startBarometer(true);
         startGpsUpdates();
         tickerHandler.removeCallbacks(trafficTicker);
-        tickerHandler.postDelayed(trafficTicker, 2000L);
+        tickerHandler.postDelayed(trafficTicker, TICKER_INTERVAL_MS);
         saveLiveState(true);
         AutoTripBridge.recordAutoEvent(this, "TRIP_STARTED: " + triggerName + " (" + carName + ")");
         return START_STICKY;
@@ -451,7 +629,20 @@ public class AutoTripService extends Service implements LocationListener {
             slowTrafficMs = obj.optLong("slowTrafficMs", 0L);
             trafficMs = heavyTrafficMs + slowTrafficMs;
             idleMs = obj.optLong("idleMs", 0L);
+            preMoveIdleMs = obj.optLong("preMoveIdleMs", 0L);
             stopCount = obj.optInt("stopCount", 0);
+            dist0_15 = obj.optDouble("dist0_15", 0.0);
+            dist15_35 = obj.optDouble("dist15_35", 0.0);
+            dist35_60 = obj.optDouble("dist35_60", 0.0);
+            dist60_95 = obj.optDouble("dist60_95", 0.0);
+            dist95Plus = obj.optDouble("dist95Plus", 0.0);
+            posKineticSum = obj.optDouble("posKineticSum", 0.0);
+            vspEnergyKwh = obj.optDouble("vspEnergyKwh", 0.0);
+            dfcoMs = obj.optLong("dfcoMs", 0L);
+            usedBarometer = obj.optBoolean("usedBarometer", false);
+            lastVspSpeedMs = -1.0;
+            lastVspAt = 0L;
+            gpsDropoutPaused = false;
             maxSpeedKmh = (float) obj.optDouble("maxSpeedKmh", 0.0);
             hardAccelCount = obj.optInt("hardAccelCount", 0);
             hardBrakeCount = obj.optInt("hardBrakeCount", 0);
@@ -514,11 +705,11 @@ public class AutoTripService extends Service implements LocationListener {
         try {
             boolean anyStarted = false;
             if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000L, 0f, this);
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_POLL_MS, 0f, this);
                 anyStarted = true;
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && locationManager.isProviderEnabled(LocationManager.FUSED_PROVIDER)) {
-                locationManager.requestLocationUpdates(LocationManager.FUSED_PROVIDER, 3000L, 0f, this);
+                locationManager.requestLocationUpdates(LocationManager.FUSED_PROVIDER, 2000L, 0f, this);
                 anyStarted = true;
             } else if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
                 locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 4000L, 0f, this);
@@ -541,7 +732,7 @@ public class AutoTripService extends Service implements LocationListener {
         String provider = loc.getProvider();
         boolean isGps = LocationManager.GPS_PROVIDER.equals(provider);
 
-        if (!isGps && lastGpsFixAt > 0L && (now - lastGpsFixAt) < 6000L) {
+        if (!isGps && lastGpsFixAt > 0L && (now - lastGpsFixAt) < 5000L) {
             return;
         }
         if (isGps) {
@@ -550,14 +741,17 @@ public class AutoTripService extends Service implements LocationListener {
 
         currentAccM = loc.hasAccuracy() ? loc.getAccuracy() : 0f;
         if (loc.hasAccuracy() && loc.getAccuracy() > 45f) {
-            saveLiveState(true);
+            // Do not advance lastLocationAt on poor accuracy so 15s dropout pause stays active
             return;
         }
         if (loc.hasSpeed()) {
             currentSpeedKmh = Math.max(0f, loc.getSpeed() * 3.6f);
         }
 
+        long prevValidLocAt = lastLocationAt;
         lastLocationAt = now;
+        gpsDropoutPaused = false;
+
         if (lastAccepted == null) {
             lastAccepted = loc;
             if (Double.isNaN(startLat)) {
@@ -566,12 +760,19 @@ public class AutoTripService extends Service implements LocationListener {
             }
             endLat = loc.getLatitude();
             endLng = loc.getLongitude();
+            if (hasBarometer && !Double.isNaN(baroRelAltM)) {
+                lastBaroAltForStepM = baroRelAltM;
+                lastBaroAltForGainM = baroRelAltM;
+            }
             if (currentSpeedKmh >= 8.0f) {
                 hasStartedMoving = true;
+                preMoveIdleMs = Math.min(PRE_MOVE_IDLE_CAP_MS, Math.max(0L, now - startedAt));
                 lastSampleAt = now;
                 lastMovementAt = now;
                 prevSpeedKmh = currentSpeedKmh;
                 prevSpeedAt = now;
+                lastVspSpeedMs = currentSpeedKmh / 3.6;
+                lastVspAt = now;
                 if (currentSpeedKmh > maxSpeedKmh && currentSpeedKmh <= 240f) maxSpeedKmh = currentSpeedKmh;
             }
             if (disconnectWatchdogActive) {
@@ -584,9 +785,15 @@ public class AutoTripService extends Service implements LocationListener {
         float distM = lastAccepted.distanceTo(loc);
         double dtSec = Math.max(0.5, (loc.getTime() - lastAccepted.getTime()) / 1000.0);
         double impliedKmh = (distM / dtSec) * 3.6;
-        float minStep = (loc.hasSpeed() && loc.getSpeed() >= 1.5f) ? 10f : 22f;
+        float accForStep = loc.hasAccuracy() ? loc.getAccuracy() : 10f;
+        float stationaryMinStep = Math.max(12f, accForStep * 1.2f);
+        float minStep = (loc.hasSpeed() && loc.getSpeed() >= 1.2f) ? 4.5f : stationaryMinStep;
+
+        double stepRoadGrade = 0.0;
+        boolean stepAccepted = false;
 
         if (distM >= minStep && impliedKmh <= 240.0) {
+            stepAccepted = true;
             totalMeters += distM;
             lastMovementAt = now;
             if (Double.isNaN(startLat)) {
@@ -598,27 +805,58 @@ public class AutoTripService extends Service implements LocationListener {
             if (!loc.hasSpeed()) {
                 currentSpeedKmh = (float) impliedKmh;
             }
-            if (hasStartedMoving && loc.hasAltitude() && loc.hasAccuracy() && loc.getAccuracy() <= 30f) {
-                boolean vAccOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.O
-                    || !loc.hasVerticalAccuracy()
-                    || loc.getVerticalAccuracyMeters() <= 25f;
-                if (vAccOk) {
-                    double alt = loc.getAltitude();
-                    if (Double.isNaN(lastRefAltM)) {
-                        lastRefAltM = alt;
+
+            // 5 speed-zone distance accumulation (km)
+            double zoneSpeedKmh = loc.hasSpeed() ? currentSpeedKmh : impliedKmh;
+            accumulateDistanceZone(distM / 1000.0, zoneSpeedKmh);
+
+            // Elevation & road grade: prefer hardware barometer (~0.5m resolution), fallback to GPS altitude (14m hysteresis, vAcc <= 15m)
+            if (hasStartedMoving) {
+                if (hasBarometer && !Double.isNaN(baroRelAltM)) {
+                    if (Double.isNaN(lastBaroAltForStepM)) {
+                        lastBaroAltForStepM = baroRelAltM;
+                        lastBaroAltForGainM = baroRelAltM;
                     } else {
-                        double dAlt = alt - lastRefAltM;
-                        if (Math.abs(dAlt) >= 7.0 && Math.abs(dAlt) <= Math.max(25.0, distM * 0.28)) {
-                            if (dAlt > 0.0) altGainM += dAlt;
-                            else altLossM += Math.abs(dAlt);
+                        double dStepAlt = baroRelAltM - lastBaroAltForStepM;
+                        double maxStepAlt = Math.max(8.0, distM * 0.25);
+                        if (Math.abs(dStepAlt) <= maxStepAlt) {
+                            stepRoadGrade = Math.max(-0.18, Math.min(0.18, dStepAlt / Math.max(4.5, distM)));
+                        }
+                        lastBaroAltForStepM = baroRelAltM;
+
+                        double dGain = baroRelAltM - lastBaroAltForGainM;
+                        if (Math.abs(dGain) >= BARO_HYSTERESIS_M && Math.abs(dGain) <= Math.max(14.0, distM * 0.26)) {
+                            if (dGain > 0.0) altGainM += dGain;
+                            else altLossM += Math.abs(dGain);
+                            lastBaroAltForGainM = baroRelAltM;
+                        } else if (Math.abs(dGain) > Math.max(14.0, distM * 0.26)) {
+                            // Reset anchor on pressure anomaly (e.g. door slam / tunnel pressure wave)
+                            lastBaroAltForGainM = baroRelAltM;
+                        }
+                    }
+                } else if (loc.hasAltitude() && loc.hasAccuracy() && loc.getAccuracy() <= 25f) {
+                    boolean vAccOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                        || (loc.hasVerticalAccuracy() && loc.getVerticalAccuracyMeters() <= GPS_VERT_ACC_MAX_M)
+                        || (!loc.hasVerticalAccuracy() && loc.getAccuracy() <= 18f);
+                    if (vAccOk) {
+                        double alt = loc.getAltitude();
+                        if (Double.isNaN(lastRefAltM)) {
                             lastRefAltM = alt;
+                        } else {
+                            double dAlt = alt - lastRefAltM;
+                            if (Math.abs(dAlt) >= GPS_ALT_HYSTERESIS_M && Math.abs(dAlt) <= Math.max(25.0, distM * 0.28)) {
+                                if (dAlt > 0.0) altGainM += dAlt;
+                                else altLossM += Math.abs(dAlt);
+                                stepRoadGrade = Math.max(-0.12, Math.min(0.12, dAlt / Math.max(40.0, distM)));
+                                lastRefAltM = alt;
+                            }
                         }
                     }
                 }
             }
             lastAccepted = loc;
             updateNotification();
-        } else if (distM < minStep && (!loc.hasSpeed() || loc.getSpeed() < 1.0f)) {
+        } else if (distM < minStep && (!loc.hasSpeed() || loc.getSpeed() < 0.8f)) {
             currentSpeedKmh = 0f;
         }
 
@@ -632,24 +870,59 @@ public class AutoTripService extends Service implements LocationListener {
 
         if (!hasStartedMoving && (currentSpeedKmh >= 8.0f || totalMeters >= 40.0)) {
             hasStartedMoving = true;
+            preMoveIdleMs = Math.min(PRE_MOVE_IDLE_CAP_MS, Math.max(0L, now - startedAt));
             lastSampleAt = now;
             lastMovementAt = now;
             prevSpeedKmh = currentSpeedKmh;
             prevSpeedAt = now;
+            lastVspSpeedMs = currentSpeedKmh / 3.6;
+            lastVspAt = now;
+            if (hasBarometer && !Double.isNaN(baroRelAltM)) {
+                lastBaroAltForStepM = baroRelAltM;
+                lastBaroAltForGainM = baroRelAltM;
+            }
         }
 
         if (hasStartedMoving) {
-            long dtMs = Math.min(5000L, Math.max(0L, now - lastSampleAt));
-            if (dtMs > 0L) {
-                accumulateSpeedBuckets(currentSpeedKmh, dtMs);
+            long gapMs = Math.max(0L, now - lastSampleAt);
+            if (gapMs > 3000L && gapMs <= GPS_DROPOUT_PAUSE_MS) {
+                // Backfill brief GPS dropout gap (<= 15s) using real segment average speed (dist / dt)
+                float backfillKmh = stepAccepted
+                    ? (float) Math.min(220.0, Math.max(0.0, impliedKmh))
+                    : currentSpeedKmh;
+                accumulateSpeedBuckets(backfillKmh, gapMs);
+                double vspBackfillSec = (lastVspAt > 0L)
+                    ? Math.min(15.0, Math.max(gapMs / 1000.0, (now - lastVspAt) / 1000.0))
+                    : (gapMs / 1000.0);
+                accumulateVspAndKinetic(backfillKmh / 3.6, -1.0, vspBackfillSec, stepRoadGrade);
                 lastSampleAt = now;
+                lastVspSpeedMs = currentSpeedKmh / 3.6;
+                lastVspAt = now;
+                prevSpeedKmh = currentSpeedKmh;
+                prevSpeedAt = now;
+            } else {
+                long dtMs = Math.min(3000L, gapMs);
+                if (dtMs > 0L) {
+                    accumulateSpeedBuckets(currentSpeedKmh, dtMs);
+                    lastSampleAt = now;
+                }
+                double vspDtSec = (lastVspAt > 0L) ? ((now - lastVspAt) / 1000.0) : 1.0;
+                if (vspDtSec >= 0.4 && vspDtSec <= 4.0) {
+                    accumulateVspAndKinetic(currentSpeedKmh / 3.6, lastVspSpeedMs, vspDtSec, stepRoadGrade);
+                    lastVspSpeedMs = currentSpeedKmh / 3.6;
+                    lastVspAt = now;
+                } else if (vspDtSec > 4.0 || lastVspAt == 0L) {
+                    lastVspSpeedMs = currentSpeedKmh / 3.6;
+                    lastVspAt = now;
+                }
             }
+
             if (currentSpeedKmh > maxSpeedKmh && currentSpeedKmh <= 240f) {
                 maxSpeedKmh = currentSpeedKmh;
             }
             if (prevSpeedKmh >= 0f && prevSpeedAt > 0L) {
                 double spDt = (now - prevSpeedAt) / 1000.0;
-                if (spDt >= 0.8 && spDt <= 6.0) {
+                if (spDt >= 0.8 && spDt <= 4.5 && (now - prevValidLocAt) <= 4500L) {
                     double accelMs2 = ((currentSpeedKmh - prevSpeedKmh) / 3.6) / spDt;
                     if (accelMs2 >= 2.6 && currentSpeedKmh >= 20f) {
                         hardAccelCount++;
@@ -658,7 +931,7 @@ public class AutoTripService extends Service implements LocationListener {
                     }
                     prevSpeedKmh = currentSpeedKmh;
                     prevSpeedAt = now;
-                } else if (spDt > 6.0) {
+                } else if (spDt > 4.5) {
                     prevSpeedKmh = currentSpeedKmh;
                     prevSpeedAt = now;
                 }
@@ -705,7 +978,17 @@ public class AutoTripService extends Service implements LocationListener {
             item.put("heavyTrafficMs", heavyTrafficMs);
             item.put("slowTrafficMs", slowTrafficMs);
             item.put("idleMs", idleMs);
+            item.put("preMoveIdleMs", preMoveIdleMs);
             item.put("stopCount", stopCount);
+            item.put("dist0_15", safeRound(dist0_15, 1000.0));
+            item.put("dist15_35", safeRound(dist15_35, 1000.0));
+            item.put("dist35_60", safeRound(dist35_60, 1000.0));
+            item.put("dist60_95", safeRound(dist60_95, 1000.0));
+            item.put("dist95Plus", safeRound(dist95Plus, 1000.0));
+            item.put("posKineticSum", safeRound(posKineticSum, 100.0));
+            item.put("vspEnergyKwh", safeRound(vspEnergyKwh, 10000.0));
+            item.put("dfcoMs", dfcoMs);
+            item.put("usedBarometer", usedBarometer);
             item.put("maxSpeedKmh", Math.round(maxSpeedKmh));
             item.put("hardAccelCount", hardAccelCount);
             item.put("hardBrakeCount", hardBrakeCount);
@@ -737,6 +1020,7 @@ public class AutoTripService extends Service implements LocationListener {
         disconnectWatchdogActive = false;
         stationarySinceMs = 0L;
         btTriggerConnected = false;
+        stopBarometer();
         if (locationManager != null) {
             try {
                 locationManager.removeUpdates(this);
@@ -773,7 +1057,17 @@ public class AutoTripService extends Service implements LocationListener {
             obj.put("heavyTrafficMs", heavyTrafficMs);
             obj.put("slowTrafficMs", slowTrafficMs);
             obj.put("idleMs", idleMs);
+            obj.put("preMoveIdleMs", preMoveIdleMs);
             obj.put("stopCount", stopCount);
+            obj.put("dist0_15", safeRound(dist0_15, 1000.0));
+            obj.put("dist15_35", safeRound(dist15_35, 1000.0));
+            obj.put("dist35_60", safeRound(dist35_60, 1000.0));
+            obj.put("dist60_95", safeRound(dist60_95, 1000.0));
+            obj.put("dist95Plus", safeRound(dist95Plus, 1000.0));
+            obj.put("posKineticSum", safeRound(posKineticSum, 100.0));
+            obj.put("vspEnergyKwh", safeRound(vspEnergyKwh, 10000.0));
+            obj.put("dfcoMs", dfcoMs);
+            obj.put("usedBarometer", usedBarometer);
             obj.put("maxSpeedKmh", Math.round(maxSpeedKmh));
             obj.put("hardAccelCount", hardAccelCount);
             obj.put("hardBrakeCount", hardBrakeCount);
@@ -901,6 +1195,7 @@ public class AutoTripService extends Service implements LocationListener {
     @Override
     public void onDestroy() {
         tickerHandler.removeCallbacks(trafficTicker);
+        stopBarometer();
         if (locationManager != null) {
             try {
                 locationManager.removeUpdates(this);

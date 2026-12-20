@@ -24,6 +24,7 @@ window.GP_STORAGE = (function () {
       stationDiscounts: {},
       customPrices: {},
       customEvPrices: {},
+      gpsAcActive: false,
       autoGps: { enabled: false, androidAuto: false, androidAutoExplicit: false },
       vehicles: [],
       activeTrip: null
@@ -65,6 +66,14 @@ window.GP_STORAGE = (function () {
         ? Math.min(1.35, Math.max(0.75, Number(v.fuelCalibration)))
         : 1.0,
       fuelCalibrationCount: Math.max(0, Math.round(Number(v.fuelCalibrationCount || 0))),
+      urbanCalib: (v.urbanCalib !== null && v.urbanCalib !== undefined && !isNaN(Number(v.urbanCalib)) && Number(v.urbanCalib) > 0)
+        ? Math.min(1.25, Math.max(0.80, Number(v.urbanCalib)))
+        : 1.0,
+      highwayCalib: (v.highwayCalib !== null && v.highwayCalib !== undefined && !isNaN(Number(v.highwayCalib)) && Number(v.highwayCalib) > 0)
+        ? Math.min(1.25, Math.max(0.80, Number(v.highwayCalib)))
+        : 1.0,
+      autoCalibCount: Math.max(0, Math.round(Number(v.autoCalibCount || 0))),
+      autoCalibResetAt: Math.max(0, Number(v.autoCalibResetAt || 0)),
       btAddress: String(v.btAddress || ''),
       btName: String(v.btName || ''),
       bodyType: String(v.bodyType || ''),
@@ -143,6 +152,7 @@ window.GP_STORAGE = (function () {
     root.stationDiscounts = (parsed.stationDiscounts && typeof parsed.stationDiscounts === 'object') ? parsed.stationDiscounts : {};
     root.customPrices = (parsed.customPrices && typeof parsed.customPrices === 'object') ? parsed.customPrices : {};
     root.customEvPrices = (parsed.customEvPrices && typeof parsed.customEvPrices === 'object') ? parsed.customEvPrices : {};
+    root.gpsAcActive = !!parsed.gpsAcActive;
 
     const rawAuto = (parsed.autoGps && typeof parsed.autoGps === 'object') ? parsed.autoGps : {};
     const explicitAa = rawAuto.androidAutoExplicit === true;

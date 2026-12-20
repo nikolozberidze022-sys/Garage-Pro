@@ -17,16 +17,42 @@ window.GP_GPS = (function () {
   let showAllTrips = false;
   let calInputMode = 'l100';
 
-  /* ==================== SPEED-TIERED TRAFFIC & ECU PHYSICS MODEL ==================== */
+  /* ==================== 1 HZ VSP, 5-ZONE & SEASONAL COOLDOWN PHYSICS ==================== */
   const IDLE_MAX_KMH = 5.0;
   const HEAVY_TRAFFIC_MAX_KMH = 8.0;
   const TRAFFIC_MAX_KMH = 14.5; // 9 MPH equivalent
+  const STOP_EXIT_KMH = 9.0;
+  const GPS_DROPOUT_PAUSE_MS = 15000;
+  const PRE_MOVE_IDLE_CAP_MS = 300000;
+  const VSP_REF_MASS_TONS = 1.4;
   const MPG_FACTOR = 235.214583;
   const COLD_START_GAP_MS = 7200000;
   const MAX_DETAILED_TRIPS = 300;
+  // Monthly mean ambient temperatures (°C) in Georgia (Jan..Dec) for exponential engine cooldown
+  const GEORGIA_MONTH_TEMP_C = [3, 5, 9, 14, 19, 24, 28, 28, 23, 16, 10, 5];
 
   function isEn() {
     return !!(window.GP_I18N && window.GP_I18N.isEn());
+  }
+
+  function isAcActive() {
+    const app = window.GP_APP;
+    return !!(app && app.state && app.state.gpsAcActive);
+  }
+
+  function toggleAcActive() {
+    const app = window.GP_APP;
+    if (!app || !app.state) return;
+    app.state.gpsAcActive = !app.state.gpsAcActive;
+    if (app.state.activeTrip) {
+      app.state.activeTrip.acActive = !!app.state.gpsAcActive;
+    }
+    app.persist();
+    renderUi();
+    const en = isEn();
+    window.GP_UTILS.showToast(app.state.gpsAcActive
+      ? (en ? 'A/C climate load enabled (+0.55 L/h)' : 'კონდიციონერის (A/C) დატვირთვა ჩართულია (+0.55 ლ/სთ)')
+      : (en ? 'A/C climate load disabled' : 'კონდიციონერის (A/C) დატვირთვა გამორთულია'));
   }
 
   function parseTripEndedMs(tr) {
@@ -42,12 +68,78 @@ window.GP_GPS = (function () {
     return 0;
   }
 
-  function detectColdStart(targetCar, startedAtMs) {
+  function computeParkedMinutes(targetCar, startedAtMs) {
     const logs = (targetCar && Array.isArray(targetCar.tripLogs)) ? targetCar.tripLogs : [];
-    if (logs.length === 0) return true;
+    if (logs.length === 0) return null;
     const prevEnded = parseTripEndedMs(logs[0]);
-    if (!prevEnded || !startedAtMs) return true;
-    return (startedAtMs - prevEnded) >= COLD_START_GAP_MS;
+    if (!prevEnded || !startedAtMs || startedAtMs < prevEnded) return null;
+    return Math.min(1440, Math.round((startedAtMs - prevEnded) / 60000));
+  }
+
+  function detectColdStart(targetCar, startedAtMs) {
+    const parkedMin = computeParkedMinutes(targetCar, startedAtMs);
+    if (parkedMin === null) return true;
+    return parkedMin >= 45;
+  }
+
+  function getTripCalendarMonth(tr) {
+    if (tr && tr.date && /^\d{4}-(\d{2})-\d{2}$/.test(String(tr.date))) {
+      const m = parseInt(String(tr.date).slice(5, 7), 10);
+      if (m >= 1 && m <= 12) return m;
+    }
+    if (tr && tr.startedAt && Number(tr.startedAt) > 0) {
+      return new Date(Number(tr.startedAt)).getMonth() + 1;
+    }
+    return new Date().getMonth() + 1;
+  }
+
+  function computeSeasonalColdSeverity(tr, isDiesel) {
+    let parkedMin = null;
+    if (tr && typeof tr.parkedMin === 'number' && !isNaN(tr.parkedMin) && tr.parkedMin >= 0) {
+      parkedMin = tr.parkedMin;
+    } else if (tr && tr.coldStart === true) {
+      parkedMin = 360;
+    } else if (tr && tr.coldStart === false) {
+      parkedMin = 15;
+    } else {
+      return 0;
+    }
+    const monthIdx = Math.max(0, Math.min(11, getTripCalendarMonth(tr) - 1));
+    const ambTempC = GEORGIA_MONTH_TEMP_C[monthIdx];
+    const tauMin = isDiesel ? 110 : 95;
+    const coolFrac = 1 - Math.exp(-parkedMin / tauMin);
+    const deltaT = Math.max(0, (90 - ambTempC) * coolFrac);
+    return Math.max(0, Math.min(1.35, deltaT / 70));
+  }
+
+  function accumulateWebDistanceZone(tr, segKm, segSpeedKmh) {
+    if (!tr || segKm <= 0 || isNaN(segKm)) return;
+    if (segSpeedKmh < 15) tr.dist0_15 = (tr.dist0_15 || 0) + segKm;
+    else if (segSpeedKmh < 35) tr.dist15_35 = (tr.dist15_35 || 0) + segKm;
+    else if (segSpeedKmh < 60) tr.dist35_60 = (tr.dist35_60 || 0) + segKm;
+    else if (segSpeedKmh < 95) tr.dist60_95 = (tr.dist60_95 || 0) + segKm;
+    else tr.dist95Plus = (tr.dist95Plus || 0) + segKm;
+  }
+
+  function accumulateWebVspAndKinetic(tr, vNowMs, vPrevMs, dtSec, roadGrade) {
+    if (!tr || dtSec < 0.25 || dtSec > 16 || isNaN(vNowMs)) return;
+    const grade = Math.max(-0.18, Math.min(0.18, isNaN(roadGrade) ? 0 : roadGrade));
+    const hasPrev = (typeof vPrevMs === 'number' && vPrevMs >= 0 && dtSec <= 3.5);
+    const vMean = hasPrev ? (0.5 * (vNowMs + vPrevMs)) : vNowMs;
+    const accel = hasPrev ? Math.max(-4.5, Math.min(4.5, (vNowMs - vPrevMs) / dtSec)) : 0;
+
+    if (hasPrev && vNowMs > vPrevMs && vNowMs <= 68) {
+      const dEk = 0.5 * (vNowMs * vNowMs - vPrevMs * vPrevMs);
+      const maxRealEk = Math.max(2.0, vMean * 4.5 * dtSec);
+      if (dEk > 0) tr.posKineticSum = (tr.posKineticSum || 0) + Math.min(dEk, maxRealEk);
+    }
+
+    const vspWPerKg = vMean * (1.06 * accel + 9.80665 * grade + 9.80665 * 0.0115) + 0.000302 * vMean * vMean * vMean;
+    if (vspWPerKg > 0) {
+      tr.vspEnergyKwh = (tr.vspEnergyKwh || 0) + (vspWPerKg * VSP_REF_MASS_TONS * dtSec) / 3600;
+    } else if (vspWPerKg < -0.45 && (vMean * 3.6) > 25) {
+      tr.dfcoMs = (tr.dfcoMs || 0) + Math.round(dtSec * 1000);
+    }
   }
 
   function parseEngineLiters(car) {
@@ -210,69 +302,159 @@ window.GP_GPS = (function () {
     const idleHours = activeMs > 0 ? (idleMs / 3600000) : (durHours * heavyFrac * 0.72);
     const crawlHours = activeMs > 0 ? Math.max(0, (heavyTrafficMs - idleMs) / 3600000) : (durHours * heavyFrac * 0.28);
     const slowHours = activeMs > 0 ? (slowTrafficMs / 3600000) : (durHours * slowFrac);
+    const preMoveIdleMs = Math.min(PRE_MOVE_IDLE_CAP_MS, Math.max(0, Number(tr.preMoveIdleMs || 0)));
+    const preMoveIdleHours = preMoveIdleMs / 3600000;
+    const dfcoMs = Math.min(activeMs || Infinity, Math.max(0, Number(tr.dfcoMs || 0)));
+    const dfcoHours = dfcoMs / 3600000;
     const movingHours = Math.max(0.002, durHours - idleHours);
+    const poweredMovingHours = Math.max(0, durHours - idleHours - dfcoHours);
     const movingSpeed = Math.min(Math.max(maxSpeed || 0, avgSpeedExact, 12), km / movingHours);
 
     let hardAccelL = hardAccel * (0.016 * (0.75 + engineL * 0.16));
     if (isTurbo) hardAccelL *= 1.08;
 
-    const isColdStart = tr.coldStart === true;
-    const coldStartL = (isColdStart && !isEv)
-      ? ((Math.min(km, 3.0) / 100) * baseCons * (isHybrid ? 0.16 : (isDiesel ? 0.20 : 0.24)))
+    // Seasonal exponential engine cooldown (based on parked minutes & calendar month in Georgia)
+    const coldSeverity = computeSeasonalColdSeverity(tr, isDiesel);
+    const isColdStart = coldSeverity >= 0.45;
+    const coldStartL = (!isEv && coldSeverity >= 0.18)
+      ? ((Math.min(km, 3.5) / 100) * baseCons * (isHybrid ? 0.15 : (isDiesel ? 0.18 : 0.23)) * coldSeverity)
       : 0;
+
+    // Persistent A/C climate load (+0.55 L/h ICE/Hybrid, +0.90 kW EV)
+    const acActive = tr.acActive === true;
+    const acHours = durHours + preMoveIdleHours;
+    const acLoadQty = acActive ? (isEv ? (acHours * 0.90) : (acHours * 0.55)) : 0;
 
     const altGainM = Math.max(0, Math.round(Number(tr.altGainM || 0)));
     const altLossM = Math.max(0, Math.round(Number(tr.altLossM || 0)));
 
+    // 5-Zone & 1 Hz VSP Telemetry Detection
+    const z0 = Math.max(0, Number(tr.dist0_15 || 0));
+    const z1 = Math.max(0, Number(tr.dist15_35 || 0));
+    const z2 = Math.max(0, Number(tr.dist35_60 || 0));
+    const z3 = Math.max(0, Number(tr.dist60_95 || 0));
+    const z4 = Math.max(0, Number(tr.dist95Plus || 0));
+    const zoneSum = z0 + z1 + z2 + z3 + z4;
+    const vspKwhRaw = Math.max(0, Number(tr.vspEnergyKwh || 0));
+    const hasVspTelemetry = km >= 0.15 && (zoneSum >= 0.08 || vspKwhRaw > 0.001);
+
+    // Urban vs Highway share for Dual-Factor Auto-Learning calibration
+    let urbanShare = 0.65;
+    if (zoneSum >= 0.08) {
+      const urbanKm = z0 + z1 + (z2 * 0.50);
+      urbanShare = Math.max(0, Math.min(1, urbanKm / zoneSum));
+    } else if (km >= 0.15) {
+      if (movingSpeed <= 32) urbanShare = 0.92;
+      else if (movingSpeed >= 78) urbanShare = 0.10;
+      else urbanShare = Math.max(0.10, Math.min(0.92, 1 - ((movingSpeed - 32) / 46) * 0.82));
+    }
+
     let flatEstQty = (km / 100) * baseCons;
     let trafficOverheadQty = 0;
+    let vspCoversElevShare = 0;
 
-    if (km >= 0.15) {
+    if (km >= 0.15 && hasVspTelemetry) {
+      const zScale = zoneSum > 0.01 ? (km / zoneSum) : 0;
+      const d0 = zoneSum > 0.01 ? (z0 * zScale) : (km * (movingSpeed < 15 ? 1 : 0));
+      const d1 = zoneSum > 0.01 ? (z1 * zScale) : (km * (movingSpeed >= 15 && movingSpeed < 35 ? 1 : 0));
+      const d2 = zoneSum > 0.01 ? (z2 * zScale) : (km * (movingSpeed >= 35 && movingSpeed < 60 ? 1 : 0));
+      const d3 = zoneSum > 0.01 ? (z3 * zScale) : (km * (movingSpeed >= 60 && movingSpeed < 95 ? 1 : 0));
+      const d4 = zoneSum > 0.01 ? (z4 * zScale) : (km * (movingSpeed >= 95 ? 1 : 0));
+
+      const realWheelKwh = vspKwhRaw * massFactor;
+      const dfcoShare = Math.min(0.75, dfcoHours / Math.max(0.005, durHours));
+      const dfcoZoneFactor = 1 - (dfcoShare * 0.82);
+
       if (isEv) {
-        const hvacKwh = idleHours * 0.85 + crawlHours * 0.45 + slowHours * 0.18;
-        let spdM = 1.0;
-        if (movingSpeed > 100) spdM = 1 + Math.min(0.36, (movingSpeed - 100) * 0.0075 * aeroFactor);
-        else if (movingSpeed >= 40 && movingSpeed <= 80) spdM = 0.91;
-        else if (movingSpeed >= 14.5 && movingSpeed < 40) spdM = 0.95;
-        const driveKwh = (km / 100) * (baseCons * 0.93 * spdM * styleFactor);
-        flatEstQty = Math.max(0.05, hvacKwh + driveKwh);
-        trafficOverheadQty = hvacKwh;
+        const auxKwh = (idleHours + preMoveIdleHours) * 0.70 + acLoadQty;
+        const zoneKwh = ((d0 * 0.86 + d1 * 0.84 + d2 * 0.88 + d3 * 1.02 + d4 * (1.22 * aeroFactor)) / 100) * baseCons * dfcoZoneFactor;
+        const regenCreditKwh = Math.min(realWheelKwh * 0.35, (dfcoHours * 3.8) + ((altLossM / 100) * 0.20 * massFactor));
+        const vspMotorKwh = vspKwhRaw > 0.001
+          ? Math.max(0.02, (realWheelKwh / 0.84) - regenCreditKwh + (poweredMovingHours * 0.65))
+          : zoneKwh;
+        const blendDrive = vspKwhRaw > 0.001 ? (0.55 * vspMotorKwh + 0.45 * zoneKwh) : zoneKwh;
+        vspCoversElevShare = vspKwhRaw > 0.001 ? 0.55 : 0;
+        flatEstQty = Math.max(0.05, blendDrive + auxKwh);
+        trafficOverheadQty = (idleHours * 0.70) + (crawlHours * 0.35);
       } else if (isHybrid) {
-        const idleL = idleHours * 0.22;
-        const crawlL = crawlHours * 0.26;
-        const slowL = slowHours * 0.08;
-        let spdM = 1.0;
-        if (movingSpeed < 14.5) spdM = 1 + Math.min(0.16, (14.5 - movingSpeed) * 0.012);
-        else if (movingSpeed >= 40 && movingSpeed <= 85) spdM = 0.90;
-        else if (movingSpeed > 105) spdM = 1 + Math.min(0.32, (movingSpeed - 105) * 0.0065 * aeroFactor);
-        const driveL = (km / 100) * (baseCons * 0.91 * spdM * styleFactor) + (hardAccelL * 0.7 * massFactor);
-        flatEstQty = Math.max(0.02, idleL + crawlL + slowL + driveL + coldStartL);
-        trafficOverheadQty = idleL + crawlL + slowL;
+        const idleL = (idleHours + preMoveIdleHours) * 0.22;
+        const zoneL = ((d0 * 0.82 + d1 * 0.88 + d2 * 0.90 + d3 * 0.94 + d4 * (1.12 * aeroFactor)) / 100) * baseCons * dfcoZoneFactor;
+        const vspDriveL = vspKwhRaw > 0.001
+          ? ((realWheelKwh / (8.9 * 0.345)) + (poweredMovingHours * 0.14))
+          : zoneL;
+        const blendDrive = vspKwhRaw > 0.001 ? (0.55 * vspDriveL + 0.45 * zoneL) : zoneL;
+        vspCoversElevShare = vspKwhRaw > 0.001 ? 0.55 : 0;
+        flatEstQty = Math.max(0.02, blendDrive + idleL + coldStartL + acLoadQty);
+        trafficOverheadQty = (idleHours * 0.22) + (crawlHours * 0.24);
       } else {
         const baseIdleLph = Math.min(1.40, Math.max(0.55, 0.36 + (engineL * 0.20)));
         let idleLph = isDiesel ? (baseIdleLph * 0.72) : baseIdleLph;
         if (isLpg) idleLph *= 1.18;
 
-        // Tiered traffic fuel penalties:
-        // 0-5 km/h standstill idle + 5-8 km/h 1st-gear heavy crawl + 8-14.5 km/h moderate urban slowdown
-        const idleL = idleHours * idleLph;
+        // True standstill idle + cold-morning pre-move warm-up idle (dfcoMs burns strictly 0.0 L/h!)
+        const idleL = (idleHours + preMoveIdleHours) * idleLph;
+        const highSpdMult = (0.94 + Math.min(0.32, Math.max(0, (maxSpeed - 105) * 0.0045))) * aeroFactor;
+        const zoneL = ((d0 * 1.22 + d1 * 1.04 + d2 * 0.88 + d3 * 0.79 + d4 * highSpdMult) / 100) * baseCons * dfcoZoneFactor;
+
+        // Thermal + drivetrain efficiency & fuel lower heating value (kWh/L)
+        const fuelKwhPerL = isDiesel ? 9.9 : (isLpg ? 6.9 : 8.9);
+        const thermalEff = isDiesel ? 0.335 : (isTurbo ? 0.270 : 0.255);
+        // Parasitic engine friction/pumping load applies ONLY during poweredMovingHours (0.0 L/h during dfcoMs!)
+        const parasiticL = poweredMovingHours * (idleLph * 0.55);
+        const vspDriveL = vspKwhRaw > 0.001
+          ? ((realWheelKwh / (fuelKwhPerL * thermalEff)) + parasiticL)
+          : zoneL;
+
+        const blendDrive = vspKwhRaw > 0.001 ? (0.55 * vspDriveL + 0.45 * zoneL) : zoneL;
+        vspCoversElevShare = vspKwhRaw > 0.001 ? 0.55 : 0;
+
+        flatEstQty = Math.max(0.02, blendDrive + idleL + coldStartL + acLoadQty);
+        trafficOverheadQty = (idleHours * idleLph) + (crawlHours * idleLph * 0.35 * massFactor) + (slowHours * idleLph * 0.08 * massFactor);
+      }
+    } else if (km >= 0.15) {
+      // Backward-compatible legacy formula for older saved trips (without artificial triple discount)
+      const legacyStyle = Number((0.97 + ((100 - score) / 85) * 0.15).toFixed(3));
+      if (isEv) {
+        const hvacKwh = (idleHours + preMoveIdleHours) * 0.85 + crawlHours * 0.45 + slowHours * 0.18 + acLoadQty;
+        let spdM = 1.0;
+        if (movingSpeed > 100) spdM = 1 + Math.min(0.36, (movingSpeed - 100) * 0.0075 * aeroFactor);
+        else if (movingSpeed >= 40 && movingSpeed <= 80) spdM = 0.91;
+        else if (movingSpeed >= 14.5 && movingSpeed < 40) spdM = 0.95;
+        const driveKwh = (km / 100) * (baseCons * 0.94 * spdM * legacyStyle);
+        flatEstQty = Math.max(0.05, hvacKwh + driveKwh);
+        trafficOverheadQty = idleHours * 0.85 + crawlHours * 0.45 + slowHours * 0.18;
+      } else if (isHybrid) {
+        const idleL = (idleHours + preMoveIdleHours) * 0.22;
+        const crawlL = crawlHours * 0.26;
+        const slowL = slowHours * 0.08;
+        let spdM = 1.0;
+        if (movingSpeed < 14.5) spdM = 1 + Math.min(0.16, (14.5 - movingSpeed) * 0.012);
+        else if (movingSpeed >= 40 && movingSpeed <= 85) spdM = 0.91;
+        else if (movingSpeed > 105) spdM = 1 + Math.min(0.32, (movingSpeed - 105) * 0.0065 * aeroFactor);
+        const driveL = (km / 100) * (baseCons * 0.92 * spdM * legacyStyle) + (hardAccelL * 0.7 * massFactor);
+        flatEstQty = Math.max(0.02, idleL + crawlL + slowL + driveL + coldStartL + acLoadQty);
+        trafficOverheadQty = (idleHours * 0.22) + crawlL + slowL;
+      } else {
+        const baseIdleLph = Math.min(1.40, Math.max(0.55, 0.36 + (engineL * 0.20)));
+        let idleLph = isDiesel ? (baseIdleLph * 0.72) : baseIdleLph;
+        if (isLpg) idleLph *= 1.18;
+
+        const idleL = (idleHours + preMoveIdleHours) * idleLph;
         const crawlL = crawlHours * (idleLph * 0.35) * massFactor;
         const slowUrbanL = slowHours * (idleLph * 0.08) * massFactor;
 
-        const movingBaseRate = baseCons * 0.76;
+        const movingBaseRate = baseCons * 0.84;
         let speedMult = 1.0;
         if (movingSpeed > 0 && movingSpeed < 14.5) {
           speedMult = 1.08 + Math.min(0.18, (14.5 - movingSpeed) / 55);
         } else if (movingSpeed >= 14.5 && movingSpeed < 40) {
-          // Smooth transition from urban slowdown (1.08) to normal urban (1.00)
           speedMult = 1.00 + ((40 - movingSpeed) / 25.5) * 0.08;
         } else if (movingSpeed >= 40 && movingSpeed < 58) {
-          // Transition into optimal cruising band (1.00 -> 0.86)
-          speedMult = 1.00 - ((movingSpeed - 40) / 18) * 0.14;
+          speedMult = 1.00 - ((movingSpeed - 40) / 18) * 0.12;
         } else if (movingSpeed >= 58 && movingSpeed <= 95) {
-          speedMult = 0.86;
+          speedMult = 0.88;
         } else if (movingSpeed > 95 && movingSpeed <= 105) {
-          speedMult = 0.86 + ((movingSpeed - 95) / 10) * 0.14;
+          speedMult = 0.88 + ((movingSpeed - 95) / 10) * 0.12;
         } else if (movingSpeed > 105) {
           speedMult = 1 + Math.min(0.36, (movingSpeed - 105) * 0.0065 * aeroFactor);
         }
@@ -283,25 +465,26 @@ window.GP_GPS = (function () {
         const effStops = stopCount > 0 ? stopCount : Math.round((heavyFrac * 1.45 + slowFrac * 0.55) * km);
         const stopStartL = effStops * (0.008 * (0.75 + engineL * 0.15) * massFactor);
 
-        const driveL = (km / 100) * (movingBaseRate * speedMult * styleFactor) + stopStartL + (hardAccelL * massFactor);
-        flatEstQty = Math.max(0.02, idleL + crawlL + slowUrbanL + driveL + coldStartL);
-        trafficOverheadQty = idleL + crawlL + slowUrbanL + stopStartL;
+        const driveL = (km / 100) * (movingBaseRate * speedMult * legacyStyle) + stopStartL + (hardAccelL * massFactor);
+        flatEstQty = Math.max(0.02, idleL + crawlL + slowUrbanL + driveL + coldStartL + acLoadQty);
+        trafficOverheadQty = (idleHours * idleLph) + crawlL + slowUrbanL + stopStartL;
       }
     }
 
-    // Filtered GPS elevation delta applied before calibration & clamping
+    // Filtered elevation delta (apply only complementary share when VSP already integrated grade energy)
     let elevDelta = 0;
-    if (km >= 0.15 && (altGainM > 0 || altLossM > 0)) {
+    const elevComplement = Math.max(0, 1 - vspCoversElevShare);
+    if (km >= 0.15 && elevComplement > 0 && (altGainM > 0 || altLossM > 0)) {
       if (isEv) {
-        elevDelta = ((altGainM / 100) * 0.38 - (altLossM / 100) * 0.22) * massFactor;
+        elevDelta = ((altGainM / 100) * 0.38 - (altLossM / 100) * 0.22) * massFactor * elevComplement;
       } else if (isHybrid) {
-        elevDelta = ((altGainM / 100) * 0.045 - (altLossM / 100) * 0.030) * massFactor;
+        elevDelta = ((altGainM / 100) * 0.045 - (altLossM / 100) * 0.030) * massFactor * elevComplement;
       } else {
-        elevDelta = ((altGainM / 100) * (0.045 + engineL * 0.012) - (altLossM / 100) * 0.025) * massFactor;
+        elevDelta = ((altGainM / 100) * (0.045 + engineL * 0.012) - (altLossM / 100) * 0.025) * massFactor * elevComplement;
       }
     }
 
-    let rawEstQty = (km >= 0.15) ? Math.max(flatEstQty * 0.60, flatEstQty + elevDelta) : flatEstQty;
+    let rawEstQty = (km >= 0.15) ? Math.max(flatEstQty * 0.55, flatEstQty + elevDelta) : flatEstQty;
     let rawEstRate = baseCons;
     if (km >= 0.15) {
       const rUnclamped = (rawEstQty / km) * 100;
@@ -312,10 +495,20 @@ window.GP_GPS = (function () {
     }
 
     const calCount = Math.max(0, Math.round(Number((car && car.fuelCalibrationCount) || 0)));
-    const calVal = (car && car.fuelCalibration !== undefined && car.fuelCalibration !== null && !isNaN(Number(car.fuelCalibration)) && Number(car.fuelCalibration) > 0)
-      ? Number(car.fuelCalibration)
+    const manualCalVal = (car && car.fuelCalibration !== undefined && car.fuelCalibration !== null && !isNaN(Number(car.fuelCalibration)) && Number(car.fuelCalibration) > 0)
+      ? Math.min(1.35, Math.max(0.75, Number(car.fuelCalibration)))
       : 1.0;
-    const calFactor = Math.min(1.35, Math.max(0.75, calVal));
+
+    // Dual-Factor Auto-Learning (urbanCalib & highwayCalib learned from consecutive full-tank fuelLogs)
+    const urbanCalib = (car && typeof car.urbanCalib === 'number' && !isNaN(car.urbanCalib) && car.urbanCalib > 0)
+      ? Math.min(1.25, Math.max(0.80, car.urbanCalib))
+      : 1.0;
+    const highwayCalib = (car && typeof car.highwayCalib === 'number' && !isNaN(car.highwayCalib) && car.highwayCalib > 0)
+      ? Math.min(1.25, Math.max(0.80, car.highwayCalib))
+      : 1.0;
+    const autoCalibCount = Math.max(0, Math.round(Number((car && car.autoCalibCount) || 0)));
+    const autoCalFactor = (urbanShare * urbanCalib) + ((1 - urbanShare) * highwayCalib);
+    const calFactor = Math.min(1.38, Math.max(0.72, manualCalVal * autoCalFactor));
 
     let estQty = rawEstQty * calFactor;
     let estRate = baseCons * calFactor;
@@ -344,6 +537,7 @@ window.GP_GPS = (function () {
     return {
       hasTelemetry,
       hasBucketSplit,
+      hasVspTelemetry,
       km,
       durMin,
       trafficPct,
@@ -363,12 +557,20 @@ window.GP_GPS = (function () {
       styleBadge,
       baseCons,
       isColdStart,
+      coldSeverity: Number(coldSeverity.toFixed(2)),
+      acActive,
+      preMoveIdleMin: Math.round(preMoveIdleMs / 60000),
+      dfcoPct: activeMs > 0 ? Math.min(100, Math.round((dfcoMs / activeMs) * 100)) : 0,
+      urbanShare: Number(urbanShare.toFixed(2)),
       altGainM,
       altLossM,
       rawEstRate,
       rawEstQty,
-      calFactor,
+      calFactor: Number(calFactor.toFixed(3)),
       calCount,
+      urbanCalib: Number(urbanCalib.toFixed(2)),
+      highwayCalib: Number(highwayCalib.toFixed(2)),
+      autoCalibCount,
       dashRateL100,
       estRate,
       estQty,
@@ -824,14 +1026,17 @@ window.GP_GPS = (function () {
         const distFields = resolveDistrictFields(tr.startLat, tr.startLng, tr.endLat, tr.endLng);
 
         targetCar.tripLogs = targetCar.tripLogs || [];
-        const isCold = detectColdStart(targetCar, trStartedAt);
+        const parkedMin = computeParkedMinutes(targetCar, trStartedAt);
+        const isCold = parkedMin === null || parkedMin >= 45;
         targetCar.tripLogs.unshift(Object.assign({
           id: window.GP_UTILS.makeId('tr_auto'),
           date: isoDate,
           time: hhmm,
           startedAt: trStartedAt,
           endedAt: trEndedAt,
+          parkedMin: parkedMin,
           coldStart: isCold,
+          acActive: isAcActive(),
           mi: Number(mi.toFixed(2)),
           km: Number(km.toFixed(2)),
           durMin: Math.max(1, Number(tr.durMin || 1)),
@@ -840,7 +1045,17 @@ window.GP_GPS = (function () {
           heavyTrafficMs: hMs,
           slowTrafficMs: sMs,
           idleMs: Number(tr.idleMs || 0),
+          preMoveIdleMs: Math.min(PRE_MOVE_IDLE_CAP_MS, Math.max(0, Number(tr.preMoveIdleMs || 0))),
           stopCount: Math.round(Number(tr.stopCount || 0)),
+          dist0_15: Number(tr.dist0_15 || 0),
+          dist15_35: Number(tr.dist15_35 || 0),
+          dist35_60: Number(tr.dist35_60 || 0),
+          dist60_95: Number(tr.dist60_95 || 0),
+          dist95Plus: Number(tr.dist95Plus || 0),
+          posKineticSum: Number(tr.posKineticSum || 0),
+          vspEnergyKwh: Number(tr.vspEnergyKwh || 0),
+          dfcoMs: Math.max(0, Math.round(Number(tr.dfcoMs || 0))),
+          usedBarometer: !!tr.usedBarometer,
           trafficPct: tPct,
           maxSpeedKmh: Math.round(Number(tr.maxSpeedKmh || 0)),
           hardAccelCount: Math.round(Number(tr.hardAccelCount || 0)),
@@ -853,6 +1068,7 @@ window.GP_GPS = (function () {
         }, distFields));
 
         archiveOverflowTrips(targetCar);
+        recomputeAutoLearning(targetCar);
         addedTotalKm += km;
         addedCount += 1;
       });
@@ -1182,12 +1398,25 @@ window.GP_GPS = (function () {
           points: 0,
           hasStartedMoving: false,
           lastSampleAt: 0,
+          lastLocationAt: Date.now(),
           activeMs: 0,
           trafficMs: 0,
           heavyTrafficMs: 0,
           slowTrafficMs: 0,
           idleMs: 0,
+          preMoveIdleMs: 0,
           stopCount: 0,
+          dist0_15: 0,
+          dist15_35: 0,
+          dist35_60: 0,
+          dist60_95: 0,
+          dist95Plus: 0,
+          posKineticSum: 0,
+          vspEnergyKwh: 0,
+          dfcoMs: 0,
+          lastVspSpeedMs: -1,
+          lastVspAt: 0,
+          acActive: isAcActive(),
           maxSpeedKmh: 0,
           prevSpeedKmh: -1,
           prevSpeedAt: 0,
@@ -1214,7 +1443,7 @@ window.GP_GPS = (function () {
     gpsWatchId = navigator.geolocation.watchPosition(
       onPosition,
       onError,
-      { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }
     );
 
     if (gpsTimerInterval) clearInterval(gpsTimerInterval);
@@ -1222,9 +1451,19 @@ window.GP_GPS = (function () {
       const tr = app.state.activeTrip;
       if (tr && tr.hasStartedMoving) {
         const now = Date.now();
-        const effSpeed = (now - (tr.lastLocationAt || now) > 4500) ? 0 : currentSpeedKmh;
-        if (now - (tr.lastLocationAt || now) > 4500) currentSpeedKmh = 0;
-        const dtMs = Math.min(5000, Math.max(0, now - (tr.lastSampleAt || now)));
+        const sinceFixMs = now - (tr.lastLocationAt || now);
+        if (sinceFixMs > 3500 && sinceFixMs <= GPS_DROPOUT_PAUSE_MS) {
+          // Pause buckets up to 15s during brief GPS dropout; real average speed backfilled on next valid fix
+          renderUi();
+          return;
+        }
+        const effSpeed = (sinceFixMs > GPS_DROPOUT_PAUSE_MS) ? 0 : currentSpeedKmh;
+        if (sinceFixMs > GPS_DROPOUT_PAUSE_MS) {
+          currentSpeedKmh = 0;
+          tr.prevSpeedKmh = -1;
+          tr.lastVspSpeedMs = -1;
+        }
+        const dtMs = Math.min(2500, Math.max(0, now - (tr.lastSampleAt || now)));
         if (dtMs > 0) {
           tr.activeMs = (tr.activeMs || 0) + dtMs;
           if (effSpeed <= HEAVY_TRAFFIC_MAX_KMH) {
@@ -1236,14 +1475,14 @@ window.GP_GPS = (function () {
           if (effSpeed <= IDLE_MAX_KMH) {
             tr.idleMs = (tr.idleMs || 0) + dtMs;
             if (!tr.wasInStop) { tr.wasInStop = true; tr.stopCount = (tr.stopCount || 0) + 1; }
-          } else if (effSpeed >= 14) {
+          } else if (effSpeed >= STOP_EXIT_KMH) {
             tr.wasInStop = false;
           }
           tr.lastSampleAt = now;
         }
       }
       renderUi();
-    }, 2000);
+    }, 1000);
     renderUi();
     window.GP_UTILS.showToast(isEn() ? 'GPS trip started' : 'მგზავრობის აღრიცხვა დაიწყო');
   }
@@ -1274,6 +1513,7 @@ window.GP_GPS = (function () {
 
     if (!lastAcceptedPos) {
       lastAcceptedPos = { lat: latitude, lon: longitude, ts };
+      tr.lastLocationAt = ts;
       tr.points = (tr.points || 0) + 1;
       renderUi();
       return;
@@ -1283,70 +1523,110 @@ window.GP_GPS = (function () {
     const dtSec = Math.max(0.5, (ts - lastAcceptedPos.ts) / 1000);
     const impliedKmh = (distM / dtSec) * 3.6;
 
-    const minStep = (typeof speed === 'number' && !isNaN(speed) && speed >= 1.5) ? 10 : 22;
+    const stationaryMin = Math.max(12, (accuracy || 10) * 1.2);
+    const minStep = (typeof speed === 'number' && !isNaN(speed) && speed >= 1.2) ? 4.5 : stationaryMin;
+    let stepGrade = 0;
+    let stepAccepted = false;
+
     if (distM >= minStep && impliedKmh <= 240) {
+      stepAccepted = true;
       tr.meters += distM;
       tr.points = (tr.points || 0) + 1;
       if (typeof speed !== 'number' || isNaN(speed) || speed < 0) {
         currentSpeedKmh = Math.round(impliedKmh);
       }
+      const zoneSpd = (typeof speed === 'number' && !isNaN(speed) && speed >= 0) ? (speed * 3.6) : impliedKmh;
+      accumulateWebDistanceZone(tr, distM / 1000, zoneSpd);
+
       if (tr.hasStartedMoving && typeof altitude === 'number' && !isNaN(altitude) &&
-          typeof accuracy === 'number' && !isNaN(accuracy) && accuracy <= 30 &&
-          (altitudeAccuracy === null || altitudeAccuracy === undefined ||
-            (typeof altitudeAccuracy === 'number' && !isNaN(altitudeAccuracy) && altitudeAccuracy <= 25))) {
+          typeof accuracy === 'number' && !isNaN(accuracy) && accuracy <= 25 &&
+          (altitudeAccuracy === null || altitudeAccuracy === undefined
+            ? accuracy <= 18
+            : (typeof altitudeAccuracy === 'number' && !isNaN(altitudeAccuracy) && altitudeAccuracy <= 15))) {
         if (typeof tr.lastRefAltM !== 'number' || isNaN(tr.lastRefAltM)) {
           tr.lastRefAltM = altitude;
         } else {
           const dAlt = altitude - tr.lastRefAltM;
-          if (Math.abs(dAlt) >= 7.0 && Math.abs(dAlt) <= Math.max(25.0, distM * 0.28)) {
+          if (Math.abs(dAlt) >= 14.0 && Math.abs(dAlt) <= Math.max(25.0, distM * 0.28)) {
             if (dAlt > 0) tr.altGainM = (tr.altGainM || 0) + dAlt;
             else tr.altLossM = (tr.altLossM || 0) + Math.abs(dAlt);
+            stepGrade = Math.max(-0.12, Math.min(0.12, dAlt / Math.max(40, distM)));
             tr.lastRefAltM = altitude;
           }
         }
       }
       lastAcceptedPos = { lat: latitude, lon: longitude, ts };
-    } else if (distM < minStep && (typeof speed !== 'number' || isNaN(speed) || speed < 1.0)) {
+    } else if (distM < minStep && (typeof speed !== 'number' || isNaN(speed) || speed < 0.8)) {
       currentSpeedKmh = 0;
     }
 
     tr.lastLocationAt = ts;
     if (!tr.hasStartedMoving && (currentSpeedKmh >= 8 || tr.meters >= 40)) {
       tr.hasStartedMoving = true;
+      tr.preMoveIdleMs = Math.min(PRE_MOVE_IDLE_CAP_MS, Math.max(0, ts - (tr.startedAt || ts)));
       tr.lastSampleAt = ts;
       tr.prevSpeedKmh = currentSpeedKmh;
       tr.prevSpeedAt = ts;
+      tr.lastVspSpeedMs = currentSpeedKmh / 3.6;
+      tr.lastVspAt = ts;
     }
     if (tr.hasStartedMoving) {
-      const dtMs = Math.min(5000, Math.max(0, ts - (tr.lastSampleAt || ts)));
-      if (dtMs > 0) {
-        tr.activeMs = (tr.activeMs || 0) + dtMs;
-        if (currentSpeedKmh <= HEAVY_TRAFFIC_MAX_KMH) {
-          tr.heavyTrafficMs = (tr.heavyTrafficMs || 0) + dtMs;
-        } else if (currentSpeedKmh <= TRAFFIC_MAX_KMH) {
-          tr.slowTrafficMs = (tr.slowTrafficMs || 0) + dtMs;
-        }
+      const gapMs = Math.max(0, ts - (tr.lastSampleAt || ts));
+      if (gapMs > 3000 && gapMs <= GPS_DROPOUT_PAUSE_MS) {
+        const bfKmh = stepAccepted ? Math.min(220, Math.max(0, impliedKmh)) : currentSpeedKmh;
+        tr.activeMs = (tr.activeMs || 0) + gapMs;
+        if (bfKmh <= HEAVY_TRAFFIC_MAX_KMH) tr.heavyTrafficMs = (tr.heavyTrafficMs || 0) + gapMs;
+        else if (bfKmh <= TRAFFIC_MAX_KMH) tr.slowTrafficMs = (tr.slowTrafficMs || 0) + gapMs;
         tr.trafficMs = (tr.heavyTrafficMs || 0) + (tr.slowTrafficMs || 0);
-        if (currentSpeedKmh <= IDLE_MAX_KMH) {
-          tr.idleMs = (tr.idleMs || 0) + dtMs;
-          if (!tr.wasInStop) { tr.wasInStop = true; tr.stopCount = (tr.stopCount || 0) + 1; }
-        } else if (currentSpeedKmh >= 14) {
-          tr.wasInStop = false;
-        }
+        if (bfKmh <= IDLE_MAX_KMH) tr.idleMs = (tr.idleMs || 0) + gapMs;
+        else if (bfKmh >= STOP_EXIT_KMH) tr.wasInStop = false;
+        const vspBfSec = tr.lastVspAt > 0 ? Math.min(15, Math.max(gapMs / 1000, (ts - tr.lastVspAt) / 1000)) : (gapMs / 1000);
+        accumulateWebVspAndKinetic(tr, bfKmh / 3.6, -1, vspBfSec, stepGrade);
         tr.lastSampleAt = ts;
+        tr.lastVspSpeedMs = currentSpeedKmh / 3.6;
+        tr.lastVspAt = ts;
+        tr.prevSpeedKmh = currentSpeedKmh;
+        tr.prevSpeedAt = ts;
+      } else {
+        const dtMs = Math.min(3000, gapMs);
+        if (dtMs > 0) {
+          tr.activeMs = (tr.activeMs || 0) + dtMs;
+          if (currentSpeedKmh <= HEAVY_TRAFFIC_MAX_KMH) {
+            tr.heavyTrafficMs = (tr.heavyTrafficMs || 0) + dtMs;
+          } else if (currentSpeedKmh <= TRAFFIC_MAX_KMH) {
+            tr.slowTrafficMs = (tr.slowTrafficMs || 0) + dtMs;
+          }
+          tr.trafficMs = (tr.heavyTrafficMs || 0) + (tr.slowTrafficMs || 0);
+          if (currentSpeedKmh <= IDLE_MAX_KMH) {
+            tr.idleMs = (tr.idleMs || 0) + dtMs;
+            if (!tr.wasInStop) { tr.wasInStop = true; tr.stopCount = (tr.stopCount || 0) + 1; }
+          } else if (currentSpeedKmh >= STOP_EXIT_KMH) {
+            tr.wasInStop = false;
+          }
+          tr.lastSampleAt = ts;
+        }
+        const vspDtSec = tr.lastVspAt > 0 ? ((ts - tr.lastVspAt) / 1000) : 1.0;
+        if (vspDtSec >= 0.4 && vspDtSec <= 4.0) {
+          accumulateWebVspAndKinetic(tr, currentSpeedKmh / 3.6, tr.lastVspSpeedMs, vspDtSec, stepGrade);
+          tr.lastVspSpeedMs = currentSpeedKmh / 3.6;
+          tr.lastVspAt = ts;
+        } else if (vspDtSec > 4.0 || !tr.lastVspAt) {
+          tr.lastVspSpeedMs = currentSpeedKmh / 3.6;
+          tr.lastVspAt = ts;
+        }
       }
       if (currentSpeedKmh > (tr.maxSpeedKmh || 0) && currentSpeedKmh <= 240) {
         tr.maxSpeedKmh = currentSpeedKmh;
       }
       if (typeof tr.prevSpeedKmh === 'number' && tr.prevSpeedKmh >= 0 && tr.prevSpeedAt > 0) {
         const spDt = (ts - tr.prevSpeedAt) / 1000;
-        if (spDt >= 0.8 && spDt <= 6.0) {
+        if (spDt >= 0.8 && spDt <= 4.5) {
           const accelMs2 = ((currentSpeedKmh - tr.prevSpeedKmh) / 3.6) / spDt;
           if (accelMs2 >= 2.6 && currentSpeedKmh >= 20) tr.hardAccelCount = (tr.hardAccelCount || 0) + 1;
           else if (accelMs2 <= -3.0 && tr.prevSpeedKmh >= 22) tr.hardBrakeCount = (tr.hardBrakeCount || 0) + 1;
           tr.prevSpeedKmh = currentSpeedKmh;
           tr.prevSpeedAt = ts;
-        } else if (spDt > 6.0) {
+        } else if (spDt > 4.5) {
           tr.prevSpeedKmh = currentSpeedKmh;
           tr.prevSpeedAt = ts;
         }
@@ -1427,7 +1707,8 @@ window.GP_GPS = (function () {
       targetCar.tripLogs = targetCar.tripLogs || [];
       const trEndedAt = Date.now();
       const trStartedAt = Number(trip.startedAt || (trEndedAt - effectiveMs));
-      const isCold = detectColdStart(targetCar, trStartedAt);
+      const parkedMin = computeParkedMinutes(targetCar, trStartedAt);
+      const isCold = parkedMin === null || parkedMin >= 45;
       const distFields = resolveDistrictFields(trip.startLat, trip.startLng, trip.endLat, trip.endLng);
 
       targetCar.tripLogs.unshift(Object.assign({
@@ -1436,7 +1717,9 @@ window.GP_GPS = (function () {
         time: new Date(trEndedAt).toTimeString().slice(0, 5),
         startedAt: trStartedAt,
         endedAt: trEndedAt,
+        parkedMin: parkedMin,
         coldStart: isCold,
+        acActive: trip.acActive === true || isAcActive(),
         mi: Number(mi.toFixed(2)),
         km: Number(km.toFixed(2)),
         durMin: durMin,
@@ -1445,7 +1728,16 @@ window.GP_GPS = (function () {
         heavyTrafficMs: heavyTrafficMs,
         slowTrafficMs: slowTrafficMs,
         idleMs: Number(trip.idleMs || 0),
+        preMoveIdleMs: Math.min(PRE_MOVE_IDLE_CAP_MS, Math.max(0, Number(trip.preMoveIdleMs || 0))),
         stopCount: Math.round(Number(trip.stopCount || 0)),
+        dist0_15: Number((trip.dist0_15 || 0).toFixed(3)),
+        dist15_35: Number((trip.dist15_35 || 0).toFixed(3)),
+        dist35_60: Number((trip.dist35_60 || 0).toFixed(3)),
+        dist60_95: Number((trip.dist60_95 || 0).toFixed(3)),
+        dist95Plus: Number((trip.dist95Plus || 0).toFixed(3)),
+        posKineticSum: Number((trip.posKineticSum || 0).toFixed(2)),
+        vspEnergyKwh: Number((trip.vspEnergyKwh || 0).toFixed(4)),
+        dfcoMs: Math.max(0, Math.round(Number(trip.dfcoMs || 0))),
         trafficPct: trafficPct,
         maxSpeedKmh: Math.round(Number(trip.maxSpeedKmh || 0)),
         hardAccelCount: Math.round(Number(trip.hardAccelCount || 0)),
@@ -1458,6 +1750,7 @@ window.GP_GPS = (function () {
       }, distFields));
 
       archiveOverflowTrips(targetCar);
+      recomputeAutoLearning(targetCar);
       window.GP_UTILS.showToast('+' + deltaInUnit.toFixed(2) + ' ' + window.GP_UTILS.unitShort(targetCar.unit) + (isEn() ? ' added' : ' დაემატა'));
       if (typeof app.syncLocalReminders === 'function') app.syncLocalReminders(true);
     } else {
@@ -1501,8 +1794,122 @@ window.GP_GPS = (function () {
     if (removed && removed.dashRateL100) {
       recomputeCarCalibration(car);
     }
+    recomputeAutoLearning(car);
     app.persist();
     renderUi();
+  }
+
+  /* ==================== DUAL-FACTOR AUTO-LEARNING FROM FULL-TANK FILL-UPS ==================== */
+  function parseIsoDateMs(isoDate, endOfDay) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate))) return 0;
+    const t = Date.parse(String(isoDate) + (endOfDay ? 'T23:59:59' : 'T00:00:00'));
+    return isNaN(t) ? 0 : t;
+  }
+
+  function recomputeAutoLearning(car) {
+    if (!car) return;
+    const fuelLogs = Array.isArray(car.fuelLogs) ? car.fuelLogs.slice() : [];
+    const trips = Array.isArray(car.tripLogs) ? car.tripLogs : [];
+    const resetAt = Number(car.autoCalibResetAt || 0);
+
+    if (fuelLogs.length < 2 || trips.length === 0) {
+      car.urbanCalib = 1.0;
+      car.highwayCalib = 1.0;
+      car.autoCalibCount = 0;
+      return;
+    }
+
+    // Sort fuel logs oldest -> newest by odometer then date
+    fuelLogs.sort((a, b) => {
+      const od = Number(a.odo || 0) - Number(b.odo || 0);
+      if (od !== 0) return od;
+      return String(a.date || '').localeCompare(String(b.date || ''));
+    });
+
+    const isMi = car.unit === 'mi';
+    const miToKm = (window.GP_DATA && window.GP_DATA.MI_TO_KM) || 1.60934;
+    let uCal = 1.0;
+    let hCal = 1.0;
+    let learnedCount = 0;
+
+    let prevFullIdx = -1;
+    for (let i = 0; i < fuelLogs.length; i++) {
+      const f = fuelLogs[i];
+      if (!f || !f.full) continue;
+      if (prevFullIdx === -1) {
+        prevFullIdx = i;
+        continue;
+      }
+
+      const prevFull = fuelLogs[prevFullIdx];
+      const currFull = f;
+      const currEndMs = (currFull.createdAt && Number(currFull.createdAt) > 0)
+        ? Number(currFull.createdAt)
+        : parseIsoDateMs(currFull.date, true);
+      if (resetAt > 0 && currEndMs > 0 && currEndMs < resetAt) {
+        prevFullIdx = i;
+        continue;
+      }
+
+      const odoDiffNative = Number(currFull.odo || 0) - Number(prevFull.odo || 0);
+      const odoDeltaKm = isMi ? (odoDiffNative * miToKm) : odoDiffNative;
+
+      let pumpLiters = 0;
+      for (let k = prevFullIdx + 1; k <= i; k++) {
+        pumpLiters += Math.max(0, Number((fuelLogs[k] && fuelLogs[k].liters) || 0));
+      }
+
+      if (odoDeltaKm >= 40 && odoDeltaKm <= 1600 && pumpLiters >= 2.0) {
+        const startMs = parseIsoDateMs(prevFull.date, false);
+        const endMs = currEndMs || Date.now();
+        const prevOdo = Number(prevFull.odo || 0);
+        const currOdo = Number(currFull.odo || 0);
+
+        // Match GPS trips inside this full-tank odometer/date window
+        const matched = trips.filter(tr => {
+          if (!tr || Number(tr.km || 0) < 0.15) return false;
+          const trOdo = Number(tr.newOdo || 0);
+          if (trOdo > 0 && prevOdo > 0 && currOdo > prevOdo) {
+            return trOdo > prevOdo && trOdo <= (currOdo + 3);
+          }
+          const trEnd = parseTripEndedMs(tr);
+          return trEnd > 0 && startMs > 0 && trEnd >= startMs && trEnd <= endMs;
+        });
+
+        let gpsKm = 0;
+        let predLiters = 0;
+        let urbanKm = 0;
+        matched.forEach(tr => {
+          const an = computeTripAnalytics(tr, car);
+          const tKm = Number(tr.km || 0);
+          gpsKm += tKm;
+          predLiters += Number(an.rawEstQty || 0);
+          urbanKm += tKm * (typeof an.urbanShare === 'number' ? an.urbanShare : 0.65);
+        });
+
+        // Require meaningful GPS coverage of the tank interval & reject extreme outliers
+        if (gpsKm >= odoDeltaKm * 0.72 && gpsKm <= odoDeltaKm * 1.18 && predLiters > 1.0) {
+          const scaledPred = predLiters * (odoDeltaKm / gpsKm);
+          const ratio = pumpLiters / scaledPred;
+          if (ratio >= 0.65 && ratio <= 1.40) {
+            const targetRatio = Math.max(0.80, Math.min(1.25, ratio));
+            const uShare = Math.max(0, Math.min(1, urbanKm / gpsKm));
+            const hShare = 1 - uShare;
+            const alphaU = 0.25 * uShare;
+            const alphaH = 0.25 * hShare;
+            uCal = Math.max(0.80, Math.min(1.25, uCal * (1 - alphaU) + targetRatio * alphaU));
+            hCal = Math.max(0.80, Math.min(1.25, hCal * (1 - alphaH) + targetRatio * alphaH));
+            learnedCount += 1;
+          }
+        }
+      }
+
+      prevFullIdx = i;
+    }
+
+    car.urbanCalib = Number(uCal.toFixed(4));
+    car.highwayCalib = Number(hCal.toFixed(4));
+    car.autoCalibCount = learnedCount;
   }
 
   /* ==================== PER-VEHICLE ONBOARD COMPUTER AUTO-CALIBRATION ==================== */
@@ -1521,9 +1928,13 @@ window.GP_GPS = (function () {
     }
 
     let cal = 1.0;
+    const uCal = (typeof car.urbanCalib === 'number' && !isNaN(car.urbanCalib) && car.urbanCalib > 0) ? Math.min(1.25, Math.max(0.80, car.urbanCalib)) : 1.0;
+    const hCal = (typeof car.highwayCalib === 'number' && !isNaN(car.highwayCalib) && car.highwayCalib > 0) ? Math.min(1.25, Math.max(0.80, car.highwayCalib)) : 1.0;
     calibrated.forEach((t, idx) => {
       const an = computeTripAnalytics(t, car);
-      const rawRate = Math.max(0.1, Number(an.rawEstRate || an.baseCons || 8));
+      const uShare = typeof an.urbanShare === 'number' ? an.urbanShare : 0.65;
+      const autoF = (uShare * uCal) + ((1 - uShare) * hCal);
+      const rawRate = Math.max(0.1, Number(an.rawEstRate || an.baseCons || 8) * autoF);
       const tripRatio = Math.min(1.40, Math.max(0.70, t.dashRateL100 / rawRate));
       cal = idx === 0
         ? (0.5 * 1.0 + 0.5 * tripRatio)
@@ -1584,8 +1995,11 @@ window.GP_GPS = (function () {
         : an.dashRateL100.toFixed(1);
     }
 
-    const calStatusHtml = an.calCount > 0
-      ? `<div style="font-size:11px;color:var(--muted);margin-bottom:10px;">${en ? 'Current calibration:' : 'მიმდინარე კალიბრაცია:'} <strong style="color:var(--accent-text);">×${an.calFactor.toFixed(2)}</strong> (${an.calCount} ${en ? 'trips' : 'მგზავრობიდან'})</div>`
+    const calStatusHtml = (an.calCount > 0 || an.autoCalibCount > 0)
+      ? `<div style="font-size:11px;color:var(--muted);margin-bottom:10px;line-height:1.45;">
+          ${an.calCount > 0 ? `<div>${en ? 'Onboard calibration:' : 'ბორტკომპიუტერის კალიბრაცია:'} <strong style="color:var(--accent-text);">×${Number(car.fuelCalibration || 1).toFixed(2)}</strong> (${an.calCount} ${en ? 'trips' : 'მგზავრობიდან'})</div>` : ''}
+          ${an.autoCalibCount > 0 ? `<div>${en ? 'Full-tank Auto-Learning' : 'ავტო-სწავლება სრული ავზით'} (${an.autoCalibCount}): <strong style="color:var(--green-text);">${en ? 'Urban' : 'ქალაქი'} ×${an.urbanCalib.toFixed(2)} • ${en ? 'Highway' : 'ტრასა'} ×${an.highwayCalib.toFixed(2)}</strong></div>` : ''}
+        </div>`
       : '';
 
     const unitToggleHtml = an.isEv
@@ -1616,7 +2030,7 @@ window.GP_GPS = (function () {
         <input id="calDashInput" class="input" type="number" step="0.1" inputmode="decimal" value="${U.esc(prefillVal)}" placeholder="${U.esc(placeholder)}" />
       </div>
       <div class="modal-actions" style="gap:8px;">
-        ${an.calCount > 0 ? `<button type="button" class="btn btn-ghost" onclick="window.GP_GPS.resetFuelCalibration()">${en ? 'Reset (1.00)' : 'განულება (1.00)'}</button>` : ''}
+        ${(an.calCount > 0 || an.autoCalibCount > 0) ? `<button type="button" class="btn btn-ghost" onclick="window.GP_GPS.resetFuelCalibration()">${en ? 'Reset (1.00)' : 'განულება (1.00)'}</button>` : ''}
         <button type="button" class="btn btn-cyan" style="flex:1;" onclick="window.GP_GPS.applyTripCalibration('${U.esc(tr.id)}')">${en ? 'Save' : 'შენახვა'}</button>
       </div>
     `);
@@ -1677,6 +2091,10 @@ window.GP_GPS = (function () {
     });
     car.fuelCalibration = 1.0;
     car.fuelCalibrationCount = 0;
+    car.urbanCalib = 1.0;
+    car.highwayCalib = 1.0;
+    car.autoCalibCount = 0;
+    car.autoCalibResetAt = Date.now();
     app.persist();
     U.closeModal();
     if (typeof app.renderAll === 'function') app.renderAll();
@@ -1769,7 +2187,14 @@ window.GP_GPS = (function () {
     const summarySub = document.getElementById('gpsSummarySub');
     const accTxt = document.getElementById('gpsAccTxt');
     const nextOdoEl = document.getElementById('gpsNextOdo');
+    const acBtn = document.getElementById('gpsAcToggleBtn');
     const autoChip = document.getElementById('gpsAutoChip');
+    if (acBtn) {
+      const acOn = isAcActive();
+      acBtn.classList.toggle('on', acOn);
+      acBtn.textContent = acOn ? 'A/C ON' : 'A/C';
+      acBtn.title = en ? 'Climate A/C Load (+0.55 L/h)' : 'კონდიციონერის (A/C) დატვირთვა (+0.55 ლ/სთ)';
+    }
     const deckAct = document.getElementById('gpsDeckActions');
     const priEl = document.getElementById('gpsTripPrimary');
     const secEl = document.getElementById('gpsTripSecondary');
@@ -1867,7 +2292,7 @@ window.GP_GPS = (function () {
     const liveStrip = document.getElementById('gpsLiveAnalyticsBar');
     if (liveStrip) {
       if (watching && trip) {
-        const liveAn = computeTripAnalytics(Object.assign({ km: km }, trip), targetCar);
+        const liveAn = computeTripAnalytics(Object.assign({ km: km, acActive: isAcActive() }, trip), targetCar);
         const trTxt = liveAn.trafficPct !== null
           ? ((en ? 'Traffic ' : 'საცობი ') + liveAn.trafficPct + '%')
           : (en ? 'Tracking begins on movement' : 'ათვლა დაიწყება დაძვრისას');
@@ -1997,15 +2422,15 @@ window.GP_GPS = (function () {
                   <span style="color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                     ${an.dashRateL100
                       ? ((en ? 'Onboard: ' : 'ბორტკომპიუტერი: ') + '<strong style="color:var(--text-soft);">' + (!an.isEv && car.unit === 'mi' ? ((MPG_FACTOR / an.dashRateL100).toFixed(1) + ' MPG') : (an.dashRateL100.toFixed(1) + ' ' + an.rateUnit)) + '</strong>' + (an.calCount > 0 ? (' • ×' + an.calFactor.toFixed(2)) : ''))
-                      : (an.calCount > 0
-                        ? ((en ? 'Calibration: ' : 'კალიბრაცია: ') + '<strong style="color:var(--accent-text);">×' + an.calFactor.toFixed(2) + '</strong> (' + an.calCount + ')')
+                      : ((an.calCount > 0 || an.autoCalibCount > 0)
+                        ? ((en ? 'Calibration: ' : 'კალიბრაცია: ') + '<strong style="color:var(--accent-text);">×' + an.calFactor.toFixed(2) + '</strong>' + (an.autoCalibCount > 0 ? (' • ' + (en ? 'Auto-Learned' : 'ავტო-სწავლება')) : (' (' + an.calCount + ')')))
                         : (en ? 'Compare with onboard computer' : 'შეადარეთ ბორტკომპიუტერის ხარჯს'))}
                   </span>
                   <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 9px;font-size:11px;white-space:nowrap;flex-shrink:0;" onclick="window.GP_GPS.openCalibrationModal('${U.esc(tr.id)}')">${an.dashRateL100 ? (en ? 'Edit' : 'შეცვლა') : (en ? 'Calibrate' : 'ბორტკომპიუტერით დაკალიბრება')}</button>
                 </div>
 
                 <div class="trip-style-row">
-                  <span style="font-size:11px;color:var(--muted);">${en ? 'Max:' : 'მაქს:'} <strong style="color:var(--text-soft);">${an.maxSpeed > 0 ? an.maxSpeed + (en ? ' km/h' : ' კმ/სთ') : '—'}</strong> • ${en ? 'Accel/Brake:' : 'აჩქ/მუხრ:'} <strong style="color:var(--text-soft);">${an.hardAccel}/${an.hardBrake}</strong> • ${en ? 'Odo:' : 'ოდო:'} <strong style="color:var(--text-soft);">${U.fmtInt(tr.newOdo)}</strong>${an.isColdStart ? (en ? ' • Cold Start' : ' • ცივი სტარტი') : ''}${(an.altGainM >= 10 || an.altLossM >= 10) ? (' • ↗ +' + an.altGainM + (en ? 'm ↘ -' : 'მ ↘ -') + an.altLossM + (en ? 'm' : 'მ')) : ''}</span>
+                  <span style="font-size:11px;color:var(--muted);">${en ? 'Max:' : 'მაქს:'} <strong style="color:var(--text-soft);">${an.maxSpeed > 0 ? an.maxSpeed + (en ? ' km/h' : ' კმ/სთ') : '—'}</strong> • ${en ? 'Accel/Brake:' : 'აჩქ/მუხრ:'} <strong style="color:var(--text-soft);">${an.hardAccel}/${an.hardBrake}</strong> • ${en ? 'Odo:' : 'ოდო:'} <strong style="color:var(--text-soft);">${U.fmtInt(tr.newOdo)}</strong>${an.acActive ? ' • A/C' : ''}${an.isColdStart ? (en ? ' • Cold Start' : ' • ცივი სტარტი') : ''}${(an.altGainM >= 10 || an.altLossM >= 10) ? (' • ↗ +' + an.altGainM + (en ? 'm ↘ -' : 'მ ↘ -') + an.altLossM + (en ? 'm' : 'მ')) : ''}</span>
                   <button type="button" class="btn btn-danger btn-sm" style="padding:4px 8px;" onclick="window.GP_GPS.deleteTripLog('${U.esc(tr.id)}')" aria-label="${en ? 'Delete' : 'წაშლა'}">${IC.trash(12)}</button>
                 </div>
               </div>
@@ -2035,6 +2460,9 @@ window.GP_GPS = (function () {
     openCalibrationModal,
     applyTripCalibration,
     resetFuelCalibration,
+    recomputeAutoLearning,
+    toggleAcActive,
+    isAcActive,
     setCalInputMode,
     syncNativeTrips,
     pushNativeAutoConfig,
