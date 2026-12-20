@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0a0e0d" />
+  <meta name="theme-color" content="#0b0e13" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Garage PRO" />
@@ -34,6 +34,9 @@
       </div>
     </button>
     <div class="topbar-right">
+      <button type="button" class="icon-top-btn add-car-top-btn" id="addCarTopBtn" onclick="window.GP_WIZARD.openAddWizard()" title="ავტომობილის დამატება" aria-label="ავტომობილის დამატება">
+        <svg class="gp-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      </button>
       <button type="button" class="icon-top-btn settings-gear-btn" id="settingsTopBtn" onclick="window.GP_APP.openSettingsModal()" title="პარამეტრები" aria-label="პარამეტრები">
         <svg class="gp-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
@@ -70,7 +73,7 @@
     <section id="onboardingView" style="display:none;"></section>
 
     <div id="appTabsWrap">
-      <!-- ==================== TAB 1: ავტომობილი (v1 STUDIO) ==================== -->
+      <!-- ==================== TAB 1: გარაჟი (v2 CARBON SHOWROOM) ==================== -->
       <section id="tab-garage" class="tab-view active">
         <div id="whatsNewBanner" role="status" aria-live="polite">
           <div class="whats-new-head">
@@ -85,30 +88,12 @@
         <!-- Local Reminder Banner Fallback (Web/iOS & urgent alerts) -->
         <div id="reminderAlertBanner" style="display:none;"></div>
 
-        <!-- Horizontal Multi-Vehicle Strip (Hidden automatically when user has only 1 vehicle) -->
-        <div class="car-strip" id="carStrip" style="display:none;"></div>
+        <!-- Top Compact Active Status Pill (Radar + Oil Countdown) -->
+        <div id="showroomStatusPillWrap"></div>
 
-        <!-- Sculptural Studio Vehicle Centerpiece + Health Ring + Odometer -->
-        <div class="card studio-stage-card" id="studioStageCard">
-          <div id="studioHealthRingWrap"></div>
-
-          <div class="studio-odo-strip">
-            <div style="min-width:0;">
-              <div class="studio-odo-main">
-                <span class="odo-big tnum" id="heroOdoVal">0</span>
-                <span class="odo-unit-tag" id="heroOdoUnit">კმ</span>
-              </div>
-              <div class="studio-odo-sub tnum">
-                ≈ <strong id="heroOdoAlt" style="color:var(--text-soft);">0</strong> <span id="heroOdoAltUnit">მილი</span> • <span id="heroEngineBadge">—</span>
-              </div>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="odoDrawerBtn" onclick="window.GP_APP.toggleOdoDrawer()">
-              <svg class="gp-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
-              <span>შეცვლა</span>
-            </button>
-          </div>
-
-          <!-- Collapsible Quick Odometer Edit Drawer -->
+        <!-- Carbon Dotted-Grid Showroom Hero Card + Inline Odometer Drawer -->
+        <div class="carbon-hero-card" id="studioHeroCard">
+          <div id="studioHeroBody"></div>
           <div id="odoEditDrawer" class="odo-edit-drawer" style="display:none;">
             <div class="row">
               <input type="number" id="odoInput" placeholder="ახალი გარბენი" inputmode="numeric" />
@@ -118,8 +103,16 @@
           </div>
         </div>
 
-        <!-- Crisp 2x2 Interactive Status Grid (Oil • Deadlines • Consumption • Services) -->
-        <div class="studio-grid-2x2" id="studioGrid2x2"></div>
+        <!-- 2 Side-by-Side KPI Cards (Monthly Spend & Avg Consumption) -->
+        <div class="showroom-kpi-grid" id="studioKpiGrid"></div>
+
+        <!-- Signature Telemetry Condition Block (Capsule Gauge + 4 Equalizer Bars) -->
+        <div class="card showroom-telemetry-card" id="studioTelemetryCard"></div>
+      </section>
+
+      <!-- ==================== CENTER TAB: რადარი (COCKPIT SAFETY RADAR) ==================== -->
+      <section id="tab-radar" class="tab-view">
+        <div id="radarTabRoot"></div>
       </section>
 
       <!-- ==================== TAB 2: საწვავი (CLEAN FUEL TAB) ==================== -->
@@ -298,28 +291,37 @@
     <div id="spotlightCard" class="spotlight-card"></div>
   </div>
 
-  <!-- Sleek 3+1 Bottom Navigation Bar (3 Main Tabs + Elevated "+" Quick Tools) -->
-  <nav class="bottom-nav bottom-nav-studio" id="bottomNav">
+  <!-- Floating 5-Slot Carbon Dock: გარაჟი | ხელსაწყოები | [RADAR FAB] | საწვავი | მგზავრობა -->
+  <nav class="bottom-nav bottom-nav-v2" id="bottomNav" aria-label="მთავარი ნავიგაცია">
     <button type="button" class="nav-btn active" id="navTabGarage" data-tab="garage" onclick="window.GP_APP.switchTab('garage')">
       <span class="ico">
-        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
+        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
       </span>
-      <span>ავტომობილი</span>
+      <span>გარაჟი</span>
     </button>
+    <button type="button" class="nav-btn" id="navQuickToolsBtn" onclick="window.GP_APP.openQuickToolsSheet()" title="ხელსაწყოები" aria-label="ხელსაწყოები">
+      <span class="ico">
+        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+      </span>
+      <span>ხელსაწყო</span>
+    </button>
+    <div class="nav-fab-slot">
+      <button type="button" class="nav-radar-fab" id="navTabRadar" data-tab="radar" onclick="window.GP_APP.switchTab('radar')" title="რადარი" aria-label="რადარი">
+        <svg class="gp-ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v3"/><path d="M12 18v3"/><path d="M3 12h3"/><path d="M18 12h3"/><circle cx="12" cy="12" r="3"/><path d="m12 12 5-5"/></svg>
+      </button>
+      <span class="nav-fab-lbl" id="navTabRadarLbl">რადარი</span>
+    </div>
     <button type="button" class="nav-btn" id="navTabFuel" data-tab="fuel" onclick="window.GP_APP.switchTab('fuel')">
       <span class="ico">
-        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22h12"/><path d="M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/></svg>
+        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22h12"/><path d="M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/></svg>
       </span>
       <span>საწვავი</span>
     </button>
     <button type="button" class="nav-btn" id="navTabTrips" data-tab="trips" onclick="window.GP_APP.switchTab('trips')">
       <span class="ico">
-        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+        <svg class="gp-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
       </span>
       <span>მგზავრობა</span>
-    </button>
-    <button type="button" class="nav-quick-btn" id="navQuickToolsBtn" onclick="window.GP_APP.openQuickToolsSheet()" title="სწრაფი ინსტრუმენტები" aria-label="სწრაფი ინსტრუმენტები">
-      <svg class="gp-ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
     </button>
   </nav>
 
@@ -338,6 +340,7 @@
   <script src="./js/gps.js"></script>
   <script src="./js/charts.js"></script>
   <script src="./js/prices.js"></script>
+  <script src="./js/radar.js"></script>
   <script src="./js/updater.js"></script>
   <script src="./js/pdf.js"></script>
   <script src="./js/qrcode.min.js"></script>

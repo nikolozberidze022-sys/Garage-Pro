@@ -21,6 +21,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_PATH = os.path.join(ROOT, "data", "stations.json")
 EV_OUT_PATH = os.path.join(ROOT, "data", "ev-stations.json")
+CAM_OUT_PATH = os.path.join(ROOT, "data", "cameras.json")
 
 OVERPASS_URLS = [
     "https://overpass.openstreetmap.fr/api/interpreter",
@@ -64,6 +65,25 @@ EV_QUERY_BBOX = (
     'way["amenity"="charging_station"](41.04,40.00,43.45,46.75);'
     ');'
     'out center tags;'
+)
+
+CAM_QUERY_AREA = (
+    '[out:json][timeout:45];'
+    'area["ISO3166-1"="GE"]["admin_level"="2"]->.ge;'
+    '('
+    'node["highway"="speed_camera"](area.ge);'
+    'node["enforcement"="maxspeed"](area.ge);'
+    ');'
+    'out tags;'
+)
+
+CAM_QUERY_BBOX = (
+    '[out:json][timeout:45];'
+    '('
+    'node["highway"="speed_camera"](41.04,40.00,43.45,46.75);'
+    'node["enforcement"="maxspeed"](41.04,40.00,43.45,46.75);'
+    ');'
+    'out tags;'
 )
 
 BRAND_RULES = [
@@ -643,11 +663,137 @@ def sync_ev_stations(repair_only=False):
     return 0
 
 
+def load_existing_cameras():
+    if not os.path.exists(CAM_OUT_PATH):
+        return []
+    try:
+        with open(CAM_OUT_PATH, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        items = raw.get("cameras", []) if isinstance(raw, dict) else []
+        cleaned = []
+        for c in items:
+            if not isinstance(c, dict):
+                continue
+            lat = round(float(c.get("lat", 0)), 5)
+            lng = round(float(c.get("lng", 0)), 5)
+            road_ka = repair_text(c.get("roadKa", ""))
+            road_en = repair_text(c.get("roadEn", ""))
+            city = repair_text(c.get("city", ""))
+            if not is_inside_georgia(lat, lng, road_ka, city, road_en):
+                continue
+            ctype = "section" if str(c.get("type", "")).lower() == "section" else "fixed"
+            try:
+                limit = int(round(float(c.get("limit", 60))))
+            except Exception:
+                limit = 60
+            limit = max(30, min(130, limit))
+            rec = {
+                "id": str(c.get("id") or f"cam_{lat}_{lng}"),
+                "type": ctype,
+                "limit": limit,
+                "lat": lat,
+                "lng": lng,
+                "roadKa": (road_ka or road_en or "სიჩქარის კამერა")[:72],
+                "roadEn": (road_en or road_ka or "Speed Camera")[:72],
+                "city": city[:40],
+            }
+            if ctype == "section" and c.get("endLat") is not None and c.get("endLng") is not None:
+                rec["endLat"] = round(float(c["endLat"]), 5)
+                rec["endLng"] = round(float(c["endLng"]), 5)
+                if c.get("lengthKm") is not None:
+                    rec["lengthKm"] = round(float(c["lengthKm"]), 1)
+            cleaned.append(rec)
+        return cleaned
+    except Exception:
+        return []
+
+
+def write_cameras(parsed):
+    parsed.sort(key=lambda x: (0 if x.get("type") == "section" else 1, x.get("city", ""), x["lat"]))
+    out = {
+        "updatedAt": time.strftime("%Y-%m-%d"),
+        "source": "OpenStreetMap Overpass + Georgia Safety Corridors (© OpenStreetMap contributors)",
+        "count": len(parsed),
+        "cameras": parsed,
+    }
+    serialized = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
+    if MOJIBAKE_RE.search(serialized):
+        raise ValueError("Refusing to write cameras.json: mojibake pattern detected!")
+    os.makedirs(os.path.dirname(CAM_OUT_PATH), exist_ok=True)
+    with open(CAM_OUT_PATH, "w", encoding="utf-8", newline="\n") as f:
+        f.write(serialized + "\n")
+    print("Updated data/cameras.json:", len(parsed), "cameras")
+
+
+def sync_cameras(repair_only=False):
+    existing = load_existing_cameras()
+    if repair_only:
+        if len(existing) < 5:
+            print("Not enough local cameras to repair.", file=sys.stderr)
+            return 1
+        write_cameras(existing)
+        return 0
+
+    elems = fetch_overpass((CAM_QUERY_AREA, CAM_QUERY_BBOX), 3, "speed cameras")
+    if not elems:
+        print("Overpass unavailable or rate-limited for cameras; keeping existing data/cameras.json intact.")
+        return 0
+
+    curated_sections = [c for c in existing if c.get("type") == "section"]
+    curated_fixed = [c for c in existing if c.get("type") != "section"]
+    parsed = list(curated_sections)
+    seen = [(c["lat"], c["lng"]) for c in parsed]
+
+    for el in elems:
+        tags = el.get("tags") or {}
+        lat = el.get("lat")
+        lng = el.get("lon")
+        if lat is None or lng is None:
+            continue
+        lat = round(float(lat), 5)
+        lng = round(float(lng), 5)
+        raw_name = repair_text(tags.get("name:ka") or tags.get("name") or tags.get("ref") or "")
+        city = repair_text(tags.get("addr:city:ka") or tags.get("addr:city") or "")
+        if not is_inside_georgia(lat, lng, raw_name, city, ""):
+            continue
+        if any(haversine_m(lat, lng, la, ln) < 120 for la, ln in seen):
+            continue
+        seen.append((lat, lng))
+        raw_spd = str(tags.get("maxspeed") or tags.get("speed") or "")
+        m_spd = re.search(r"(\d{2,3})", raw_spd)
+        limit = int(m_spd.group(1)) if m_spd else 60
+        limit = max(30, min(110, limit))
+        road_ka = raw_name if raw_name and not CYRILLIC_RE.search(raw_name) else "სიჩქარის კამერა"
+        road_en = repair_text(tags.get("name:en") or "") or (road_ka if not re.search(r"[\u10A0-\u10FF]", road_ka) else "Speed Camera")
+        parsed.append({
+            "id": f"osm_cam_{el.get('id')}",
+            "type": "fixed",
+            "limit": limit,
+            "lat": lat,
+            "lng": lng,
+            "roadKa": road_ka[:72],
+            "roadEn": road_en[:72],
+            "city": city[:40],
+        })
+
+    for cf in curated_fixed:
+        if not any(p.get("type") == "fixed" and haversine_m(p["lat"], p["lng"], cf["lat"], cf["lng"]) <= 220 for p in parsed):
+            parsed.append(cf)
+
+    if len(parsed) < 15:
+        print(f"Too few normalized cameras ({len(parsed)}); keeping existing data/cameras.json.")
+        return 0
+
+    write_cameras(parsed)
+    return 0
+
+
 def main():
     repair_only = "--repair-local" in sys.argv
     rc_fuel = sync_fuel_stations(repair_only=repair_only)
     rc_ev = sync_ev_stations(repair_only=repair_only)
-    return 0 if (rc_fuel == 0 and rc_ev == 0) else 1
+    rc_cam = sync_cameras(repair_only=repair_only)
+    return 0 if (rc_fuel == 0 and rc_ev == 0 and rc_cam == 0) else 1
 
 
 if __name__ == "__main__":

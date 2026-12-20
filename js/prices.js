@@ -372,15 +372,52 @@ window.GP_PRICES = (function () {
     window.open(url, '_blank', 'noopener,noreferrer');
   }
 
+  function getDefaultNavigator() {
+    const app = window.GP_APP;
+    const val = app && app.state && app.state.defaultNavigator;
+    return ['yandex', 'gmaps', 'waze'].includes(val) ? val : 'gmaps';
+  }
+
   function navigateToStation(lat, lng, provider) {
     const la = Number(lat);
     const lo = Number(lng);
     if (isNaN(la) || isNaN(lo)) return;
-    if (provider === 'waze') {
+    const p = provider || getDefaultNavigator();
+    if (p === 'yandex') {
+      openExternalUrl('https://yandex.com/maps/?rtext=~' + la.toFixed(6) + ',' + lo.toFixed(6) + '&rtt=auto');
+      return;
+    }
+    if (p === 'waze') {
       openExternalUrl('https://waze.com/ul?ll=' + la.toFixed(6) + ',' + lo.toFixed(6) + '&navigate=yes');
       return;
     }
     openExternalUrl('https://www.google.com/maps/dir/?api=1&destination=' + la.toFixed(6) + ',' + lo.toFixed(6) + '&travelmode=driving');
+  }
+
+  function buildNavButtonsHtml(lat, lng) {
+    const la = Number(lat);
+    const lo = Number(lng);
+    const defNav = getDefaultNavigator();
+    const list = [
+      { id: 'yandex', label: 'Yandex', dot: '#fc3f1d' },
+      { id: 'gmaps',  label: 'Google', dot: '#34a853' },
+      { id: 'waze',   label: 'Waze',   dot: '#33ccff' }
+    ].sort((a, b) => (a.id === defNav ? -1 : (b.id === defNav ? 1 : 0)));
+
+    return `
+      <div class="nav3-grid">
+        ${list.map(item => {
+          const isDef = item.id === defNav;
+          return `
+            <button type="button" class="nav3-btn ${isDef ? 'is-default' : ''}" onclick="window.GP_PRICES.navigateToStation(${la}, ${lo}, '${item.id}')">
+              <span class="nav3-dot" style="background:${item.dot};"></span>
+              <span>${item.label}</span>
+              ${isDef ? '<span class="nav3-star" aria-hidden="true">★</span>' : ''}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
   }
 
   function openBrandSearchOnMaps(brandName, userLat, userLng) {
@@ -514,6 +551,9 @@ window.GP_PRICES = (function () {
   }
 
   function onNativeLocationPermissionResult(granted) {
+    if (window.GP_RADAR && typeof window.GP_RADAR.onNativeLocationPermissionResult === 'function') {
+      window.GP_RADAR.onNativeLocationPermissionResult(granted);
+    }
     const lookup = pendingNearestLookup;
     if (!lookup || !lookup.id) return;
     if (granted) {
@@ -603,12 +643,7 @@ window.GP_PRICES = (function () {
                   <div class="nearest-dist tnum">${U.esc(formatDistLabel(s.distKm))}</div>
                 </div>
                 <div class="nearest-actions">
-                  <button type="button" class="btn btn-cyan btn-sm" style="flex:1;" onclick="window.GP_PRICES.navigateToStation(${Number(s.lat)}, ${Number(s.lng)}, 'gmaps')">
-                    ${IC.nav(13)} ${en ? 'Navigate' : 'ნავიგაცია'}
-                  </button>
-                  <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_PRICES.navigateToStation(${Number(s.lat)}, ${Number(s.lng)}, 'waze')">
-                    Waze
-                  </button>
+                  ${buildNavButtonsHtml(s.lat, s.lng)}
                 </div>
               </div>
             `;
@@ -807,12 +842,7 @@ window.GP_PRICES = (function () {
                   <div class="nearest-dist tnum">${U.esc(formatDistLabel(s.distKm))}</div>
                 </div>
                 <div class="nearest-actions">
-                  <button type="button" class="btn btn-cyan btn-sm" style="flex:1;" onclick="window.GP_PRICES.navigateToStation(${Number(s.lat)}, ${Number(s.lng)}, 'gmaps')">
-                    ${IC.nav(13)} ${en ? 'Navigate' : 'ნავიგაცია'}
-                  </button>
-                  <button type="button" class="btn btn-ghost btn-sm" onclick="window.GP_PRICES.navigateToStation(${Number(s.lat)}, ${Number(s.lng)}, 'waze')">
-                    Waze
-                  </button>
+                  ${buildNavButtonsHtml(s.lat, s.lng)}
                 </div>
               </div>
             `;
@@ -1512,6 +1542,9 @@ window.GP_PRICES = (function () {
     onNativeLocationPermissionResult,
     openAppLocationSettings,
     openDeviceLocationSettings,
+    getDefaultNavigator,
+    buildNavButtonsHtml,
+    getForegroundPositionOnce,
     navigateToStation,
     openBrandSearchOnMaps,
     openEvSearchOnMaps,

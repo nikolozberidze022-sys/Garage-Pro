@@ -19,15 +19,15 @@ jobs:
       - name: Sync Georgia fuel & EV charging stations from Overpass API
         run: python3 scripts/update_stations.py
 
-      - name: Commit updated data/stations.json and data/ev-stations.json if changed
+      - name: Commit updated data/stations.json, data/ev-stations.json, and data/cameras.json if changed
         run: |
           git config user.name "Garage PRO Bot"
           git config user.email "bot@garagepro.local"
-          if git diff --quiet data/stations.json data/ev-stations.json; then
-            echo "data/stations.json and data/ev-stations.json unchanged"
+          if git diff --quiet data/stations.json data/ev-stations.json data/cameras.json; then
+            echo "data/stations.json, data/ev-stations.json, and data/cameras.json unchanged"
           else
-            git add data/stations.json data/ev-stations.json
-            git commit -m "chore: monthly update of Georgia fuel & EV stations database"
+            git add data/stations.json data/ev-stations.json data/cameras.json
+            git commit -m "chore: monthly update of Georgia fuel, EV & safety camera databases"
             git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git push
           fi

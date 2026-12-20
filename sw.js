@@ -1,4 +1,4 @@
-const CACHE_NAME = 'garage-pro-v35';
+const CACHE_NAME = 'garage-pro-v36';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,15 @@ const ASSETS = [
   './data/georgia-districts.js',
   './data/stations.json',
   './data/ev-stations.json',
+  './data/cameras.json',
+  './data/cars/sedan.jpg',
+  './data/cars/crossover.jpg',
+  './data/cars/suv.jpg',
+  './data/cars/hatchback.jpg',
+  './data/cars/coupe.jpg',
+  './data/cars/ev_fastback.jpg',
+  './data/cars/minivan.jpg',
+  './data/cars/pickup.jpg',
   './data/obd.js',
   './data/guide.js',
   './data/prices.json',
@@ -25,6 +34,7 @@ const ASSETS = [
   './js/gps.js',
   './js/charts.js',
   './js/prices.js',
+  './js/radar.js',
   './js/updater.js',
   './js/pdf.js',
   './js/qrcode.min.js',

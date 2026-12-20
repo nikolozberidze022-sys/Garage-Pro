@@ -9,12 +9,14 @@ window.GP_STORAGE = (function () {
 
   function createEmptyRootState() {
     return {
-      schemaVersion: 4,
-      theme: 'emerald',
-      lastDarkTheme: 'emerald',
+      schemaVersion: 5,
+      theme: 'carbon',
+      lastDarkTheme: 'carbon',
       lang: 'ka',
       fontScale: 1.05,
       remindersEnabled: true,
+      defaultNavigator: 'gmaps',
+      radar: { audioEnabled: true, alertDistanceM: 500 },
       activeVehicleId: null,
       plan: 'free',
       cloudSync: null,
@@ -30,9 +32,10 @@ window.GP_STORAGE = (function () {
 
   function normalizeThemeKey(raw) {
     if (raw === 'light' || raw === 'ceramic') return 'light';
-    if (raw === 'cockpit' || raw === 'silver' || raw === 'titanium' || raw === 'carbon') return 'cockpit';
+    if (raw === 'carbon' || raw === 'cockpit' || raw === 'silver' || raw === 'titanium') return 'carbon';
     if (raw === 'swiss' || raw === 'nordic' || raw === 'cobalt') return 'swiss';
-    return 'emerald';
+    if (raw === 'emerald') return 'emerald';
+    return 'carbon';
   }
 
   function normalizeVehicle(v) {
@@ -122,11 +125,18 @@ window.GP_STORAGE = (function () {
   function hydrateRoot(parsed) {
     const root = createEmptyRootState();
     root.theme = normalizeThemeKey(parsed.theme);
-    root.lastDarkTheme = normalizeThemeKey(parsed.lastDarkTheme || (root.theme !== 'light' ? root.theme : 'emerald'));
-    if (root.lastDarkTheme === 'light') root.lastDarkTheme = 'emerald';
+    root.lastDarkTheme = normalizeThemeKey(parsed.lastDarkTheme || (root.theme !== 'light' ? root.theme : 'carbon'));
+    if (root.lastDarkTheme === 'light') root.lastDarkTheme = 'carbon';
     root.lang = parsed.lang === 'en' ? 'en' : 'ka';
     root.fontScale = Number(parsed.fontScale || 1.05);
     root.remindersEnabled = parsed.remindersEnabled !== false;
+    root.defaultNavigator = ['yandex', 'gmaps', 'waze'].includes(parsed.defaultNavigator) ? parsed.defaultNavigator : 'gmaps';
+    const rawRadar = (parsed.radar && typeof parsed.radar === 'object') ? parsed.radar : {};
+    const distM = Number(rawRadar.alertDistanceM || 500);
+    root.radar = {
+      audioEnabled: rawRadar.audioEnabled !== false,
+      alertDistanceM: [300, 500, 800].includes(distM) ? distM : 500
+    };
     root.plan = parsed.plan || 'free';
     root.cloudSync = parsed.cloudSync || null;
     root.fuelCalc = Object.assign({ budgetGel: 50, grade: 'prem', discount: 0, mode: 'std' }, parsed.fuelCalc || {});

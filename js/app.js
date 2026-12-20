@@ -10,7 +10,7 @@ window.GP_APP = (function () {
   const D = window.GP_DATA;
   const IC = window.GP_ICONS;
 
-  const SPOTLIGHT_SEEN_KEY = 'garage_pro_studio_tutorial_v1_seen';
+  const SPOTLIGHT_SEEN_KEY = 'garage_pro_v2_spotlight_seen';
   const REMINDER_DISMISS_KEY = 'garage_pro_reminder_dismiss_day';
 
   let loaded = window.GP_STORAGE.loadState();
@@ -37,10 +37,10 @@ window.GP_APP = (function () {
   let spotlightStepIdx = -1;
 
   const THEMES = {
-    emerald: { label: 'Racing Emerald', dot: '#c9a96e', meta: '#0a0e0d', isLight: false },
-    light:   { label: 'Ceramic Studio', dot: '#f4f5f2', meta: '#f4f5f2', isLight: true },
-    cockpit: { label: 'Midnight Carbon', dot: '#d4874d', meta: '#08090c', isLight: false },
-    swiss:   { label: 'Nordic Cobalt', dot: '#4c8df6', meta: '#070b14', isLight: false }
+    carbon:  { label: 'Carbon Obsidian', dot: '#10e589', meta: '#0b0e13', isLight: false },
+    emerald: { label: 'Racing Emerald',  dot: '#c9a96e', meta: '#0a0e0d', isLight: false },
+    swiss:   { label: 'Nordic Cobalt',   dot: '#4c8df6', meta: '#070b14', isLight: false },
+    light:   { label: 'Ceramic Studio',  dot: '#f4f5f2', meta: '#f4f5f2', isLight: true }
   };
 
   function isEn() {
@@ -59,7 +59,7 @@ window.GP_APP = (function () {
 
   /* ==================== THEME & FONT ENGINE ==================== */
   function applyTheme() {
-    const t = THEMES[state.theme] ? state.theme : 'emerald';
+    const t = THEMES[state.theme] ? state.theme : 'carbon';
     state.theme = t;
     if (t === 'emerald') {
       document.documentElement.removeAttribute('data-theme');
@@ -106,7 +106,7 @@ window.GP_APP = (function () {
       setTheme('light');
     } else {
       const darkTarget = (state.lastDarkTheme && THEMES[state.lastDarkTheme] && !THEMES[state.lastDarkTheme].isLight)
-        ? state.lastDarkTheme : 'emerald';
+        ? state.lastDarkTheme : 'carbon';
       setTheme(darkTarget);
     }
   }
@@ -303,6 +303,38 @@ window.GP_APP = (function () {
       : (isEn() ? 'Reminders paused' : 'შეხსენებები გამორთულია'));
   }
 
+  function setDefaultNavigator(navId) {
+    if (!['yandex', 'gmaps', 'waze'].includes(navId)) return;
+    state.defaultNavigator = navId;
+    persist();
+    if (window.GP_RADAR && activeTab === 'radar') window.GP_RADAR.renderUi();
+    openSettingsModal();
+    const lbl = navId === 'yandex' ? 'Yandex Maps' : (navId === 'waze' ? 'Waze' : 'Google Maps');
+    U.showToast((isEn() ? 'Default navigator: ' : 'ძირითადი ნავიგატორი: ') + lbl);
+  }
+
+  function setRadarDistance(distM) {
+    const d = Number(distM);
+    if (![300, 500, 800].includes(d)) return;
+    state.radar = state.radar || { audioEnabled: true, alertDistanceM: 500 };
+    state.radar.alertDistanceM = d;
+    persist();
+    openSettingsModal();
+    U.showToast((isEn() ? 'Radar alert distance: ' : 'რადარის გაფრთხილება: ') + d + (isEn() ? ' m' : ' მ'));
+  }
+
+  function toggleRadarAudioSetting(reopenSettings) {
+    state.radar = state.radar || { audioEnabled: true, alertDistanceM: 500 };
+    state.radar.audioEnabled = state.radar.audioEnabled === false;
+    persist();
+    renderGarageTab();
+    if (window.GP_RADAR && activeTab === 'radar') window.GP_RADAR.renderUi();
+    if (reopenSettings) openSettingsModal();
+    U.showToast(state.radar.audioEnabled
+      ? (isEn() ? 'Radar audio alerts enabled' : 'რადარის ხმოვანი სიგნალი ჩართულია')
+      : (isEn() ? 'Radar audio muted' : 'რადარის ხმა გამორთულია'));
+  }
+
   /* ==================== SETTINGS MODAL (TOP-RIGHT GEAR ICON) ==================== */
   function openSettingsModal() {
     const en = isEn();
@@ -311,7 +343,9 @@ window.GP_APP = (function () {
     const playStore = window.GP_UPDATER && window.GP_UPDATER.isPlayStoreBuild();
     const isNative = !!(window.GarageProNative && typeof window.GarageProNative.isAvailable === 'function' && window.GarageProNative.isAvailable());
     const cfg = window.GP_PRICES_CONFIG || {};
-    const verStr = 'v' + (cfg.appVersionName || '1.0.25');
+    const verStr = 'v' + (cfg.appVersionName || '1.0.29');
+    const defNav = ['yandex', 'gmaps', 'waze'].includes(state.defaultNavigator) ? state.defaultNavigator : 'gmaps';
+    const rPrefs = state.radar || { audioEnabled: true, alertDistanceM: 500 };
 
     U.openModal(`
       <div class="modal-head">
@@ -325,13 +359,20 @@ window.GP_APP = (function () {
         <button type="button" class="seg-btn ${en ? 'active' : ''}" onclick="window.GP_I18N.setLang('en'); window.GP_APP.openSettingsModal();">English (EN)</button>
       </div>
 
+      <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px;">${en ? 'Default Navigator (Yandex / Google / Waze)' : 'ძირითადი ნავიგატორი (Yandex / Google / Waze)'}</div>
+      <div class="nav3-grid" style="margin-bottom:12px;">
+        <button type="button" class="nav3-btn ${defNav === 'yandex' ? 'is-default' : ''}" onclick="window.GP_APP.setDefaultNavigator('yandex')"><span class="nav3-dot" style="background:#fc3f1d;"></span><span>Yandex</span>${defNav === 'yandex' ? '<span class="nav3-star">★</span>' : ''}</button>
+        <button type="button" class="nav3-btn ${defNav === 'gmaps' ? 'is-default' : ''}" onclick="window.GP_APP.setDefaultNavigator('gmaps')"><span class="nav3-dot" style="background:#34a853;"></span><span>Google</span>${defNav === 'gmaps' ? '<span class="nav3-star">★</span>' : ''}</button>
+        <button type="button" class="nav3-btn ${defNav === 'waze' ? 'is-default' : ''}" onclick="window.GP_APP.setDefaultNavigator('waze')"><span class="nav3-dot" style="background:#33ccff;"></span><span>Waze</span>${defNav === 'waze' ? '<span class="nav3-star">★</span>' : ''}</button>
+      </div>
+
       <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px;">${en ? 'Appearance Mode' : 'რეჟიმი'}</div>
       <div class="seg-bar" style="margin-bottom:10px;">
         <button type="button" class="seg-btn ${!isLight ? 'active' : ''}" id="modalModeDark" onclick="window.GP_APP.setAppearanceMode('dark')">${en ? 'Dark' : 'მუქი რეჟიმი'}</button>
         <button type="button" class="seg-btn ${isLight ? 'active' : ''}" id="modalModeLight" onclick="window.GP_APP.setAppearanceMode('light')">${en ? 'Light' : 'თეთრი რეჟიმი'}</button>
       </div>
 
-      <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px;">${en ? 'Studio Theme' : 'ფერთა პალიტრა'}</div>
+      <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px;">${en ? 'Showroom Theme' : 'ფერთა პალიტრა'}</div>
       <div class="theme-grid" id="modalThemeGrid"></div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
@@ -345,6 +386,17 @@ window.GP_APP = (function () {
       </div>
 
       <div style="border-top:1px solid var(--hairline);margin:12px 0;padding-top:12px;">
+        <div class="toggle-row" style="margin-bottom:8px;">
+          <div style="min-width:0;">
+            <div style="font-size:13px;font-weight:700;">${en ? 'Safety Camera Audio Alerts' : 'რადარის ხმოვანი გაფრთხილება'}</div>
+            <div style="font-size:11px;color:var(--muted);">${en ? 'Alert distance before camera' : 'გაფრთხილების დისტანცია კამერამდე'}</div>
+          </div>
+          <button type="button" class="toggle-switch ${rPrefs.audioEnabled !== false ? 'on' : ''}" onclick="window.GP_APP.toggleRadarAudioSetting(true)" aria-label="Radar Audio"></button>
+        </div>
+        <div class="row" style="gap:6px;margin-bottom:10px;">
+          ${[300, 500, 800].map(d => `<button type="button" class="btn ${Number(rPrefs.alertDistanceM || 500) === d ? 'btn-cyan' : 'btn-ghost'} btn-sm" style="flex:1;" onclick="window.GP_APP.setRadarDistance(${d})">${d} ${en ? 'm' : 'მ'}</button>`).join('')}
+        </div>
+
         <div class="toggle-row" style="margin-bottom:8px;">
           <div style="min-width:0;">
             <div style="font-size:13px;font-weight:700;">${en ? 'Maintenance & Deadline Reminders' : 'სერვისისა და ვადების შეხსენებები'}</div>
@@ -386,8 +438,8 @@ window.GP_APP = (function () {
       </p>
       <p class="trademark-disclaimer" style="margin:5px 0 0;opacity:0.85;">
         ${en
-          ? 'Fuel station locations: © OpenStreetMap contributors (ODbL). Diagnostics and prices are informational only.'
-          : 'სადგურების რუკის მონაცემები: © OpenStreetMap contributors (ODbL). დიაგნოსტიკა და ფასები საინფორმაციო ხასიათისაა.'}
+          ? 'Stations & safety cameras: © OpenStreetMap contributors (ODbL). Diagnostics and prices are informational only.'
+          : 'სადგურებისა და უსაფრთხოების კამერების ბაზა: © OpenStreetMap contributors (ODbL). დიაგნოსტიკა და ფასები საინფორმაციო ხასიათისაა.'}
       </p>
     `);
     applyTheme();
@@ -418,8 +470,16 @@ window.GP_APP = (function () {
     U.showToast(car.brand + ' ' + car.model);
   }
 
+  function stepVehicle(delta) {
+    if (!state.vehicles || state.vehicles.length < 2) return;
+    const idx = state.vehicles.findIndex(v => v.id === state.activeVehicleId);
+    const cur = idx >= 0 ? idx : 0;
+    const next = (cur + delta + state.vehicles.length) % state.vehicles.length;
+    selectVehicle(state.vehicles[next].id);
+  }
+
   function switchTab(tabId) {
-    const valid = ['garage', 'fuel', 'trips'].includes(tabId) ? tabId : 'garage';
+    const valid = ['garage', 'radar', 'fuel', 'trips'].includes(tabId) ? tabId : 'garage';
     activeTab = valid;
     document.querySelectorAll('.tab-view').forEach(s => s.classList.remove('active'));
     const target = document.getElementById('tab-' + valid);
@@ -427,6 +487,11 @@ window.GP_APP = (function () {
     document.querySelectorAll('.nav-btn').forEach(b => {
       b.classList.toggle('active', b.getAttribute('data-tab') === valid);
     });
+    const radarFab = document.getElementById('navTabRadar');
+    const radarLbl = document.getElementById('navTabRadarLbl');
+    if (radarFab) radarFab.classList.toggle('active', valid === 'radar');
+    if (radarLbl) radarLbl.classList.toggle('active', valid === 'radar');
+    if (valid === 'radar' && window.GP_RADAR) window.GP_RADAR.renderUi();
     if (valid === 'fuel') renderFuelTab();
     if (valid === 'trips' && window.GP_GPS) window.GP_GPS.renderUi();
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -789,14 +854,12 @@ window.GP_APP = (function () {
         ${!isAuto ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;font-size:11px;" onclick="window.GP_APP.setVehicleBodyType('')">${en ? 'Auto-detect' : 'ავტომატური'}</button>` : `<span style="font-size:11px;color:var(--accent-text);font-weight:700;">${en ? 'Auto' : 'ავტომატური'}</span>`}
       </div>
 
-      <div class="body-type-grid">
+      <div class="body-render-grid">
         ${bodyList.map(bt => {
           const active = !hasPhoto && curType === bt.id;
           return `
-            <button type="button" class="body-type-card ${active ? 'active' : ''}" onclick="window.GP_APP.setVehicleBodyType('${bt.id}')">
-              <svg viewBox="48 32 104 136" width="38" height="48" fill="none" aria-hidden="true">
-                ${renderStudioCarBodySvg(bt.id)}
-              </svg>
+            <button type="button" class="body-render-card ${active ? 'active' : ''}" onclick="window.GP_APP.setVehicleBodyType('${bt.id}')">
+              <img src="./data/cars/${bt.id}.jpg" alt="${U.esc(en ? bt.en : bt.ka)}" loading="lazy" />
               <span>${U.esc(en ? bt.en : bt.ka)}</span>
             </button>
           `;
@@ -902,46 +965,161 @@ window.GP_APP = (function () {
     return { value: Number(((eng.normKm[0] + eng.normKm[1]) / 2).toFixed(1)), source: 'norm' };
   }
 
+  function computeMonthlySpendGel(car) {
+    if (!car) return { total: 0, source: 'logs' };
+    const monthPrefix = U.todayIso().slice(0, 7);
+    let logSum = 0;
+    (car.fuelLogs || []).forEach(f => {
+      if (f && String(f.date || '').startsWith(monthPrefix)) logSum += Number(f.gel || 0);
+    });
+    (car.maintLogs || []).forEach(m => {
+      if (m && String(m.date || '').startsWith(monthPrefix)) logSum += Number(m.cost || 0);
+    });
+    if (logSum > 0) return { total: Math.round(logSum), source: 'logs' };
+
+    // Fallback to current-month GPS trip estimated fuel spend if no refuel/service logs yet
+    let tripEst = 0;
+    if (window.GP_GPS && typeof window.GP_GPS.computeTripAnalytics === 'function') {
+      (car.tripLogs || []).forEach(tr => {
+        if (tr && String(tr.date || '').startsWith(monthPrefix)) {
+          const a = window.GP_GPS.computeTripAnalytics(tr, car);
+          if (a && a.estGel > 0) tripEst += a.estGel;
+        }
+      });
+    }
+    if (tripEst > 0) return { total: Math.round(tripEst), source: 'gps' };
+    return { total: 0, source: 'none' };
+  }
+
+  function computeZoneRemainingPct(zone) {
+    if (!zone || !zone.items || zone.items.length === 0) return { pct: 85, color: 'var(--accent)', unset: true };
+    const active = zone.items.filter(it => it.health && it.health.rem !== null);
+    if (active.length === 0) return { pct: 80, color: 'var(--accent)', unset: true };
+    const worst = active[0];
+    const remPct = worst.health.rem <= 0 ? 8 : Math.max(10, Math.min(100, 100 - worst.health.pct));
+    const col = worst.health.level === 'danger' ? 'var(--red)' : (worst.health.level === 'warn' ? 'var(--amber)' : 'var(--green)');
+    return { pct: Math.round(remPct), color: col, unset: false };
+  }
+
+  function computeDeadlinesBarPct(car) {
+    const dated = (car.deadlines || [])
+      .filter(d => d && d.date && U.daysUntil(d.date) !== null)
+      .map(d => ({ ...d, days: U.daysUntil(d.date) }))
+      .sort((a, b) => a.days - b.days);
+    if (dated.length === 0) return { pct: 50, color: 'var(--accent)', label: '+', unset: true };
+    const d = dated[0].days;
+    if (d <= 0) return { pct: 12, color: 'var(--red)', label: '0%', unset: false };
+    if (d <= 14) return { pct: Math.max(18, Math.round(18 + d * 1.4)), color: 'var(--amber)', label: null, unset: false };
+    if (d <= 30) return { pct: Math.round(40 + (d - 14) * 1.2), color: 'var(--amber)', label: null, unset: false };
+    const p = Math.min(100, Math.round(62 + Math.min(38, d / 7)));
+    return { pct: p, color: 'var(--green)', label: null, unset: false };
+  }
+
   function renderGarageTab() {
     const car = getActiveVehicle();
     if (!car) return;
     const en = isEn();
     const eng = D.ENGINE_TYPES[car.engineType] || D.ENGINE_TYPES.petrol_na;
     const uShort = U.unitShort(car.unit);
-    const uLong = U.unitLong(car.unit);
-
-    // Hide duplicate horizontal car-strip whenever the user has only 1 vehicle
-    const stripEl = document.getElementById('carStrip');
-    if (stripEl) {
-      if (state.vehicles.length > 1) {
-        stripEl.style.display = 'flex';
-        stripEl.innerHTML =
-          state.vehicles.map(v =>
-            `<button type="button" class="car-pill ${v.id === car.id ? 'active' : ''}" onclick="window.GP_APP.selectVehicle('${U.esc(v.id)}')">${window.GP_LOGOS.getBrandLogo(v.brand, 15)} <span>${U.esc(v.brand)} ${U.esc(v.model)}</span></button>`
-          ).join('') +
-          `<button type="button" class="car-pill manage" onclick="window.GP_WIZARD.openGarageManager()">${IC.plus(13)} ${en ? 'Manage' : 'მართვა'}</button>`;
-      } else {
-        stripEl.style.display = 'none';
-      }
-    }
-
     const zones = mapTrackersToHudZones(car);
-    renderStudioHealthRing(car, zones);
+    const score = computeVehicleHealthScore(car, zones);
     renderReminderBanner();
 
-    // Odometer strip
-    const altVal = car.unit === 'mi' ? (car.odometer * D.MI_TO_KM) : (car.odometer / D.MI_TO_KM);
-    const altLbl = car.unit === 'mi' ? (en ? 'km' : 'კმ') : (en ? 'mi' : 'მილი');
-    document.getElementById('heroOdoVal').textContent = U.fmtInt(car.odometer);
-    document.getElementById('heroOdoUnit').textContent = uLong;
-    document.getElementById('heroOdoAlt').textContent = U.fmtInt(altVal);
-    document.getElementById('heroOdoAltUnit').textContent = altLbl;
-    document.getElementById('heroEngineBadge').textContent = (car.engineVol ? car.engineVol + ' ' : '') + eng.short;
+    // Top Active Status Pill (Radar + Primary Oil / EV Service Countdown)
+    const statusWrap = document.getElementById('showroomStatusPillWrap');
+    if (statusWrap) {
+      const oilT = eng.isEv ? (car.trackers || [])[0] : (findEngineOilTracker(car) || (car.trackers || [])[0]);
+      let oilShort = '';
+      if (oilT) {
+        const oh = evalTrackerHealth(oilT, car.odometer);
+        if (oh.rem !== null) {
+          if (eng.isEv) {
+            oilShort = oh.rem <= 0
+              ? (en ? ('Service overdue +' + U.fmtInt(Math.abs(oh.rem)) + ' ' + uShort) : ('სერვისს გადაცილდა +' + U.fmtInt(Math.abs(oh.rem)) + ' ' + uShort))
+              : (en ? ('Service in ' + U.fmtInt(oh.rem) + ' ' + uShort) : ('სერვისამდე ' + U.fmtInt(oh.rem) + ' ' + uShort));
+          } else {
+            oilShort = oh.rem <= 0
+              ? (en ? ('Oil overdue +' + U.fmtInt(Math.abs(oh.rem)) + ' ' + uShort) : ('ზეთს გადაცილდა +' + U.fmtInt(Math.abs(oh.rem)) + ' ' + uShort))
+              : (en ? ('Oil in ' + U.fmtInt(oh.rem) + ' ' + uShort) : ('ზეთამდე ' + U.fmtInt(oh.rem) + ' ' + uShort));
+          }
+        }
+      }
+      const radarOn = window.GP_RADAR && window.GP_RADAR.isLiveActive();
+      const radarTxt = radarOn
+        ? (en ? 'Radar active' : 'რადარი აქტიურია')
+        : (en ? 'Radar ready' : 'რადარი მზადაა');
+      statusWrap.innerHTML = `
+        <button type="button" class="showroom-status-pill" onclick="window.GP_APP.switchTab('radar')">
+          <div class="row" style="gap:8px;min-width:0;flex:1;">
+            <span class="showroom-pulse-dot"></span>
+            <span style="font-size:11.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              ${U.esc(radarTxt)}${oilShort ? (' • ' + U.esc(oilShort)) : ''}
+            </span>
+          </div>
+          <span class="showroom-status-cta">${en ? 'Radar ›' : 'რადარი ›'}</span>
+        </button>
+      `;
+    }
+
+    // Carbon Dotted-Grid Showroom Hero Card
+    const heroBody = document.getElementById('studioHeroBody');
+    if (heroBody) {
+      const hasPhoto = !!(car.photoDataUrl && car.photoDataUrl.startsWith('data:image/'));
+      const bodyType = resolveCarBodyType(car);
+      const carImgSrc = hasPhoto ? car.photoDataUrl : ('./data/cars/' + bodyType + '.jpg');
+      const btLabel = car.btName ? car.btName : (en ? 'Auto-GPS' : 'ავტო-GPS');
+      const curIdx = Math.max(0, state.vehicles.findIndex(v => v.id === car.id));
+
+      const switcherHtml = state.vehicles.length > 1 ? `
+        <div class="carbon-switcher-bar">
+          <button type="button" class="carbon-switch-btn" onclick="window.GP_APP.stepVehicle(-1)" aria-label="${en ? 'Previous vehicle' : 'წინა ავტომობილი'}">${IC.chevLeft(15)}</button>
+          <div class="carbon-switch-dots">
+            ${state.vehicles.map((v, i) => `<button type="button" class="carbon-switch-dot ${i === curIdx ? 'active' : ''}" onclick="window.GP_APP.selectVehicle('${U.esc(v.id)}')" aria-label="${U.esc(v.brand + ' ' + v.model)}"></button>`).join('')}
+          </div>
+          <button type="button" class="carbon-switch-btn" onclick="window.GP_APP.stepVehicle(1)" aria-label="${en ? 'Next vehicle' : 'შემდეგი ავტომობილი'}">${IC.chevRight(15)}</button>
+        </div>
+      ` : '';
+
+      heroBody.innerHTML = `
+        <div class="carbon-hero-top">
+          <button type="button" class="carbon-bt-pill ${car.btName ? '' : 'idle'}" onclick="window.GP_GPS.openAutoGpsModal()">
+            <span class="showroom-pulse-dot" style="width:6px;height:6px;${car.btName ? '' : 'background:#94a3b8;box-shadow:none;animation:none;'}"></span>
+            <span>${U.esc(btLabel)}</span>
+          </button>
+          <button type="button" class="carbon-photo-btn" onclick="window.GP_APP.openVehicleVisualModal()">
+            ${IC.camera(12)}
+            <span>${en ? 'Photo / Body' : 'ფოტო / კუზაო'}</span>
+          </button>
+        </div>
+
+        <div class="carbon-car-stage">
+          <img class="carbon-car-img ${hasPhoto ? 'is-custom-photo' : ''}" src="${U.esc(carImgSrc)}" alt="${U.esc(car.brand + ' ' + car.model)}" />
+        </div>
+
+        <div class="carbon-hero-bottom">
+          <div style="min-width:0;flex:1;">
+            <div class="carbon-model-name">${U.esc(car.model || car.brand)}</div>
+            <div class="carbon-meta-row">
+              <span>${U.esc(car.brand)} • ${U.esc(String(car.year || ''))}</span>
+              <button type="button" class="carbon-odo-chip tnum" onclick="window.GP_APP.toggleOdoDrawer()">
+                <span>${U.fmtInt(car.odometer)} ${uShort}</span>
+                ${IC.edit(10)}
+              </button>
+            </div>
+          </div>
+          <div class="carbon-crest-box" title="${U.esc(car.brand)}">
+            ${window.GP_LOGOS.getBrandLogo(car.brand, 38)}
+          </div>
+        </div>
+        ${switcherHtml}
+      `;
+    }
+
+    // Odometer Drawer inside Hero Card
     const odoInp = document.getElementById('odoInput');
     if (odoInp) odoInp.placeholder = (en ? 'New odometer (' : 'ახალი გარბენი (') + uShort + ')';
     const odoDr = document.getElementById('odoEditDrawer');
     if (odoDr) odoDr.style.display = odoDrawerOpen ? 'block' : 'none';
-
     const steps = car.unit === 'mi' ? [25, 50, 100] : [50, 100, 250];
     const bumpRow = document.getElementById('odoBumpRow');
     if (bumpRow) {
@@ -950,116 +1128,102 @@ window.GP_APP = (function () {
       ).join('');
     }
 
-    // 2x2 Interactive Status Grid
-    const gridEl = document.getElementById('studioGrid2x2');
-    if (!gridEl) return;
+    // 2 Side-by-Side KPI Cards (Monthly Spend + Avg Consumption)
+    const kpiGrid = document.getElementById('studioKpiGrid');
+    if (kpiGrid) {
+      const spend = computeMonthlySpendGel(car);
+      const effCons = getEffectiveBaseConsumption(car);
+      const consValStr = (!eng.isEv && car.unit === 'mi')
+        ? ((D.MPG_FACTOR / effCons.value).toFixed(1) + ' MPG')
+        : (effCons.value.toFixed(1) + ' ' + (eng.isEv ? (en ? 'kWh' : 'კვტ') : (en ? 'L/100' : 'ლ/100')));
+      const consTag = eng.isEv ? 'EV' : (effCons.source === 'real' ? (en ? 'Real' : 'რეალ.') : (effCons.source === 'custom' ? (en ? 'Custom' : 'ხელით') : (en ? 'Auto' : 'ავტო')));
+      const spendTag = spend.source === 'gps' ? 'GPS' : (en ? 'Month' : 'თვე');
 
-    // Tile 1: Oil / Primary Engine Tracker
-    const oilT = (car.trackers || []).find(t => /ზეთ|oil|რედუქტორ/i.test(String(t.name || ''))) || (car.trackers || [])[0];
-    let oilValHtml = `<span class="set-chip">${IC.plus(11)} ${en ? 'Set' : 'მითითება'}</span>`;
-    let oilSub = en ? 'Engine oil interval' : 'ძრავის ზეთის რესურსი';
-    let oilPct = 0;
-    let oilBarCol = 'var(--accent)';
-    if (oilT) {
-      const h = evalTrackerHealth(oilT, car.odometer);
-      oilPct = h.pct;
-      if (h.rem === null) {
-        oilValHtml = `<span class="set-chip">${IC.plus(11)} ${en ? 'Start' : 'ათვლა'}</span>`;
-      } else if (h.rem <= 0) {
-        oilValHtml = `<span style="color:var(--red-text);">+${U.fmtInt(Math.abs(h.rem))} ${uShort}</span>`;
-        oilSub = en ? 'Overdue' : 'ვადაგასულია';
-        oilBarCol = 'var(--red)';
-      } else {
-        oilValHtml = `<span class="tnum">${U.fmtInt(h.rem)} ${uShort}</span>`;
-        oilSub = en ? 'Remaining' : 'დარჩენილი რესურსი';
-        oilBarCol = h.level === 'warn' ? 'var(--amber)' : 'var(--green)';
-      }
+      kpiGrid.innerHTML = `
+        <button type="button" class="showroom-kpi-card" onclick="window.GP_APP.switchTab('fuel'); window.GP_APP.setFuelSubTab('refuels');">
+          <span class="showroom-kpi-lbl">${en ? 'Monthly Spend' : 'თვის ხარჯი'}</span>
+          <div class="showroom-kpi-row">
+            <span class="showroom-kpi-val tnum">${U.fmtInt(spend.total)} ₾</span>
+            <span class="showroom-kpi-tag">${spendTag}</span>
+          </div>
+        </button>
+
+        <button type="button" class="showroom-kpi-card" onclick="window.GP_APP.openConsumptionModal()">
+          <span class="showroom-kpi-lbl">${en ? 'Avg Consumption' : 'საშუალო წვა'}</span>
+          <div class="showroom-kpi-row">
+            <span class="showroom-kpi-val tnum">${U.esc(consValStr)}</span>
+            <span class="showroom-kpi-tag">${U.esc(consTag)}</span>
+          </div>
+        </button>
+      `;
     }
 
-    // Tile 2: Deadlines (Replace dead dashes with inviting "+ მითითება" chips!)
-    const dlList = car.deadlines || [];
-    const datedDls = dlList.filter(d => d && d.date && U.daysUntil(d.date) !== null)
-      .map(d => ({ ...d, days: U.daysUntil(d.date) }))
-      .sort((a, b) => a.days - b.days);
-    let dlValHtml = `<span class="set-chip">${IC.plus(11)} ${en ? 'Set' : 'მითითება'}</span>`;
-    let dlSub = en ? 'Insurance & Inspection' : 'დაზღვევა და ტექინსპექტირება';
-    if (datedDls.length > 0) {
-      const nextDl = datedDls[0];
-      const col = nextDl.days <= 0 ? 'var(--red-text)' : (nextDl.days <= 25 ? 'var(--amber-text)' : 'var(--green-text)');
-      dlValHtml = nextDl.days < 0
-        ? `<span style="color:${col};">−${Math.abs(nextDl.days)} ${en ? 'd' : 'დღე'}</span>`
-        : (nextDl.days === 0
-          ? `<span style="color:${col};">${en ? 'Today!' : 'დღეს!'}</span>`
-          : `<span style="color:${col};">${nextDl.days} ${en ? 'days' : 'დღე'}</span>`);
-      dlSub = nextDl.name;
+    // Signature Telemetry Condition Block (Left Glowing Capsule + Radar Audio Toggle | Right 4 Vertical Equalizer Bars)
+    const telCard = document.getElementById('studioTelemetryCard');
+    if (telCard) {
+      const zHood = zones.find(z => z.key === 'hood');
+      const zRear = zones.find(z => z.key === 'rear');
+      const zBrakes = zones.find(z => z.key === 'brakes');
+
+      const barOil = computeZoneRemainingPct(zHood);
+      const barRear = computeZoneRemainingPct(zRear);
+      const barBrakes = computeZoneRemainingPct(zBrakes);
+      const barDl = computeDeadlinesBarPct(car);
+
+      const rAudio = !state.radar || state.radar.audioEnabled !== false;
+      const condTitle = eng.isEv
+        ? (en ? 'EV Condition' : 'EV მდგომარეობა')
+        : (en ? 'Vehicle Condition' : 'ავტომობილის მდგომარეობა');
+      const healthSub = score >= 80
+        ? (en ? 'Optimal' : 'ინდექსი')
+        : (score >= 55 ? (en ? 'Check Soon' : 'ყურადღება') : (en ? 'Action Due' : 'სერვისი'));
+
+      const eqBars = [
+        { lbl: eng.isEv ? (en ? 'Drive' : 'ძრავი') : (en ? 'Oil' : 'ზეთი'), pct: barOil.pct, txt: barOil.unset ? '—' : (barOil.pct + '%'), col: barOil.color, act: "window.GP_APP.openServiceMapModal('hood')" },
+        { lbl: en ? 'Chassis' : 'სავალი', pct: barRear.pct, txt: barRear.unset ? '—' : (barRear.pct + '%'), col: barRear.color, act: "window.GP_APP.openServiceMapModal('rear')" },
+        { lbl: en ? 'Brakes' : 'მუხრუჭი', pct: barBrakes.pct, txt: barBrakes.unset ? '—' : (barBrakes.pct + '%'), col: barBrakes.color, act: "window.GP_APP.openServiceMapModal('brakes')" },
+        { lbl: en ? 'Deadlines' : 'ვადები', pct: barDl.pct, txt: barDl.label || (barDl.pct + '%'), col: barDl.color, act: 'window.GP_APP.openDeadlinesModal()' }
+      ];
+
+      telCard.innerHTML = `
+        <div class="showroom-tel-head">
+          <span class="showroom-tel-title">${U.esc(condTitle)}</span>
+          <button type="button" class="showroom-tel-link" onclick="window.GP_APP.openServiceMapModal()">${en ? 'Service Map ›' : 'სერვის-რუკა ›'}</button>
+        </div>
+
+        <div class="showroom-tel-body">
+          <div class="showroom-tel-left">
+            <button type="button" class="showroom-gauge-capsule" onclick="window.GP_APP.openServiceMapModal()">
+              <div class="showroom-gauge-fill" style="width:${score}%;"></div>
+              <div class="showroom-gauge-txt">
+                <div class="showroom-gauge-val tnum">${score}%</div>
+                <div class="showroom-gauge-sub">${U.esc(healthSub)}</div>
+              </div>
+            </button>
+
+            <div class="showroom-radar-toggle-row">
+              <div style="min-width:0;">
+                <div style="font-size:10.5px;font-weight:800;line-height:1.15;">${en ? 'Radar Audio' : 'რადარის ხმა'}</div>
+                <div style="font-size:9.5px;color:var(--muted);margin-top:1px;">${rAudio ? (en ? 'Active' : 'აქტიური') : (en ? 'Muted' : 'გამორთული')}</div>
+              </div>
+              <button type="button" class="toggle-switch ${rAudio ? 'on' : ''}" onclick="window.GP_APP.toggleRadarAudioSetting(false)" aria-label="${en ? 'Toggle Radar Audio' : 'რადარის ხმა'}"></button>
+            </div>
+          </div>
+
+          <div class="showroom-eq-grid">
+            ${eqBars.map(b => `
+              <button type="button" class="showroom-eq-col" onclick="${b.act}">
+                <span class="showroom-eq-pct tnum" style="color:${b.pct < 45 ? b.col : 'var(--text)'};">${U.esc(b.txt)}</span>
+                <div class="showroom-eq-track">
+                  <div class="showroom-eq-fill" style="height:${b.pct}%;background:${b.col};"></div>
+                </div>
+                <span class="showroom-eq-lbl">${U.esc(b.lbl)}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
     }
-
-    // Tile 3: Unified Consumption
-    const effCons = getEffectiveBaseConsumption(car);
-    const consValStr = (!eng.isEv && car.unit === 'mi')
-      ? ((D.MPG_FACTOR / effCons.value).toFixed(1) + ' MPG')
-      : (effCons.value.toFixed(1) + ' ' + (eng.isEv ? (en ? 'kWh' : 'კვტ') : (en ? 'L/100' : 'ლ/100')));
-    const consSub = effCons.source === 'real'
-      ? (en ? 'Real refuel average' : 'რეალური ჩასხმებიდან')
-      : (effCons.source === 'custom'
-        ? (en ? 'Custom baseline' : 'თქვენი მითითებული')
-        : (en ? 'Vehicle model baseline' : 'მოდელის საბაზისო ნორმა'));
-
-    // Tile 4: Services (Preserves interactive Service Map modal!)
-    const hasDanger = zones.some(z => z.level === 'danger');
-    const hasWarn = zones.some(z => z.level === 'warn');
-    const srvBadge = hasDanger
-      ? `<span class="badge badge-red" style="font-size:10px;">${en ? 'Due' : 'ყურადღება'}</span>`
-      : (hasWarn
-        ? `<span class="badge badge-warn" style="font-size:10px;">${en ? 'Soon' : 'მალე'}</span>`
-        : `<span class="badge badge-ok" style="font-size:10px;">${en ? 'Good' : 'ნორმაშია'}</span>`);
-
-    gridEl.innerHTML = `
-      <button type="button" class="studio-tile" onclick="window.GP_APP.highlightStudioZone('hood'); window.GP_APP.openServiceMapModal('hood');">
-        <div class="studio-tile-top">
-          <span class="studio-tile-ico">${IC.droplet(15)}</span>
-          <span class="studio-tile-lbl">${en ? 'Oil' : 'ზეთი'}</span>
-        </div>
-        <div>
-          <div class="studio-tile-val">${oilValHtml}</div>
-          <div class="studio-tile-sub">${U.esc(oilSub)}</div>
-          <div class="pbar" style="height:4px;margin:7px 0 0;"><div class="pfill" style="width:${oilPct}%;background:${oilBarCol};"></div></div>
-        </div>
-      </button>
-
-      <button type="button" class="studio-tile" onclick="window.GP_APP.highlightStudioZone('cabin'); window.GP_APP.openDeadlinesModal();">
-        <div class="studio-tile-top">
-          <span class="studio-tile-ico">${IC.calendar(15)}</span>
-          <span class="studio-tile-lbl">${en ? 'Deadlines' : 'ვადები'}</span>
-        </div>
-        <div>
-          <div class="studio-tile-val tnum">${dlValHtml}</div>
-          <div class="studio-tile-sub">${U.esc(dlSub)}</div>
-        </div>
-      </button>
-
-      <button type="button" class="studio-tile" onclick="window.GP_APP.highlightStudioZone('rear'); window.GP_APP.openConsumptionModal();">
-        <div class="studio-tile-top">
-          <span class="studio-tile-ico">${IC.gauge(15)}</span>
-          <span class="studio-tile-lbl">${en ? 'Consumption' : 'საწვავის ხარჯი'}</span>
-        </div>
-        <div>
-          <div class="studio-tile-val tnum">${U.esc(consValStr)}</div>
-          <div class="studio-tile-sub">${U.esc(consSub)}</div>
-        </div>
-      </button>
-
-      <button type="button" class="studio-tile" onclick="window.GP_APP.highlightStudioZone('brakes'); window.GP_APP.openServiceMapModal();">
-        <div class="studio-tile-top">
-          <span class="studio-tile-ico">${IC.wrench(15)}</span>
-          ${srvBadge}
-        </div>
-        <div>
-          <div class="studio-tile-val">${en ? 'Services' : 'სერვისები'}</div>
-          <div class="studio-tile-sub">${en ? ('Service Map • ' + (car.trackers || []).length + ' items') : ('სერვის-რუკა • ' + (car.trackers || []).length + ' პუნქტი')}</div>
-        </div>
-      </button>
-    `;
   }
 
   /* ==================== PRESERVED INTERACTIVE SERVICE MAP MODAL ==================== */
@@ -3050,19 +3214,27 @@ window.GP_APP = (function () {
     return [
       {
         tab: 'garage',
-        selector: '#studioGrid2x2',
-        title: en ? 'Main Panel & 2×2 Status Cards' : 'მთავარი პანელი და სტატუსის ბარათები',
+        selector: '#studioTelemetryCard',
+        title: en ? 'Carbon Showroom & Condition Bars' : 'განახლებული გარაჟი და მდგომარეობის პანელი',
         desc: en
-          ? 'Monitor your vehicle health ring at a glance. Tap Oil, Deadlines, Consumption, or Services to inspect details and open the interactive Service Map.'
-          : 'თვალი ადევნეთ ავტომობილის მდგომარეობის რგოლს. დააჭირეთ ზეთის, ვადების, საწვავის ხარჯის ან სერვისების ბარათს დეტალებისა და სერვის-რუკის სანახავად.'
+          ? 'View your 3/4 studio vehicle, monthly spend, and 4 interactive condition bars (Oil, Chassis, Brakes, Deadlines). Tap any bar or Service Map for full details.'
+          : 'თვალი ადევნეთ ავტომობილის სტუდიურ ხედს, თვიურ ხარჯსა და 4 ინტერაქტიულ ბარს (ზეთი, სავალი, მუხრუჭი, ვადები). დააჭირეთ ნებისმიერ ბარს დეტალებისთვის.'
+      },
+      {
+        tab: 'radar',
+        selector: '#navTabRadar',
+        title: en ? 'Center Safety Camera Radar' : 'ცენტრალური სიჩქარის კამერების რადარი',
+        desc: en
+          ? 'Tap the elevated center Radar button for offline Georgia fixed speed cameras, E60 section-control average speed tracking, and 1-tap Yandex / Google / Waze launch.'
+          : 'ცენტრალური ღილაკით გახსენით საქართველოს ფიქსირებული და E60 სექციური კამერების ოფლაინ რადარი ხმოვანი გაფრთხილებით და Yandex / Google / Waze ნავიგაციით.'
       },
       {
         tab: 'fuel',
         selector: '#navTabFuel',
-        title: en ? 'Fuel Prices, Cards & Nearest Stations' : 'საწვავის ფასები და უახლოესი სადგურები',
+        title: en ? 'Fuel & EV Prices + 3 Navigators' : 'საწვავისა და EV ფასები + 3 ნავიგატორი',
         desc: en
-          ? 'Compare 7 Georgian fuel chains with your personal discount cards, find the Top 3 nearest stations offline, and log refuels with automatic liter calculation.'
-          : 'შეადარეთ საქართველოს 7 ქსელის ტარიფები, მიუთითეთ ფასდაკლების ბარათები, იპოვეთ უახლოესი სადგურები ოფლაინ და ჩაინიშნეთ ჩასხმები.'
+          ? 'Compare 7 fuel chains or 8 EV charging networks, find the Top 3 nearest stations offline, and navigate with your choice of Yandex Maps, Google Maps, or Waze.'
+          : 'შეადარეთ 7 ქსელის საწვავის ან 8 EV დამუხტვის ტარიფი, იპოვეთ უახლოესი სადგურები ოფლაინ და აირჩიეთ Yandex, Google ან Waze ნავიგაცია.'
       },
       {
         tab: 'trips',
@@ -3075,18 +3247,10 @@ window.GP_APP = (function () {
       {
         tab: 'garage',
         selector: '#navQuickToolsBtn',
-        title: en ? '"+" Quick Tools Menu' : '„+“ სწრაფი ინსტრუმენტები',
+        title: en ? 'Tools (OBD-II, QR Card, PDF & Passport)' : 'ხელსაწყოები (OBD-II, QR ბარათი, PDF)',
         desc: en
           ? 'Instant 1-tap access to Quick Refuel, 199 OBD-II error codes, Service Log & PDF export, Vehicle Passport, Parking QR Card, and Driver Guides.'
-          : 'ერთი დაჭერით გახსენით სწრაფი ჩასხმა, 199 OBD-II კოდის ცნობარი, სერვისის PDF ამონაწერი, ავტომობილის პასპორტი და პარკირების QR ბარათი.'
-      },
-      {
-        tab: 'garage',
-        selector: '#settingsTopBtn',
-        title: en ? 'Settings, Themes & Guide Replay' : 'პარამეტრები, თემები და გზამკვლევი',
-        desc: en
-          ? 'Switch between 4 Studio themes and KA/EN languages, manage local maintenance reminders, or replay this 5-step guide anytime.'
-          : 'შეცვალეთ 4 დიზაინის თემა, ქართული/ინგლისური ენა, შრიფტის ზომა, ადგილობრივი შეხსენებები ან ხელახლა გაუშვით გზამკვლევი.'
+          : 'ერთი შეხებით გახსენით სწრაფი ჩასხმა, 199 OBD-II კოდის ცნობარი, სერვისის PDF ამონაწერი, ავტომობილის პასპორტი და პარკირების QR ბარათი.'
       }
     ];
   }
@@ -3226,6 +3390,9 @@ window.GP_APP = (function () {
 
     renderGarageTab();
     renderFuelTab();
+    if (activeTab === 'radar' && window.GP_RADAR && typeof window.GP_RADAR.renderUi === 'function') {
+      window.GP_RADAR.renderUi();
+    }
     if (window.GP_GPS && typeof window.GP_GPS.renderUi === 'function') {
       window.GP_GPS.renderUi();
     }
@@ -3324,9 +3491,11 @@ window.GP_APP = (function () {
     persist,
     getActiveVehicle,
     selectVehicle,
+    stepVehicle,
     switchTab,
     setFuelSubTab,
     renderAll,
+    renderGarageTab,
     renderFuelTab,
     renderObdDb,
     toggleOdoDrawer,
@@ -3337,6 +3506,9 @@ window.GP_APP = (function () {
     toggleLightDark,
     setFontScale,
     stepFontScale,
+    setDefaultNavigator,
+    setRadarDistance,
+    toggleRadarAudioSetting,
     openSettingsModal,
     openPrivacyPolicy,
     syncLocalReminders,

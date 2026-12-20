@@ -193,6 +193,9 @@ jobs:
               <queries>
                   <provider android:authorities="androidx.car.app.connection" />
                   <package android:name="com.google.android.projection.gearhead" />
+                  <package android:name="com.yandex.yandexmaps" />
+                  <package android:name="com.google.android.apps.maps" />
+                  <package android:name="com.waze" />
               </queries>
           """
           if "FOREGROUND_SERVICE_LOCATION" not in mtxt:
