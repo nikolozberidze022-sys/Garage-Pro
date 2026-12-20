@@ -7,10 +7,10 @@
 window.GP_PRICES_CONFIG = {
   "remoteUrl": "https://raw.githubusercontent.com/nikolozberidze022-sys/Garage-Pro/main/data/prices.json",
   "versionUrl": "https://raw.githubusercontent.com/nikolozberidze022-sys/Garage-Pro/main/data/version.json",
-  "appVersionCode": 129,
-  "appVersionName": "1.0.29",
-  "appReleaseNotes": "სრულიად განახლებული Carbon Showroom დიზაინი 8 სტუდიური 3/4 ავტომობილის ვიზუალითა და 4 ინტერაქტიული მდგომარეობის ბარით, ახალი ცენტრალური ოფლაინ რადარი (საქართველოს ფიქსირებული და E60 სექციური სიჩქარის კამერები ხმოვანი გაფრთხილებით) და 3 ნავიგატორის არჩევანი: Yandex Maps, Google Maps და Waze.",
-  "appReleaseNotesEn": "All-new Carbon Showroom design with 8 unbranded 3/4 studio vehicle visuals and 4 interactive condition bars, a new center offline Safety Camera Radar (Georgia fixed speed cameras & E60 section-control zones with audio alerts), and 3-navigator support for Yandex Maps, Google Maps, and Waze.",
+  "appVersionCode": 130,
+  "appVersionName": "1.0.30",
+  "appReleaseNotes": "სრულად განახლებული 1 Hz Bluetooth GPS, ბარომეტრისა და VSP ფიზიკის საწვავის ხარჯის ძრავი (5 სიჩქარის ზონა, DFCO, სეზონური გაციება, A/C რეჟიმი და სრული ავზის ავტო-სწავლება), E60 სექციური რადარის მრავალწერტილოვანი ტრაექტორია, ორმხრივი სექციური სიჩქარის გამოთვლა და 1-კლიკით (+1 წელი) კალენდარული ვადების განახლება.",
+  "appReleaseNotesEn": "Upgraded 1 Hz Bluetooth GPS, hardware barometer, and VSP fuel physics engine (5 speed zones, DFCO, seasonal engine cooldown, A/C load toggle, and full-tank Auto-Learning), curved E60 polyline radar corridors with reverse-direction true section average speed, and 1-tap (+1 year) deadline renewal.",
   "apkUrl": "https://github.com/nikolozberidze022-sys/Garage-Pro/releases/download/latest/GaragePRO.apk",
   "isNativeApk": false,
   "isPlayStore": false
