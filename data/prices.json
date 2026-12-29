@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28 20:14",
+  "updatedAt": "2026-12-29 10:46",
   "source": "ოფიციალური ლაივ ტარიფები (სტანდარტული + თვითმომსახურება)",
   "stations": [
     {
@@ -32,10 +32,10 @@
         "lpg": 1.85
       },
       "selfPrices": {
-        "reg": 3.44,
-        "prem": 3.64,
-        "sup": 3.74,
-        "diesel": 4.34
+        "reg": 3.34,
+        "prem": 3.54,
+        "sup": 3.64,
+        "diesel": 4.24
       }
     },
     {
@@ -83,7 +83,7 @@
         "prem": 4.07,
         "sup": 4.5,
         "diesel": 4.65,
-        "lpg": 2.09
+        "lpg": 1.75
       },
       "selfPrices": null
     },
@@ -110,10 +110,10 @@
       "name": "Lukoil",
       "color": "#ef4444",
       "prices": {
-        "reg": 3.87,
-        "prem": 4.12,
+        "reg": 3.77,
+        "prem": 4.02,
         "sup": 4.48,
-        "diesel": 4.8,
+        "diesel": 4.68,
         "lpg": 1.9
       },
       "selfPrices": null
